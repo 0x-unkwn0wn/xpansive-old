@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client.js";
 import type { AdjacentRelation, ConceptDetail, ConceptVersionEntry } from "../api/types.js";
 import { Connection } from "../components/Connection.js";
+import { hrefFor } from "../router.js";
 import type { RelationStyleMap } from "../relationStyle.js";
 
 interface Props {
@@ -187,6 +188,28 @@ export function ArticleView({ domain, slug, styles }: Props) {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="section">
+        <h2 className="section-heading">Proponer un cambio</h2>
+        <div className="action-row">
+          <a className="button" href={hrefFor({ view: "propose", domain, kind: "edit_concept", slug })}>
+            Editar
+          </a>
+          <a className="button" href={hrefFor({ view: "propose", domain, kind: "create_relation", slug })}>
+            Conectar con otro concepto
+          </a>
+          <a
+            className="button is-danger"
+            href={hrefFor({ view: "propose", domain, kind: "deprecate_concept", slug })}
+          >
+            Deprecar
+          </a>
+        </div>
+        <p className="action-note">
+          Ningun cambio entra directo: se abre una propuesta, el motor la valida y
+          otra persona la revisa.
+        </p>
       </section>
 
       <section className="section">

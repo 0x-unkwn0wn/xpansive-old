@@ -911,3 +911,416 @@ button {
     display: none;
   }
 }
+
+/* ============================================================
+   Propuestas: botones, formularios e informe
+   ============================================================ */
+
+.button {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.04em;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--focus);
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.button.is-primary {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+
+.button.is-danger {
+  border-color: var(--state-deprecated);
+  color: var(--state-deprecated);
+}
+
+.button.is-merge {
+  border-color: var(--state-published);
+  color: var(--state-published);
+}
+
+.button.is-quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--ink-dim);
+}
+
+.button.is-quiet:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--panel-raised);
+}
+
+.button.is-block {
+  display: block;
+  text-align: center;
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.action-spacer {
+  flex: 1;
+}
+
+.action-note {
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+  margin: 0.85rem 0 0;
+}
+
+.actions {
+  margin-top: 1.25rem;
+}
+
+/* --- campos --- */
+
+.field {
+  display: block;
+  margin: 0 0 1.25rem;
+}
+
+.field-label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: 0.35rem;
+}
+
+.field-hint {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+  margin-top: 0.3rem;
+}
+
+.field input,
+.field select,
+.field textarea,
+.evidence-row input,
+.evidence-row select {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  background: var(--ground);
+  color: var(--ink);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.6rem;
+}
+
+.field textarea {
+  font-family: var(--sans);
+  font-size: 0.95rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.field input:read-only {
+  color: var(--ink-faint);
+}
+
+.evidence-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.evidence-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* --- informe de validacion --- */
+
+.report-verdict {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--rule-bright);
+}
+
+.report-verdict.is-ok {
+  color: var(--state-published);
+  border-color: color-mix(in srgb, var(--state-published) 40%, transparent);
+}
+
+.report-verdict.is-blocked {
+  color: var(--state-deprecated);
+  border-color: color-mix(in srgb, var(--state-deprecated) 40%, transparent);
+}
+
+.violations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.violation {
+  border-left: 2px solid var(--rule-bright);
+  padding-left: 0.9rem;
+}
+
+.violation.is-error {
+  border-left-color: var(--state-deprecated);
+}
+
+.violation.is-warning {
+  border-left-color: var(--ink-faint);
+}
+
+.violation-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.25rem;
+}
+
+.violation-rule {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--ink-faint);
+}
+
+.violation-message {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.violation-detail {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  margin: 0.4rem 0 0;
+  color: var(--ink-dim);
+}
+
+.violation-detail code,
+.violation-list code {
+  background: var(--panel-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.05em 0.35em;
+  margin-right: 0.2rem;
+}
+
+.trail-arrow {
+  color: var(--state-deprecated);
+}
+
+.violation-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  font-size: 0.78rem;
+}
+
+.report-meta {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--ink-faint);
+  margin: 1rem 0 0;
+}
+
+/* --- payload y revisiones --- */
+
+.payload {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  background: var(--panel);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  margin: 0;
+}
+
+.payload-note {
+  font-size: 0.82rem;
+  color: var(--ink-faint);
+  margin: 0.6rem 0 0;
+}
+
+.reviews {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.reviews li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.review-who {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+.review-comment {
+  color: var(--ink-dim);
+  font-size: 0.9rem;
+  flex-basis: 100%;
+}
+
+/* --- lista de propuestas --- */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 1.75rem;
+}
+
+.filter {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  padding: 0.3rem 0.65rem;
+  background: none;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+
+.filter[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--panel-raised);
+  border-color: var(--focus);
+}
+
+.proposal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.proposal-row {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr) 6rem 5rem;
+  gap: 0.9rem;
+  align-items: baseline;
+  padding: 0.7rem 0.5rem;
+  border-bottom: 1px solid var(--rule);
+  text-decoration: none;
+}
+
+.proposal-row:hover {
+  background: var(--panel-raised);
+}
+
+.proposal-kind {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+
+.proposal-target {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+}
+
+.proposal-signal,
+.proposal-author {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.proposal-author {
+  color: var(--ink-faint);
+  text-align: right;
+}
+
+.signal-error {
+  color: var(--state-deprecated);
+}
+.signal-warning {
+  color: #f2a03d;
+}
+.signal-ok {
+  color: var(--state-published);
+}
+
+/* Estados de una propuesta: mismo vocabulario cromatico que las versiones. */
+.state-badge-open {
+  color: var(--focus);
+}
+.state-badge-validating {
+  color: var(--ink-faint);
+}
+.state-badge-changes_requested {
+  color: #f2a03d;
+}
+.state-badge-approved {
+  color: var(--state-published);
+}
+.state-badge-rejected {
+  color: var(--state-deprecated);
+}
+.state-badge-merged {
+  color: var(--ink-dim);
+}
+
+.state-decision-approve {
+  color: var(--state-published);
+}
+.state-decision-request_changes {
+  color: #f2a03d;
+}
+.state-decision-reject {
+  color: var(--state-deprecated);
+}
+
+@media (max-width: 900px) {
+  .proposal-row {
+    grid-template-columns: 7rem minmax(0, 1fr);
+    row-gap: 0.3rem;
+  }
+
+  .proposal-signal,
+  .proposal-author {
+    grid-column: 2;
+    text-align: left;
+  }
+
+  .evidence-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

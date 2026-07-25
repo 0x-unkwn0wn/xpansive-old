@@ -8,6 +8,9 @@ import { hrefFor, useRoute } from "./router.js";
 import { ArticleView } from "./views/ArticleView.js";
 import { GraphMapView } from "./views/GraphMapView.js";
 import { OverviewView } from "./views/OverviewView.js";
+import { ProposalView } from "./views/ProposalView.js";
+import { ProposalsView } from "./views/ProposalsView.js";
+import { ProposeView } from "./views/ProposeView.js";
 
 /** El usuario elegido sobrevive a recargar la pagina; no es sesion, es comodidad. */
 const ACTOR_KEY = "phoenix.actingUserId";
@@ -47,7 +50,13 @@ export function App() {
   }, [route.domain]);
 
   const styles = useMemo(() => buildRelationStyles(relationTypes), [relationTypes]);
-  const activeSlug = route.view === "article" ? route.slug : null;
+  const activeSlug =
+    route.view === "article"
+      ? route.slug
+      : route.view === "propose"
+        ? route.slug
+        : null;
+  const actingUser = users.find((user) => user.id === actingUserId) ?? null;
 
   return (
     <div className="app">
@@ -71,6 +80,15 @@ export function App() {
             aria-current={route.view === "map" ? "page" : undefined}
           >
             Mapa
+          </a>
+          <a
+            className="navlink"
+            href={hrefFor({ view: "proposals", domain: route.domain })}
+            aria-current={
+              route.view === "proposals" || route.view === "proposal" ? "page" : undefined
+            }
+          >
+            Propuestas
           </a>
         </nav>
 
@@ -96,6 +114,21 @@ export function App() {
           <main className="content">
             {route.view === "article" ? (
               <ArticleView domain={route.domain} slug={route.slug} styles={styles} />
+            ) : route.view === "proposals" ? (
+              <ProposalsView domain={route.domain} />
+            ) : route.view === "proposal" ? (
+              <ProposalView
+                domain={route.domain}
+                id={route.id}
+                actingUser={actingUser}
+              />
+            ) : route.view === "propose" ? (
+              <ProposeView
+                domain={route.domain}
+                kind={route.kind}
+                slug={route.slug}
+                actingUser={actingUser}
+              />
             ) : (
               <OverviewView domain={route.domain} />
             )}
