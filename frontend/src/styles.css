@@ -1,0 +1,913 @@
+/*
+ * Phoenix-Knowledge — sistema visual.
+ *
+ * Direccion: plano tecnico. El fondo es papel de calco marino con una retícula
+ * fina, y el contenido se posa encima como anotaciones sobre un esquema. Encaja
+ * con lo que es la aplicacion: un diagrama de sistemas tecnicos con lineas
+ * tipadas, no una wiki.
+ *
+ * Decision tipografica: la monoespaciada es la voz PRINCIPAL, no la de apoyo.
+ * En este modelo cada concepto tiene un `slug` que es su identidad real y
+ * permanente, y los tipos de relacion, los estados y los numeros de version son
+ * identificadores de maquina. Componerlos en monoespaciada no es decoracion:
+ * es decir la verdad sobre que son. La prosa (resumen y cuerpo) usa la sans,
+ * porque eso si lo escribe una persona para otra.
+ */
+
+:root {
+  /* Base: papel de calco marino */
+  --ground: #0b1220;
+  --panel: #111a2b;
+  --panel-raised: #16223a;
+  --rule: #1e2c44;
+  --rule-bright: #2b3d5c;
+  /* La retícula del plano vive muy por debajo del texto: se intuye, no se lee. */
+  --grid: #111a29;
+
+  /* Tinta */
+  --ink: #dde5f2;
+  --ink-dim: #9aabc4;
+  --ink-faint: #6b7c96;
+
+  /* Estados de una version. Se usan igual en articulo, historia y mapa. */
+  --state-published: #5fd39a;
+  --state-deprecated: #f0705a;
+  --state-superseded: #6b7c96;
+
+  --focus: #4fc3e8;
+
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo,
+    Consolas, monospace;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    system-ui, sans-serif;
+
+  --gap: 1.5rem;
+  --radius: 3px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--ground);
+  /* La retícula del plano. Dos capas: milimetrada fina y cuadricula mayor. */
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 112px 112px, 112px 112px;
+  background-position: -1px -1px;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============================================================
+   Estructura
+   ============================================================ */
+
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  /* Sin la columna acotada, la barra superior (flex, con textos que no parten)
+     define el ancho de TODO el grid y arrastra el resto de la pagina fuera del
+     viewport en pantallas estrechas. */
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 0 1.25rem;
+  height: 56px;
+  background: rgba(11, 18, 32, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--rule-bright);
+  position: relative;
+  z-index: 20;
+  min-width: 0;
+}
+
+.wordmark {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.wordmark .dot {
+  color: var(--focus);
+}
+
+.topbar-nav {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.navlink {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--radius);
+  text-decoration: none;
+  color: var(--ink-dim);
+  border: 1px solid transparent;
+}
+
+.navlink:hover {
+  color: var(--ink);
+  background: var(--panel-raised);
+}
+
+.navlink[aria-current="page"] {
+  color: var(--ink);
+  border-color: var(--rule-bright);
+  background: var(--panel);
+}
+
+/* ============================================================
+   Selector de usuario
+   ============================================================ */
+
+.actor {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.actor-label {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.actor select {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  min-width: 0;
+  max-width: 42vw;
+  background: var(--panel-raised);
+  color: var(--ink);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.5rem;
+}
+
+.role-chip {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  opacity: 0.85;
+}
+
+.role-contributor {
+  color: var(--ink-dim);
+}
+.role-reviewer {
+  color: var(--focus);
+}
+.role-admin {
+  color: #f2a03d;
+}
+
+/* ============================================================
+   Dos columnas: indice + contenido
+   ============================================================ */
+
+.layout {
+  display: grid;
+  /* minmax(0, 1fr) y no 1fr: una pista `1fr` no baja de su min-content, asi que
+     un slug largo o una palabra sin cortes ensancha la columna y desborda el
+     viewport en pantallas estrechas. */
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar {
+  border-right: 1px solid var(--rule-bright);
+  background: rgba(17, 26, 43, 0.72);
+  overflow-y: auto;
+  padding: 1rem 0 3rem;
+}
+
+.search {
+  padding: 0 1rem 0.75rem;
+}
+
+.search input {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--ground);
+  color: var(--ink);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  padding: 0.45rem 0.6rem;
+}
+
+.search input::placeholder {
+  color: var(--ink-faint);
+}
+
+.kind-group {
+  margin-top: 1rem;
+}
+
+.kind-heading {
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 0 1rem 0.35rem;
+  display: flex;
+  justify-content: space-between;
+}
+
+.concept-link {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  padding: 0.28rem 1rem 0.28rem 1.5rem;
+  color: var(--ink-dim);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+}
+
+.concept-link:hover {
+  color: var(--ink);
+  background: var(--panel-raised);
+}
+
+.concept-link[aria-current="page"] {
+  color: var(--ink);
+  border-left-color: var(--focus);
+  background: var(--panel-raised);
+}
+
+.concept-link.is-deprecated {
+  text-decoration: line-through;
+  color: var(--ink-faint);
+}
+
+.content {
+  overflow-y: auto;
+  min-width: 0;
+  /* La prosa del seed lleva URLs y terminos largos sin puntos de corte. */
+  overflow-wrap: anywhere;
+}
+
+/*
+ * El articulo se posa sobre el plano como una anotacion: un velo tenue separa la
+ * prosa de la retícula sin taparla del todo.
+ */
+.article,
+.overview {
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(11, 18, 32, 0.82) 6%,
+    rgba(11, 18, 32, 0.82) 94%,
+    transparent
+  );
+}
+
+/* ============================================================
+   Articulo
+   ============================================================ */
+
+.article {
+  max-width: 68ch;
+  margin: 0 auto;
+  padding: 3rem 2rem 6rem;
+}
+
+.article-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--rule-bright);
+  padding-bottom: 0.5rem;
+}
+
+.article-slug {
+  color: var(--focus);
+  letter-spacing: 0.04em;
+}
+
+/*
+ * El titulo va en monoespaciada: es el nombre canonico de una entidad del
+ * grafo, no un titular editorial.
+ */
+.article-title {
+  font-family: var(--mono);
+  font-size: clamp(2rem, 6vw, 3.2rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.article-aliases {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+  margin: 0 0 1.5rem;
+}
+
+.article-aliases span::after {
+  content: " · ";
+  color: var(--rule-bright);
+}
+
+.article-aliases span:last-child::after {
+  content: "";
+}
+
+.article-summary {
+  font-size: 1.12rem;
+  line-height: 1.55;
+  color: var(--ink);
+  border-left: 2px solid var(--focus);
+  padding-left: 1.1rem;
+  margin: 0 0 2.5rem;
+}
+
+.section {
+  margin-top: 2.75rem;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0 0 1rem;
+}
+
+.section-heading::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule-bright);
+}
+
+.prose p {
+  margin: 0 0 1.1rem;
+}
+
+.prose code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  background: var(--panel-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.08em 0.35em;
+}
+
+/* ============================================================
+   Conexiones — el elemento distintivo
+   Cada arista se dibuja con el trazo real de su tipo.
+   ============================================================ */
+
+.connections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.connection {
+  display: grid;
+  grid-template-columns: 132px 40px 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+  text-decoration: none;
+  border-radius: var(--radius);
+}
+
+.connection:hover {
+  background: var(--panel-raised);
+}
+
+.connection-verb {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  text-align: right;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.connection-wire {
+  display: block;
+  overflow: visible;
+}
+
+.connection-target {
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.connection-target .slug {
+  color: var(--ink-faint);
+  font-size: 0.78rem;
+  margin-left: 0.5rem;
+}
+
+.connection.is-deprecated .connection-target {
+  color: var(--ink-faint);
+  text-decoration: line-through;
+}
+
+/* ============================================================
+   Fuentes
+   ============================================================ */
+
+.sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.source {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 0.9rem;
+  align-items: baseline;
+}
+
+.source-type {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  padding: 0.15rem 0.4rem;
+  text-align: center;
+}
+
+.source-title {
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.source-title:hover {
+  border-bottom-color: var(--focus);
+}
+
+.source-citation {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+}
+
+/* ============================================================
+   Historia de versiones
+   ============================================================ */
+
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+
+.history li {
+  display: grid;
+  grid-template-columns: 3rem 7.5rem 1fr auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.history li:last-child {
+  border-bottom: none;
+}
+
+.version-num {
+  color: var(--ink);
+}
+
+.version-date {
+  color: var(--ink-faint);
+  font-size: 0.72rem;
+}
+
+.state {
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.state-published {
+  color: var(--state-published);
+}
+.state-deprecated {
+  color: var(--state-deprecated);
+}
+.state-superseded {
+  color: var(--state-superseded);
+}
+
+/* ============================================================
+   Mapa
+   ============================================================ */
+
+.map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.map-canvas {
+  min-width: 0;
+  position: relative;
+  /* El lienzo tapa la retícula: el grafo ya aporta suficiente estructura. */
+  background: rgba(11, 18, 32, 0.86);
+}
+
+.map-legend {
+  border-left: 1px solid var(--rule-bright);
+  background: rgba(17, 26, 43, 0.72);
+  overflow-y: auto;
+  padding: 1.25rem 1rem 3rem;
+}
+
+.legend-group + .legend-group {
+  margin-top: 1.75rem;
+}
+
+.legend-title {
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0 0 0.75rem;
+}
+
+.legend-item {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 0.6rem;
+  align-items: center;
+  width: 100%;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 0.35rem 0.4rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.legend-item:hover {
+  background: var(--panel-raised);
+}
+
+.legend-item[aria-pressed="false"] {
+  opacity: 0.35;
+}
+
+.legend-name {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--ink);
+}
+
+.legend-policy {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  color: var(--ink-faint);
+  letter-spacing: 0.04em;
+}
+
+.legend-count {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--ink-faint);
+}
+
+.map-hint {
+  position: absolute;
+  left: 1rem;
+  bottom: 1rem;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--ink-faint);
+  background: rgba(11, 18, 32, 0.85);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.6rem;
+  pointer-events: none;
+}
+
+/* ============================================================
+   Indice del dominio
+   ============================================================ */
+
+.overview {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: 3.5rem 2rem 6rem;
+}
+
+.overview h1 {
+  font-family: var(--mono);
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin: 0 0 0.5rem;
+}
+
+.overview-lede {
+  font-size: 1.1rem;
+  color: var(--ink-dim);
+  margin: 0 0 2.5rem;
+  max-width: 54ch;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 1px;
+  background: var(--rule-bright);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.stat {
+  background: var(--panel);
+  padding: 0.9rem 1rem;
+}
+
+.stat-value {
+  font-family: var(--mono);
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  display: block;
+}
+
+.stat-label {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.events li {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.event-seq {
+  color: var(--ink-faint);
+}
+
+.event-edge {
+  color: var(--ink);
+}
+
+.event-author {
+  color: var(--ink-faint);
+  font-size: 0.72rem;
+}
+
+/* ============================================================
+   Estados de carga y error
+   ============================================================ */
+
+.notice {
+  max-width: 60ch;
+  margin: 4rem auto;
+  padding: 1.5rem 2rem;
+  border: 1px solid var(--rule-bright);
+  border-left: 3px solid var(--focus);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.notice.is-error {
+  border-left-color: var(--state-deprecated);
+}
+
+.notice h2 {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  letter-spacing: 0.02em;
+  margin: 0 0 0.5rem;
+}
+
+.notice p {
+  margin: 0;
+  color: var(--ink-dim);
+}
+
+.notice code {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  color: var(--focus);
+}
+
+.loading {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 3rem 2rem;
+  text-align: center;
+}
+
+.empty {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--ink-faint);
+  padding: 0.5rem 0;
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+
+@media (max-width: 900px) {
+  .layout,
+  .map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar,
+  .map-legend {
+    display: none;
+  }
+
+  .article {
+    padding: 2rem 1.25rem 4rem;
+  }
+
+  .connection {
+    grid-template-columns: 104px 32px 1fr;
+    gap: 0.5rem;
+  }
+
+  .history li {
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  }
+
+  .version-date {
+    display: none;
+  }
+
+  .source {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+}
+
+/* En movil la cabecera no cabe entera: se cae lo que menos informa. */
+@media (max-width: 560px) {
+  .topbar {
+    gap: 0.6rem;
+    padding: 0 0.6rem;
+  }
+
+  .wordmark {
+    font-size: 0.66rem;
+    letter-spacing: 0.08em;
+  }
+
+  /* En movil la marca se queda en "PHOENIX·": el nombre completo cuesta 90px
+     que hacen falta para que quepan la navegacion y el selector. */
+  .wordmark-tail {
+    display: none;
+  }
+
+  .navlink {
+    padding: 0.3rem 0.45rem;
+    font-size: 0.66rem;
+  }
+
+  .actor select {
+    max-width: 34vw;
+  }
+
+  .actor-label {
+    display: none;
+  }
+
+  .role-chip {
+    display: none;
+  }
+
+  /* El cable se queda: es lo que hace legible el tipo de la arista de un
+     vistazo, y perderlo en movil seria perder la mitad del mensaje. Lo que se
+     recorta es el verbo, que la propia flecha ya insinua. */
+  .connection {
+    grid-template-columns: 84px 28px minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  .connection-verb {
+    font-size: 0.66rem;
+  }
+
+  .connection-target .slug {
+    display: none;
+  }
+}
