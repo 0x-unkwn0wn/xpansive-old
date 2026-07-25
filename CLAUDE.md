@@ -148,6 +148,9 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
   no se hereda sola.
 - `relation` no tiene `domain_id`: el dominio de una relacion se deriva de sus
   conceptos, y el trigger `check_relation_domain` garantiza que ambos coinciden.
+- Al crear la identidad de una relacion hay que usar `.defaultValues()`, no
+  `.values({})`: lo segundo compila a `insert into relation () values ()`, que
+  Postgres rechaza. Aplica a cualquier tabla sin columnas propias (fase 3).
 - Los tipos de relacion sembrados (`requires`, `uses`, `implements`...) son
   **genericos del motor** (`domain_id NULL`), porque no son nociones de
   informatica. Un dominio solo deberia declarar tipos propios si de verdad los
