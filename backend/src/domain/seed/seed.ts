@@ -175,9 +175,14 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
       .returning(["id", "title"])
       .execute();
     const sourceIdByTitle = new Map(sourceRows.map((r) => [r.title, r.id]));
-    const sourceIdByKey = new Map(
-      cs.sources.map((s) => [s.key, sourceIdByTitle.get(s.title)!]),
-    );
+    const sourceIdByKey = new Map<string, string>();
+    for (const s of cs.sources) {
+      const id = sourceIdByTitle.get(s.title);
+      if (id === undefined) {
+        throw new Error(`No se pudo resolver el id de la fuente "${s.key}"`);
+      }
+      sourceIdByKey.set(s.key, id);
+    }
 
     let events = 0;
     const conceptIdBySlug = new Map<string, string>();
