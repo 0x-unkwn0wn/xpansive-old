@@ -10,14 +10,19 @@
 import type { Kysely } from "kysely";
 import type { Database, ProposalKind } from "../db/schema.js";
 import { conceptRules } from "./rules/concept.js";
+import { relationRules } from "./rules/relation.js";
 import type { Rule, RuleContext, ValidationReport, Violation } from "./types.js";
 
 /**
- * Reglas activas. Las seis reglas core de relaciones (duplicado, auto-relacion,
- * ciclo ilegal, cardinalidad, huerfano, coherencia de dominio) entran en la
- * fase 4, cuando exista el flujo de propuestas de relacion.
+ * Reglas activas.
+ *
+ * Las seis reglas core de la seccion 5 (duplicado, auto-relacion, ciclo ilegal,
+ * cardinalidad, huerfano, coherencia de dominio) entran en la FASE 4. Lo que hay
+ * aqui son las reglas de resolubilidad que el flujo necesita para dar feedback:
+ * que exista lo que se referencia y que se pueda editar lo que se dice editar.
+ * Ver la cabecera de rules/relation.ts para el detalle de que queda sin cubrir.
  */
-export const rules: readonly Rule[] = [...conceptRules];
+export const rules: readonly Rule[] = [...conceptRules, ...relationRules];
 
 export function rulesFor(kind: ProposalKind): readonly Rule[] {
   return rules.filter((rule) => rule.appliesTo.includes(kind));
