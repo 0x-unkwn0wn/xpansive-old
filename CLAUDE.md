@@ -242,6 +242,24 @@ de una vez; necesitaria un payload compuesto y queda fuera del MVP.
   `test` propio, no el `cs` sembrado: el motor no debe depender del dominio.
   `npm test` necesita `npm run db:up`.
 
+### Decisiones de la interfaz de propuestas
+
+- **Los permisos los resuelve el servidor.** `canReview`, `canMerge` y
+  `canEditPayload` vienen calculados y la interfaz obedece. Replicar las reglas
+  en el cliente seria la forma segura de que acabaran discrepando.
+- **Excepcion deliberada**: `canReview` mezcla "tu rol lo permite" con "el
+  informe deja avanzar", y el motivo cambia por completo que tiene que hacer el
+  usuario. La vista los separa para poder decir cual de los dos le bloquea.
+- **Cuando una accion no se puede, se dice por que**, en vez de esconder el
+  boton. Que nadie apruebe lo suyo, o que un error bloquee aprobar pero no
+  rechazar, son reglas del modelo y merecen explicarse.
+- **En una edicion el formulario viene relleno con la version vigente** y se
+  envian solo los campos que difieren: mandar campos sin cambios haria que la
+  regla `concept_edit_is_a_change` rechazara la propuesta.
+- El editor de fuentes solo declara fuentes NUEVAS, que es el caso comun. El
+  backend deduplica por titulo y tipo al fusionar, asi que citar dos veces la
+  misma RFC no crea dos filas.
+
 ### Decisiones de la fase 5
 
 - **El trazo de una arista codifica la politica de su tipo**, no decora: continua
