@@ -1,0 +1,554 @@
+/**
+ * Flujo completo de una propuesta de concepto: apertura, revision, merge y sus
+ * garantias sobre el grafo.
+ *
+ * Lo que se protege aqui son los principios 3, 4 y 6: nada entra sin revision,
+ * nunca se edita in-place, y la revision la hace otra persona.
+ */
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { closeDb, db } from "../src/db/client.js";
+import { mergeConceptProposal } from "../src/engine/conceptMerge.js";
+import { getConceptDetail, getCurrentVersion } from "../src/engine/concepts.js";
+import {
+  createProposal,
+  getProposalDetail,
+  updateProposalPayload,
+} from "../src/engine/proposals.js";
+import { submitReview } from "../src/engine/reviews.js";
+import { AppError } from "../src/lib/errors.js";
+import {
+  createPayload,
+  publishConcept,
+  setupFixtures,
+  type Fixtures,
+} from "./helpers/fixtures.js";
+
+let fx: Fixtures;
+
+beforeEach(async () => {
+  fx = await setupFixtures();
+});
+
+afterAll(async () => {
+  await closeDb();
+});
+
+/** Captura el AppError de una operacion que debe fallar. */
+async function failsWith(
+  operation: () => Promise<unknown>,
+): Promise<{ status: number; code: string; message: string }> {
+  try {
+    await operation();
+  } catch (error) {
+    if (error instanceof AppError) {
+      return { status: error.status, code: error.code, message: error.message };
+    }
+    throw error;
+  }
+  throw new Error("Se esperaba un fallo y la operacion salio bien.");
+}
+
+async function openCreateProposal(overrides: Record<string, unknown> = {}) {
+  return createProposal(fx.users.author, {
+    kind: "create_concept",
+    payload: createPayload(fx, overrides),
+  });
+}
+
+describe("apertura de propuestas", () => {
+  it("nace en open y con el informe de validacion ya hecho", async () => {
+    const proposal = await openCreateProposal();
+
+    expect(proposal.status).toBe("open");
+    expect(proposal.validationReport).not.toBeNull();
+    expect(proposal.validationReport?.rulesRun.length).toBeGreaterThan(0);
+  });
+
+  it("no deja rastro en el grafo: solo existe la propuesta", async () => {
+    await openCreateProposal({ slug: "todavia-no" });
+
+    const concepts = await db.selectFrom("concept").selectAll().execute();
+    const events = await db.selectFrom("graph_event").selectAll().execute();
+    expect(concepts).toHaveLength(0);
+    expect(events).toHaveLength(0);
+  });
+
+  it("rechaza un payload sin la forma esperada antes de escribir nada", async () => {
+    const failure = await failsWith(() =>
+      createProposal(fx.users.author, {
+        kind: "create_concept",
+        payload: { domain: fx.domainCode, slug: "MAYUSCULAS", name: "X", kind: "widget" },
+      }),
+    );
+
+    expect(failure.status).toBe(400);
+    const proposals = await db.selectFrom("proposal").selectAll().execute();
+    expect(proposals).toHaveLength(0);
+  });
+
+  it("exige domain y targetSlug en una edicion", async () => {
+    const failure = await failsWith(() =>
+      createProposal(fx.users.author, {
+        kind: "edit_concept",
+        payload: { summary: "Un resumen cualquiera y suficientemente largo." },
+      }),
+    );
+    expect(failure.status).toBe(400);
+  });
+
+  it("da 404 si el concepto objetivo no existe", async () => {
+    const failure = await failsWith(() =>
+      createProposal(fx.users.author, {
+        kind: "edit_concept",
+        payload: { summary: "Un resumen cualquiera y suficientemente largo." },
+        domain: fx.domainCode,
+        targetSlug: "no-existe",
+      }),
+    );
+    expect(failure.status).toBe(404);
+  });
+});
+
+describe("permisos de revision", () => {
+  it("un contributor no puede revisar", async () => {
+    const proposal = await openCreateProposal();
+    const failure = await failsWith(() =>
+      submitReview(proposal.id, fx.users.otherAuthor, {
+        decision: "approve",
+        comment: undefined,
+      }),
+    );
+
+    expect(failure.status).toBe(403);
+    expect(failure.message).toContain("contributor");
+  });
+
+  it("el autor no puede revisar su propia propuesta ni siendo admin", async () => {
+    const proposal = await createProposal(fx.users.admin, {
+      kind: "create_concept",
+      payload: createPayload(fx, { slug: "de-la-jefa" }),
+    });
+
+    const failure = await failsWith(() =>
+      submitReview(proposal.id, fx.users.admin, {
+        decision: "approve",
+        comment: undefined,
+      }),
+    );
+    expect(failure.status).toBe(403);
+  });
+
+  it("el autor tampoco puede fusionarla", async () => {
+    const proposal = await createProposal(fx.users.admin, {
+      kind: "create_concept",
+      payload: createPayload(fx, { slug: "otra-de-la-jefa" }),
+    });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+
+    const failure = await failsWith(() => mergeConceptProposal(proposal.id, fx.users.admin));
+    expect(failure.status).toBe(403);
+  });
+
+  it("un revisor si puede", async () => {
+    const proposal = await openCreateProposal();
+    const reviewed = await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: "Adelante.",
+    });
+
+    expect(reviewed.status).toBe("approved");
+    expect(reviewed.reviews).toHaveLength(1);
+    expect(reviewed.reviews[0]?.reviewer.username).toBe("revisor");
+  });
+});
+
+describe("validacion como puerta a la revision", () => {
+  it("no se puede aprobar con errores de validacion", async () => {
+    await publishConcept(fx, { slug: "tomado" });
+    const proposal = await openCreateProposal({ slug: "tomado" });
+    expect(proposal.validationReport?.ok).toBe(false);
+
+    const failure = await failsWith(() =>
+      submitReview(proposal.id, fx.users.reviewer, {
+        decision: "approve",
+        comment: undefined,
+      }),
+    );
+    expect(failure.status).toBe(409);
+  });
+
+  it("si se puede rechazar con errores: no hay que arreglar lo que se descarta", async () => {
+    await publishConcept(fx, { slug: "tomado" });
+    const proposal = await openCreateProposal({ slug: "tomado" });
+
+    const reviewed = await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "reject",
+      comment: "El slug ya existe.",
+    });
+    expect(reviewed.status).toBe("rejected");
+  });
+});
+
+describe("ciclo de cambios pedidos", () => {
+  it("pedir cambios, corregir y aprobar: la decision del revisor se actualiza, no se duplica", async () => {
+    const proposal = await openCreateProposal({ slug: "iterado", name: "Primera version" });
+
+    const afterRequest = await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "request_changes",
+      comment: "Mejora el resumen.",
+    });
+    expect(afterRequest.status).toBe("changes_requested");
+
+    const afterPatch = await updateProposalPayload(
+      proposal.id,
+      fx.users.author,
+      createPayload(fx, {
+        slug: "iterado",
+        name: "Segunda version",
+        summary: "Resumen mejorado tras la revision, con mas detalle del que habia.",
+      }),
+    );
+    expect(afterPatch.status).toBe("open");
+    expect(afterPatch.validationReport?.ok).toBe(true);
+
+    const afterApprove = await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: "Ahora si.",
+    });
+    expect(afterApprove.status).toBe("approved");
+    expect(afterApprove.reviews).toHaveLength(1);
+    expect(afterApprove.reviews[0]?.decision).toBe("approve");
+  });
+
+  it("solo el autor (o un admin) puede tocar el payload", async () => {
+    const proposal = await openCreateProposal();
+    const failure = await failsWith(() =>
+      updateProposalPayload(proposal.id, fx.users.otherAuthor, createPayload(fx)),
+    );
+    expect(failure.status).toBe(403);
+  });
+
+  it("una propuesta fusionada ya no admite cambios en el payload", async () => {
+    const proposal = await openCreateProposal({ slug: "cerrada" });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    await mergeConceptProposal(proposal.id, fx.users.reviewer);
+
+    const failure = await failsWith(() =>
+      updateProposalPayload(proposal.id, fx.users.author, createPayload(fx, { slug: "cerrada" })),
+    );
+    expect(failure.status).toBe(409);
+  });
+});
+
+describe("merge de una creacion", () => {
+  it("solo fusiona propuestas aprobadas", async () => {
+    const proposal = await openCreateProposal();
+    const failure = await failsWith(() =>
+      mergeConceptProposal(proposal.id, fx.users.reviewer),
+    );
+
+    expect(failure.status).toBe(409);
+    expect(failure.message).toContain("aprobadas");
+  });
+
+  it("crea identidad, version 1 publicada, head y evento", async () => {
+    const proposal = await openCreateProposal({
+      slug: "publicado",
+      name: "Publicado",
+      evidence: [{ sourceId: fx.sourceId }],
+    });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    const result = await mergeConceptProposal(proposal.id, fx.users.reviewer);
+
+    expect(result.versionNum).toBe(1);
+    expect(result.status).toBe("published");
+    expect(result.fromVersionId).toBeNull();
+    expect(result.proposal.status).toBe("merged");
+
+    const detail = await getConceptDetail(db, fx.domainId, "publicado");
+    expect(detail.versionNum).toBe(1);
+    expect(detail.sources).toHaveLength(1);
+
+    const events = await db.selectFrom("graph_event").selectAll().execute();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.entity_type).toBe("concept");
+    expect(events[0]?.to_version_id).toBe(result.toVersionId);
+  });
+
+  it("atribuye la version al autor de la propuesta, no a quien la fusiona", async () => {
+    const proposal = await openCreateProposal({ slug: "credito" });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    await mergeConceptProposal(proposal.id, fx.users.reviewer);
+
+    const detail = await getConceptDetail(db, fx.domainId, "credito");
+    expect(detail.createdBy.username).toBe("autor");
+  });
+
+  it("anota en la propuesta a que concepto dio lugar", async () => {
+    const proposal = await openCreateProposal({ slug: "trazable" });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    const result = await mergeConceptProposal(proposal.id, fx.users.reviewer);
+
+    const stored = await getProposalDetail(proposal.id, fx.users.reviewer);
+    expect(stored.targetConceptId).toBe(result.conceptId);
+    expect(stored.targetConceptSlug).toBe("trazable");
+  });
+
+  it("crea la fuente nueva declarada en el payload solo al fusionar", async () => {
+    const proposal = await openCreateProposal({
+      slug: "con-fuente-nueva",
+      evidence: [
+        {
+          source: {
+            title: "Especificacion inventada",
+            url: "https://example.test/nueva",
+            sourceType: "official_doc",
+          },
+        },
+      ],
+    });
+
+    // Antes del merge la fuente no debe existir: una propuesta rechazada no
+    // deberia dejar filas sueltas.
+    const before = await db
+      .selectFrom("source")
+      .select("id")
+      .where("title", "=", "Especificacion inventada")
+      .execute();
+    expect(before).toHaveLength(0);
+
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    await mergeConceptProposal(proposal.id, fx.users.reviewer);
+
+    const detail = await getConceptDetail(db, fx.domainId, "con-fuente-nueva");
+    expect(detail.sources.map((s) => s.title)).toContain("Especificacion inventada");
+  });
+});
+
+describe("merge de una edicion", () => {
+  async function publishThenEdit(payload: Record<string, unknown>) {
+    await publishConcept(fx, {
+      slug: "evoluciona",
+      name: "Nombre v1",
+      summary: "Resumen v1.",
+      withEvidenceFrom: fx.sourceId,
+    });
+
+    const proposal = await createProposal(fx.users.otherAuthor, {
+      kind: "edit_concept",
+      payload,
+      domain: fx.domainCode,
+      targetSlug: "evoluciona",
+    });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    return mergeConceptProposal(proposal.id, fx.users.reviewer);
+  }
+
+  it("crea la version 2 y mueve el head sin tocar la version 1", async () => {
+    const result = await publishThenEdit({ name: "Nombre v2" });
+
+    expect(result.versionNum).toBe(2);
+    expect(result.fromVersionId).not.toBeNull();
+
+    const versions = await db
+      .selectFrom("concept_version")
+      .select(["version_num", "name", "status"])
+      .where("concept_id", "=", result.conceptId)
+      .orderBy("version_num", "asc")
+      .execute();
+
+    expect(versions).toHaveLength(2);
+    // La v1 sigue exactamente como estaba: las versiones son historia inmutable.
+    expect(versions[0]).toMatchObject({ version_num: 1, name: "Nombre v1" });
+    expect(versions[1]).toMatchObject({ version_num: 2, name: "Nombre v2" });
+
+    const current = await getCurrentVersion(db, result.conceptId);
+    expect(current?.versionId).toBe(result.toVersionId);
+  });
+
+  it("arrastra los campos que la propuesta no toca", async () => {
+    const result = await publishThenEdit({ name: "Nombre v2" });
+    const current = await getCurrentVersion(db, result.conceptId);
+
+    // El resumen no venia en el payload: se hereda de la v1.
+    expect(current?.summary).toBe("Resumen v1.");
+  });
+
+  it("arrastra la evidencia a la version nueva", async () => {
+    const result = await publishThenEdit({ name: "Nombre v2" });
+    const detail = await getConceptDetail(db, fx.domainId, "evoluciona");
+
+    expect(detail.versionNum).toBe(2);
+    expect(detail.sources).toHaveLength(1);
+
+    // Y la de la v1 sigue en su sitio.
+    const oldEvidence = await db
+      .selectFrom("evidence")
+      .select("id")
+      .where("concept_version_id", "=", result.fromVersionId!)
+      .execute();
+    expect(oldEvidence).toHaveLength(1);
+  });
+
+  it("no duplica una fuente que ya venia arrastrada", async () => {
+    const result = await publishThenEdit({
+      name: "Nombre v2",
+      evidence: [{ sourceId: fx.sourceId }],
+    });
+
+    const evidence = await db
+      .selectFrom("evidence")
+      .select("id")
+      .where("concept_version_id", "=", result.toVersionId)
+      .execute();
+    expect(evidence).toHaveLength(1);
+  });
+
+  it("el slug no cambia nunca: es la identidad publica", async () => {
+    const result = await publishThenEdit({ name: "Nombre v2" });
+    expect(result.slug).toBe("evoluciona");
+  });
+});
+
+describe("merge de una deprecacion", () => {
+  it("deja el head en una version deprecated, conservando el contenido", async () => {
+    await publishConcept(fx, {
+      slug: "a-deprecar",
+      name: "Se va",
+      withEvidenceFrom: fx.sourceId,
+    });
+
+    const proposal = await createProposal(fx.users.author, {
+      kind: "deprecate_concept",
+      payload: { reason: "Sustituido por algo mejor y con mejor soporte." },
+      domain: fx.domainCode,
+      targetSlug: "a-deprecar",
+    });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    const result = await mergeConceptProposal(proposal.id, fx.users.reviewer);
+
+    expect(result.status).toBe("deprecated");
+    expect(result.versionNum).toBe(2);
+
+    const detail = await getConceptDetail(db, fx.domainId, "a-deprecar");
+    expect(detail.status).toBe("deprecated");
+    expect(detail.name).toBe("Se va");
+    // Se conservan las fuentes: deprecar no borra la historia.
+    expect(detail.sources).toHaveLength(1);
+  });
+});
+
+describe("revalidacion al fusionar", () => {
+  it("bloquea el merge si el grafo cambio desde la aprobacion, y guarda el informe", async () => {
+    // Dos propuestas para el mismo slug nuevo, ambas validas al abrirse.
+    const first = await createProposal(fx.users.author, {
+      kind: "create_concept",
+      payload: createPayload(fx, { slug: "carrera", name: "Primera" }),
+    });
+    const second = await createProposal(fx.users.otherAuthor, {
+      kind: "create_concept",
+      payload: createPayload(fx, { slug: "carrera", name: "Segunda" }),
+    });
+
+    expect(first.validationReport?.ok).toBe(true);
+    expect(second.validationReport?.ok).toBe(true);
+
+    for (const proposal of [first, second]) {
+      await submitReview(proposal.id, fx.users.reviewer, {
+        decision: "approve",
+        comment: undefined,
+      });
+    }
+
+    await mergeConceptProposal(first.id, fx.users.reviewer);
+
+    const failure = await failsWith(() =>
+      mergeConceptProposal(second.id, fx.users.reviewer),
+    );
+    expect(failure.status).toBe(422);
+    expect(failure.code).toBe("validation_blocked");
+
+    // El informe sobrevive al rollback de la transaccion abortada.
+    const stored = await getProposalDetail(second.id, fx.users.reviewer);
+    expect(stored.status).toBe("approved");
+    expect(stored.validationReport?.errorCount).toBe(1);
+    expect(stored.validationReport?.violations[0]?.rule).toBe("concept_slug_available");
+
+    // Y el grafo se queda con un solo concepto: la carrera la gano el primero.
+    const concepts = await db
+      .selectFrom("concept")
+      .select("slug")
+      .where("slug", "=", "carrera")
+      .execute();
+    expect(concepts).toHaveLength(1);
+  });
+});
+
+describe("log de eventos", () => {
+  it("numera los eventos de forma densa y creciente dentro del dominio", async () => {
+    for (const slug of ["uno", "dos", "tres"]) {
+      const proposal = await openCreateProposal({ slug, name: slug });
+      await submitReview(proposal.id, fx.users.reviewer, {
+        decision: "approve",
+        comment: undefined,
+      });
+      await mergeConceptProposal(proposal.id, fx.users.reviewer);
+    }
+
+    const events = await db
+      .selectFrom("graph_event")
+      .select(["event_seq", "domain_id"])
+      .where("domain_id", "=", fx.domainId)
+      .orderBy("event_seq", "asc")
+      .execute();
+
+    expect(events.map((e) => Number(e.event_seq))).toEqual([1, 2, 3]);
+  });
+
+  it("cada dominio lleva su propia numeracion", async () => {
+    const proposal = await openCreateProposal({ slug: "en-test" });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    await mergeConceptProposal(proposal.id, fx.users.reviewer);
+
+    // El fixture del otro dominio arranca su propia secuencia en 1.
+    await publishConcept(fx, { slug: "en-otro", domainId: fx.otherDomainId });
+
+    const perDomain = await db
+      .selectFrom("graph_event")
+      .select(["domain_id", "event_seq"])
+      .orderBy("event_seq", "asc")
+      .execute();
+
+    const test = perDomain.filter((e) => e.domain_id === fx.domainId);
+    const other = perDomain.filter((e) => e.domain_id === fx.otherDomainId);
+    expect(test.map((e) => Number(e.event_seq))).toEqual([1]);
+    expect(other.map((e) => Number(e.event_seq))).toEqual([1]);
+  });
+});
