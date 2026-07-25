@@ -1,0 +1,168 @@
+/**
+ * Errores de aplicacion con codigo HTTP y un codigo estable legible por el
+ * cliente. Todo lo que la API responde como error deberia pasar por aqui: el
+ * manejador de errores traduce estas clases y convierte cualquier otra cosa en
+ * un 500 sin filtrar detalles internos.
+ */
+
+export interface AppErrorDetails {
+  [key: string]: unknown;
+}
+
+export class AppError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: AppErrorDetails | undefined;
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: AppErrorDetails,
+  ) {
+    super(message);
+    this.name = new.target.name;
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+/** 400 — la peticion no tiene la forma esperada. No se crea nada. */
+export class BadRequestError extends AppError {
+  constructor(message: string, details?: AppErrorDetails) {
+    super(400, "bad_request", message, details);
+  }
+}
+
+/** 401 — falta la cabecera X-User-Id o no corresponde a un usuario. */
+export class UnauthorizedError extends AppError {
+  constructor(message: string, details?: AppErrorDetails) {
+    super(401, "unauthorized", message, details);
+  }
+}
+
+/** 403 — el usuario existe pero su rol no permite la accion. */
+export class ForbiddenError extends AppError {
+  constructor(message: string, details?: AppErrorDetails) {
+    super(403, "forbidden", message, details);
+  }
+}
+
+/** 404 — el recurso no existe. */
+export class NotFoundError extends AppError {
+  constructor(message: string, details?: AppErrorDetails) {
+    super(404, "not_found", message, details);
+  }
+}
+
+/**
+ * 409 — la peticion es valida pero choca con el estado actual: una propuesta en
+ * un estado que no admite la transicion, un slug ya tomado, una validacion que
+ * falla al fusionar.
+ */
+export class ConflictError extends AppError {
+  constructor(message: string, details?: AppErrorDetails) {
+    super(409, "conflict", message, details);
+  }
+}
+
+/**
+ * 422 — la validacion automatica encontro errores que bloquean el avance de la
+ * propuesta. Lleva el informe completo en `details.report`.
+ */
+export class ValidationBlockedError extends AppError {
+  constructor(message: string, details?: AppErrorDetails) {
+    super(422, "validation_blocked", message, details);
+  }
+}
+
+/**
+ * Traduce los errores de integridad de Postgres que el usuario puede provocar
+ * en errores legibles. El esquema es la ultima linea de defensa: si un trigger o
+ * un indice unico salta, el cliente merece un 409 con contexto, no un 500 crudo
+ * (requisito de la regla 6 de la seccion de validacion).
+ */
+export function translateDatabaseError(error: unknown): AppError | null {
+  if (typeof error !== "object" || error === null) return null;
+
+  const pgError = error as { code?: string; constraint?: string; message?: string };
+  const message = pgError.message ?? "";
+
+  // Triggers de coherencia de dominio: RAISE EXCEPTION -> clase P0001.
+  if (pgError.code === "P0001") {
+    if (message.includes("dominios distintos")) {
+      return new ConflictError(
+        "El origen y el destino de la relacion pertenecen a dominios distintos.",
+        { constraint: "check_relation_domain" },
+      );
+    }
+    if (message.includes("concept_kind no pertenece")) {
+      return new ConflictError(
+        "La clasificacion elegida pertenece a otro dominio.",
+        { constraint: "check_concept_kind_domain" },
+      );
+    }
+    if (message.includes("relation_type no pertenece")) {
+      return new ConflictError(
+        "El tipo de relacion pertenece a otro dominio.",
+        { constraint: "check_relation_domain" },
+      );
+    }
+    if (message.includes("inverse_type_id inconsistente")) {
+      return new ConflictError(
+        "El tipo inverso ya apunta a otro tipo distinto.",
+        { constraint: "check_inverse_consistency" },
+      );
+    }
+    return new ConflictError(message, { pgCode: "P0001" });
+  }
+
+  // 23505 unique_violation
+  if (pgError.code === "23505") {
+    const byConstraint: Record<string, string> = {
+      concept_domain_id_slug_key:
+        "Ya existe un concepto con ese slug en el dominio.",
+      concept_version_concept_id_version_num_key:
+        "Otro cambio sobre el mismo concepto se fusiono primero. Vuelve a intentarlo.",
+      uniq_published_relation:
+        "Ya existe una relacion publicada con ese origen, destino y tipo.",
+      graph_event_domain_id_event_seq_key:
+        "Colision al asignar el numero de evento. Vuelve a intentarlo.",
+      review_proposal_id_reviewer_id_key:
+        "Ya has revisado esta propuesta.",
+      app_user_username_key: "Ese nombre de usuario ya existe.",
+      app_user_email_key: "Ese email ya existe.",
+    };
+    const known = pgError.constraint !== undefined ? byConstraint[pgError.constraint] : undefined;
+    return new ConflictError(known ?? "Violacion de unicidad.", {
+      constraint: pgError.constraint,
+    });
+  }
+
+  // 23514 check_violation
+  if (pgError.code === "23514") {
+    const byConstraint: Record<string, string> = {
+      relation_version_check:
+        "Una relacion no puede tener el mismo concepto como origen y destino.",
+      concept_version_check:
+        "No se puede publicar una version sin clasificacion (concept_kind).",
+      evidence_check:
+        "La evidencia debe respaldar exactamente una version: un concepto o una relacion.",
+    };
+    const known = pgError.constraint !== undefined ? byConstraint[pgError.constraint] : undefined;
+    return new ConflictError(known ?? "Violacion de una restriccion CHECK.", {
+      constraint: pgError.constraint,
+    });
+  }
+
+  // 23503 foreign_key_violation
+  if (pgError.code === "23503") {
+    return new ConflictError(
+      "La peticion referencia una fila que no existe o dejaria datos colgando.",
+      { constraint: pgError.constraint },
+    );
+  }
+
+  return null;
+}
