@@ -22,6 +22,7 @@ import {
   parseEditConceptPayload,
 } from "./conceptPayload.js";
 import { attachEvidence, carryForwardEvidence } from "./evidence.js";
+import { lockHead, moveHead, supersedeVersion } from "./versionTransition.js";
 
 export interface MergedConcept {
   conceptId: string;
@@ -146,6 +147,7 @@ async function mergeEdit(
 ): Promise<MergedConcept> {
   const payload = parseEditConceptPayload(proposal.payload);
   const current = await requireCurrent(trx, proposal);
+  await lockHead(trx, "concept", current.conceptId);
 
   let kindId = current.kindId;
   if (payload.kind !== undefined) {
@@ -157,6 +159,10 @@ async function mergeEdit(
     }
     kindId = kind.id;
   }
+
+  // La version vigente deja de serlo ANTES de insertar la nueva: el indice
+  // uniq_published_concept_version solo admite una publicada por concepto.
+  await supersedeVersion(trx, "concept", current.versionId);
 
   const version = await trx
     .insertInto("concept_version")
@@ -176,7 +182,7 @@ async function mergeEdit(
     .returning("id")
     .executeTakeFirstOrThrow();
 
-  await moveHead(trx, current.conceptId, version.id);
+  await moveHead(trx, "concept", current.conceptId, version.id);
   await carryForwardEvidence(trx, "concept", current.versionId, version.id);
   await attachEvidence(trx, "concept", version.id, payload.evidence);
 
@@ -198,6 +204,8 @@ async function mergeDeprecate(
   // version nueva solo cambia de estado.
   parseDeprecateConceptPayload(proposal.payload);
   const current = await requireCurrent(trx, proposal);
+  await lockHead(trx, "concept", current.conceptId);
+  await supersedeVersion(trx, "concept", current.versionId);
 
   const version = await trx
     .insertInto("concept_version")
@@ -215,7 +223,7 @@ async function mergeDeprecate(
     .returning("id")
     .executeTakeFirstOrThrow();
 
-  await moveHead(trx, current.conceptId, version.id);
+  await moveHead(trx, "concept", current.conceptId, version.id);
   await carryForwardEvidence(trx, "concept", current.versionId, version.id);
 
   return {
@@ -242,14 +250,3 @@ async function requireCurrent(
   return current;
 }
 
-async function moveHead(
-  trx: Transaction<Database>,
-  conceptId: string,
-  versionId: string,
-): Promise<void> {
-  await trx
-    .updateTable("concept_head")
-    .set({ current_version_id: versionId })
-    .where("concept_id", "=", conceptId)
-    .execute();
-}
