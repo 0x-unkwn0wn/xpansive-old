@@ -19,6 +19,7 @@ import { AppError } from "../src/lib/errors.js";
 import {
   createPayload,
   publishConcept,
+  publishRelation,
   setupFixtures,
   type Fixtures,
 } from "./helpers/fixtures.js";
@@ -550,5 +551,202 @@ describe("log de eventos", () => {
     const other = perDomain.filter((e) => e.domain_id === fx.otherDomainId);
     expect(test.map((e) => Number(e.event_seq))).toEqual([1]);
     expect(other.map((e) => Number(e.event_seq))).toEqual([1]);
+  });
+});
+
+/**
+ * Semantica de estados de la migracion 0002, aplicada tambien a conceptos:
+ * `published` significa VIGENTE, no "lo estuvo alguna vez".
+ */
+describe("estado superseded en conceptos", () => {
+  it("al editar, la version anterior pasa de published a superseded", async () => {
+    await publishConcept(fx, { slug: "evoluciona", name: "v1" });
+    const proposal = await createProposal(fx.users.otherAuthor, {
+      kind: "edit_concept",
+      payload: { name: "v2" },
+      domain: fx.domainCode,
+      targetSlug: "evoluciona",
+    });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    const result = await mergeProposal(proposal.id, fx.users.reviewer);
+
+    const versions = await db
+      .selectFrom("concept_version")
+      .select(["version_num", "name", "status"])
+      .where("concept_id", "=", result.merged.entityId)
+      .orderBy("version_num", "asc")
+      .execute();
+
+    expect(versions).toEqual([
+      { version_num: 1, name: "v1", status: "superseded" },
+      { version_num: 2, name: "v2", status: "published" },
+    ]);
+  });
+
+  it("un concepto no puede tener dos versiones publicadas a la vez", async () => {
+    await publishConcept(fx, { slug: "unico", name: "v1" });
+    for (const name of ["v2", "v3"]) {
+      const proposal = await createProposal(fx.users.author, {
+        kind: "edit_concept",
+        payload: { name },
+        domain: fx.domainCode,
+        targetSlug: "unico",
+      });
+      await submitReview(proposal.id, fx.users.reviewer, {
+        decision: "approve",
+        comment: undefined,
+      });
+      await mergeProposal(proposal.id, fx.users.reviewer);
+    }
+
+    const published = await db
+      .selectFrom("concept_version as cv")
+      .innerJoin("concept as c", "c.id", "cv.concept_id")
+      .select("cv.id")
+      .where("c.slug", "=", "unico")
+      .where("cv.status", "=", "published")
+      .execute();
+    expect(published).toHaveLength(1);
+
+    // El contenido de las versiones superadas sigue intacto: lo que cambia es su
+    // estado editorial, no lo que dicen.
+    const history = await db
+      .selectFrom("concept_version as cv")
+      .innerJoin("concept as c", "c.id", "cv.concept_id")
+      .select(["cv.version_num", "cv.name", "cv.status"])
+      .where("c.slug", "=", "unico")
+      .orderBy("cv.version_num", "asc")
+      .execute();
+    expect(history).toEqual([
+      { version_num: 1, name: "v1", status: "superseded" },
+      { version_num: 2, name: "v2", status: "superseded" },
+      { version_num: 3, name: "v3", status: "published" },
+    ]);
+  });
+
+  it("deprecar deja la anterior superseded y el head en deprecated", async () => {
+    await publishConcept(fx, { slug: "se-retira", name: "Se retira" });
+    const proposal = await createProposal(fx.users.author, {
+      kind: "deprecate_concept",
+      payload: { reason: "Resulto ser un duplicado de otro concepto." },
+      domain: fx.domainCode,
+      targetSlug: "se-retira",
+    });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+    const result = await mergeProposal(proposal.id, fx.users.reviewer);
+
+    const versions = await db
+      .selectFrom("concept_version")
+      .select(["version_num", "status"])
+      .where("concept_id", "=", result.merged.entityId)
+      .orderBy("version_num", "asc")
+      .execute();
+    expect(versions).toEqual([
+      { version_num: 1, status: "superseded" },
+      { version_num: 2, status: "deprecated" },
+    ]);
+
+    const detail = await getConceptDetail(db, fx.domainId, "se-retira");
+    expect(detail.status).toBe("deprecated");
+  });
+});
+
+describe("regla concept_deprecate_has_no_relations", () => {
+  it("pasa si el concepto no tiene aristas publicadas", async () => {
+    await publishConcept(fx, { slug: "suelto" });
+    const proposal = await createProposal(fx.users.author, {
+      kind: "deprecate_concept",
+      payload: { reason: "Ya no aporta nada al dominio." },
+      domain: fx.domainCode,
+      targetSlug: "suelto",
+    });
+
+    const violations = (proposal.validationReport?.violations ?? []).filter(
+      (v) => v.rule === "concept_deprecate_has_no_relations",
+    );
+    expect(violations).toHaveLength(0);
+    expect(proposal.validationReport?.ok).toBe(true);
+  });
+
+  it("bloquea y lista las aristas que hay que deprecar primero", async () => {
+    await publishConcept(fx, { slug: "central" });
+    await publishConcept(fx, { slug: "vecino" });
+    await publishRelation(fx, {
+      sourceSlug: "vecino",
+      targetSlug: "central",
+      typeCode: "depends_on",
+    });
+
+    const proposal = await createProposal(fx.users.author, {
+      kind: "deprecate_concept",
+      payload: { reason: "Se quiere retirar aunque tenga dependencias vivas." },
+      domain: fx.domainCode,
+      targetSlug: "central",
+    });
+
+    const violations = (proposal.validationReport?.violations ?? []).filter(
+      (v) => v.rule === "concept_deprecate_has_no_relations",
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.severity).toBe("error");
+    expect(violations[0]?.message).toContain("vecino depends_on central");
+
+    // La lista va estructurada para que la UI pueda ofrecer la accion.
+    const listed = violations[0]?.context?.["relations"] as Array<{ sourceSlug: string }>;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.sourceSlug).toBe("vecino");
+
+    // Y no se puede aprobar: no hay cascada automatica en el MVP.
+    const failure = await failsWith(() =>
+      submitReview(proposal.id, fx.users.reviewer, {
+        decision: "approve",
+        comment: undefined,
+      }),
+    );
+    expect(failure.status).toBe(409);
+  });
+
+  it("cuenta las aristas en las dos direcciones", async () => {
+    await publishConcept(fx, { slug: "central" });
+    await publishConcept(fx, { slug: "entrante" });
+    await publishConcept(fx, { slug: "saliente" });
+    await publishRelation(fx, { sourceSlug: "entrante", targetSlug: "central" });
+    await publishRelation(fx, { sourceSlug: "central", targetSlug: "saliente" });
+
+    const proposal = await createProposal(fx.users.author, {
+      kind: "deprecate_concept",
+      payload: { reason: "Se quiere retirar aunque tenga dependencias vivas." },
+      domain: fx.domainCode,
+      targetSlug: "central",
+    });
+
+    const violation = (proposal.validationReport?.violations ?? []).find(
+      (v) => v.rule === "concept_deprecate_has_no_relations",
+    );
+    expect(violation?.context?.["relations"]).toHaveLength(2);
+  });
+
+  it("una arista deprecada ya no estorba", async () => {
+    await publishConcept(fx, { slug: "central" });
+    await publishConcept(fx, { slug: "vecino" });
+    await publishRelation(fx, {
+      sourceSlug: "vecino",
+      targetSlug: "central",
+      status: "deprecated",
+    });
+
+    const proposal = await createProposal(fx.users.author, {
+      kind: "deprecate_concept",
+      payload: { reason: "Sus dependencias ya se retiraron antes." },
+      domain: fx.domainCode,
+      targetSlug: "central",
+    });
+    expect(proposal.validationReport?.ok).toBe(true);
   });
 });

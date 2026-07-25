@@ -320,6 +320,80 @@ BEGIN
         passed := passed + 1;
     END;
 
+    -- 17. dos versiones publicadas del mismo concepto -> uniq_published_concept_version
+    BEGIN
+        INSERT INTO concept_version (concept_id, version_num, kind_id, name, status, created_by)
+        VALUES (c_one, 50, kind_a, 'Uno bis', 'published', author);
+        RAISE WARNING 'FALLO 17: se aceptaron dos versiones publicadas del mismo concepto';
+        failed := failed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE NOTICE 'OK 17  segunda version publicada del mismo concepto rechazada';
+        passed := passed + 1;
+    END;
+
+    -- 18. dos versiones publicadas de la misma relacion -> uniq_published_relation_version
+    BEGIN
+        INSERT INTO relation_version
+            (relation_id, version_num, source_concept_id, target_concept_id,
+             relation_type_id, status, created_by)
+        VALUES (rel_one, 50, c_two, c_one, type_a, 'published', author);
+        RAISE WARNING 'FALLO 18: se aceptaron dos versiones publicadas de la misma relacion';
+        failed := failed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE NOTICE 'OK 18  segunda version publicada de la misma relacion rechazada';
+        passed := passed + 1;
+    END;
+
+    -- 19. el head no puede apuntar a una version superseded -> trigger
+    BEGIN
+        UPDATE concept_version SET status = 'superseded' WHERE id = v_one;
+        INSERT INTO concept_version (concept_id, version_num, kind_id, name, status, created_by)
+        VALUES (c_one, 51, kind_a, 'Uno v51', 'published', author) RETURNING id INTO tmp;
+        UPDATE concept_head SET current_version_id = v_one WHERE concept_id = c_one;
+        RAISE WARNING 'FALLO 19: el head acepto apuntar a una version superseded';
+        failed := failed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE NOTICE 'OK 19  head apuntando a superseded rechazado';
+        passed := passed + 1;
+    END;
+
+    -- 20. superseder la version vigente SI libera el trio de la relacion
+    BEGIN
+        UPDATE relation_version SET status = 'superseded' WHERE id = rv_one;
+        INSERT INTO relation DEFAULT VALUES RETURNING id INTO rel_two;
+        INSERT INTO relation_version
+            (relation_id, version_num, source_concept_id, target_concept_id,
+             relation_type_id, status, created_by)
+        VALUES (rel_two, 1, c_one, c_two, type_a, 'published', author);
+        RAISE NOTICE 'OK 20  al superseder, el trio queda libre para volver a afirmarse';
+        passed := passed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE WARNING 'FALLO 20: superseder no libera el trio: %', SQLERRM;
+        failed := failed + 1;
+    END;
+
+    -- 21. publicar una version superseded sin clasificacion -> CHECK ampliado
+    BEGIN
+        INSERT INTO concept_version (concept_id, version_num, kind_id, name, status, created_by)
+        VALUES (c_two, 52, NULL, 'Sin kind', 'superseded', author);
+        RAISE WARNING 'FALLO 21: se acepto una version superseded sin clasificacion';
+        failed := failed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE NOTICE 'OK 21  version superseded sin clasificacion rechazada';
+        passed := passed + 1;
+    END;
+
+    -- 22. estado inventado -> CHECK de estados
+    BEGIN
+        INSERT INTO concept_version (concept_id, version_num, kind_id, name, status, created_by)
+        VALUES (c_two, 53, kind_a, 'Estado raro', 'archivado', author);
+        RAISE WARNING 'FALLO 22: se acepto un estado que no existe';
+        failed := failed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE NOTICE 'OK 22  estado no permitido rechazado';
+        passed := passed + 1;
+    END;
+
     RAISE NOTICE '';
     IF failed > 0 THEN
         RAISE EXCEPTION '% de % garantias del esquema NO saltaron', failed, passed + failed;

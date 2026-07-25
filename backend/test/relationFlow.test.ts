@@ -527,17 +527,11 @@ describe("merge de una deprecacion", () => {
   });
 
   /**
-   * LIMITACION CONOCIDA, documentada aqui a proposito para que no se cuele como
-   * regresion silenciosa: deprecar NO libera el trio.
-   *
-   * uniq_published_relation es un indice sobre relation_version con
-   * `WHERE status = 'published'`, asi que cubre todas las versiones publicadas y
-   * no solo la vigente. Como las versiones son historia inmutable, la v1 sigue
-   * reservando su trio para siempre aunque el head ya sea deprecated.
-   *
-   * Si se decide cambiar el esquema, este test debe invertirse.
+   * Con el estado `superseded`, deprecar SI libera el trio: la version que lo
+   * ocupaba deja de estar publicada, y uniq_published_relation solo ve las
+   * vigentes. Antes de la migracion 0002 esto era imposible.
    */
-  it("deprecar NO libera el trio: el indice cubre tambien las versiones historicas", async () => {
+  it("deprecar libera el trio: se puede volver a afirmar la misma arista", async () => {
     const created = await mergeNow((await proposeRelation()).id);
     const deprecate = await createProposal(fx.users.author, {
       kind: "deprecate_relation",
@@ -546,20 +540,69 @@ describe("merge de una deprecacion", () => {
     });
     await mergeNow(deprecate.id);
 
-    const again = await proposeRelation();
-    const failure = await failsWith(() => mergeNow(again.id));
-    expect(failure.status).toBe(409);
-    expect(failure.message).toContain("reservado");
+    const again = await mergeNow((await proposeRelation()).id);
+    expect(again.merged.status).toBe("published");
+    // Es una relacion nueva: la deprecada sigue en la historia con la suya.
+    expect(again.merged.entityId).not.toBe(created.merged.entityId);
+
+    const published = await listRelations(db, fx.domainId, {
+      status: "published",
+      limit: 50,
+      offset: 0,
+    });
+    expect(published.total).toBe(1);
   });
 });
 
 /**
- * Consecuencias de que uniq_published_relation cubra la historia. Se prueban
- * para dejar constancia de que se conocen y de que el error que sale explica la
- * causa real, en vez de un "ya existe esa relacion" incomprensible.
+ * Semantica de estados introducida por la migracion 0002.
+ *
+ * `published` significa VIGENTE, no "lo estuvo alguna vez". Estos tests fijan las
+ * tres cosas que eso desbloquea, que antes eran imposibles.
  */
-describe("limitacion: el trio queda reservado por las versiones historicas", () => {
-  it("anadir solo una fuente a una relacion es imposible, y el error lo explica", async () => {
+describe("estado superseded", () => {
+  it("al crear una version nueva, la anterior pasa de published a superseded", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const edit = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "relates_to" },
+    });
+    const result = await mergeNow(edit.id);
+
+    const versions = await db
+      .selectFrom("relation_version")
+      .select(["version_num", "status"])
+      .where("relation_id", "=", created.merged.entityId)
+      .orderBy("version_num", "asc")
+      .execute();
+
+    expect(versions).toEqual([
+      { version_num: 1, status: "superseded" },
+      { version_num: 2, status: "published" },
+    ]);
+    expect(result.merged.fromVersionId).toBe(created.merged.toVersionId);
+  });
+
+  it("una entidad no puede tener dos versiones publicadas a la vez", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const edit = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "relates_to" },
+    });
+    await mergeNow(edit.id);
+
+    const published = await db
+      .selectFrom("relation_version")
+      .select("id")
+      .where("relation_id", "=", created.merged.entityId)
+      .where("status", "=", "published")
+      .execute();
+    expect(published).toHaveLength(1);
+  });
+
+  it("anadir solo una fuente a una relacion ya es posible", async () => {
     const created = await mergeNow((await proposeRelation()).id);
 
     const edit = await createProposal(fx.users.author, {
@@ -567,35 +610,66 @@ describe("limitacion: el trio queda reservado por las versiones historicas", () 
       targetRelationId: created.merged.entityId,
       payload: { evidence: [{ sourceId: fx.sourceId }] },
     });
-    // La propuesta valida limpia: el problema no aparece hasta el merge.
-    expect(edit.validationReport?.ok).toBe(true);
+    const result = await mergeNow(edit.id);
 
-    const failure = await failsWith(() => mergeNow(edit.id));
-    expect(failure.status).toBe(409);
-    expect(failure.message).toContain("limitacion conocida del esquema");
+    expect(result.merged.versionNum).toBe(2);
+    // El trio no cambia: sigue siendo la misma afirmacion, ahora respaldada.
+    expect(result.merged.relation).toEqual({
+      sourceSlug: "alfa",
+      relationType: "depends_on",
+      targetSlug: "beta",
+    });
+
+    const detail = await getRelationDetail(db, fx.domainId, created.merged.entityId);
+    expect(detail.sources).toHaveLength(1);
   });
 
-  it("volver a un tipo ya usado antes es imposible", async () => {
+  it("volver a un tipo ya usado antes ya es posible", async () => {
     const created = await mergeNow((await proposeRelation()).id);
 
     // depends_on -> relates_to
-    const first = await createProposal(fx.users.author, {
+    const away = await createProposal(fx.users.author, {
       kind: "edit_relation",
       targetRelationId: created.merged.entityId,
       payload: { relationType: "relates_to" },
     });
-    await mergeNow(first.id);
+    await mergeNow(away.id);
 
-    // relates_to -> depends_on choca con la v1
+    // relates_to -> depends_on, que ya uso la v1
     const back = await createProposal(fx.users.author, {
       kind: "edit_relation",
       targetRelationId: created.merged.entityId,
       payload: { relationType: "depends_on" },
     });
-    const failure = await failsWith(() => mergeNow(back.id));
+    const result = await mergeNow(back.id);
 
-    expect(failure.status).toBe(409);
-    expect(failure.message).toContain("version 1");
+    expect(result.merged.versionNum).toBe(3);
+    expect(result.merged.relation?.relationType).toBe("depends_on");
+
+    const versions = await listRelationVersions(db, created.merged.entityId);
+    expect(versions.map((v) => [v.versionNum, v.type.code, v.status])).toEqual([
+      [3, "depends_on", "published"],
+      [2, "relates_to", "superseded"],
+      [1, "depends_on", "superseded"],
+    ]);
+  });
+
+  it("el head nunca apunta a una version superseded", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const edit = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "relates_to" },
+    });
+    await mergeNow(edit.id);
+
+    const head = await db
+      .selectFrom("relation_head as h")
+      .innerJoin("relation_version as rv", "rv.id", "h.current_version_id")
+      .select("rv.status")
+      .where("h.relation_id", "=", created.merged.entityId)
+      .executeTakeFirstOrThrow();
+    expect(head.status).toBe("published");
   });
 });
 
@@ -641,6 +715,7 @@ describe("revalidacion al fusionar una relacion", () => {
     const failure = await failsWith(() => mergeNow(second.id));
     expect(failure.status).toBe(409);
     expect(failure.message).toContain("Ya existe una relacion publicada");
+    expect(failure.message).toContain("alfa depends_on beta");
 
     // Solo se creo una: el segundo merge no dejo nada a medias.
     const relations = await db.selectFrom("relation_head").selectAll().execute();
