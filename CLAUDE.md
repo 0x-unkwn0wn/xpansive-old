@@ -116,7 +116,7 @@ Nada de reglas de dominio todavia.
 Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
 
 1. ✅ Setup del repo + migracion inicial + seed del dominio `cs`.
-2. ⬜ API del motor de conceptos: crear propuesta, validar, listar, revisar,
+2. ✅ API del motor de conceptos: crear propuesta, validar, listar, revisar,
    aprobar/rechazar, merge (genera `concept_version` + `graph_event`).
 3. ⬜ Lo mismo para relaciones.
 4. ⬜ Motor de validacion enchufado al flujo de propuestas.
@@ -160,3 +160,34 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
   dos direcciones duplicaria la misma arista.
 - El tipado de Kysely (`db/schema.ts`) esta escrito a mano en paralelo con el
   DDL. Si se toca el SQL, hay que tocar ese fichero.
+
+### Decisiones de la fase 2 (reutilizar en la fase 3)
+
+- **`open` no significa "revisable".** Que una propuesta pueda avanzar se deriva
+  de `validation_report.errorCount === 0`, no de un estado aparte. Dos fuentes
+  para lo mismo acabarian contradiciendose. `validating` es transitorio y existe
+  para que una validacion que reviente deje rastro.
+- **Aprobar exige informe limpio; rechazar no.** No tiene sentido obligar al
+  autor a arreglar algo que se va a descartar.
+- **Nadie revisa su propia propuesta, ni siendo admin** (principio 6). El valor
+  de la revision es que la mire otra persona.
+- **El merge revalida dentro de su transaccion.** El informe guardado al aprobar
+  solo informaba al revisor: entre aprobar y fusionar, otra propuesta pudo tomar
+  el slug o deprecar el objetivo. Si la revalidacion falla, responde 422 y el
+  informe se persiste *fuera* de la transaccion abortada, que si no lo borraria.
+- **El dominio se bloquea al principio del merge**, no al final (`locks.ts`).
+  Serializa los merges de un dominio; a cambio da `event_seq` denso, `version_num`
+  sin colisiones y revalidacion sobre un grafo que nadie mueve.
+- **La version se atribuye al autor de la propuesta, no a quien fusiona.**
+- **`slug` nunca se edita** (400 si aparece en un payload de edicion): es la URL
+  publica y es identidad.
+- **Una version es una instantanea completa, no un diff.** Los campos ausentes en
+  una edicion se arrastran de la version vigente.
+- **La evidencia se arrastra al crear una version nueva.** Sin eso, cada edicion
+  perderia las fuentes, porque la tabla ata cada fila a UNA version. Anadir
+  fuentes se hace por el payload; quitarlas no esta soportado todavia.
+- **Las fuentes nuevas se materializan al fusionar, no al proponer**, para que una
+  propuesta rechazada no deje filas sueltas.
+- **Los tests usan una base aparte** (`phoenix_knowledge_test`) y un dominio
+  `test` propio, no el `cs` sembrado: el motor no debe depender del dominio.
+  `npm test` necesita `npm run db:up`.
