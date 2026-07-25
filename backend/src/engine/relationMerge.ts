@@ -14,6 +14,7 @@ import type { Database, EntityStatus } from "../db/schema.js";
 import { ConflictError } from "../lib/errors.js";
 import { getDomainByCode, findConceptBySlug } from "./concepts.js";
 import { attachEvidence, carryForwardEvidence } from "./evidence.js";
+import { lockHead, moveHead, supersedeVersion } from "./versionTransition.js";
 import {
   parseCreateRelationPayload,
   parseDeprecateRelationPayload,
@@ -66,39 +67,30 @@ export async function resolveRelationProposalDomain(
 }
 
 /**
- * Comprueba si el trio ya esta reservado por alguna version publicada.
+ * Comprueba que ninguna otra relacion vigente afirme ya el mismo trio.
  *
- * LIMITACION CONOCIDA del esquema: uniq_published_relation es un indice sobre
- * relation_version con `WHERE status = 'published'`, es decir cubre TODAS las
- * versiones publicadas, no solo las vigentes. Como las versiones son historia
- * inmutable y nunca se reescriben, una version antigua sigue reservando su trio
- * para siempre. Consecuencias practicas:
+ * `uniq_published_relation` es la ultima linea de defensa; esto lo detecta antes
+ * para dar un mensaje legible. Desde que existe el estado `superseded`, el indice
+ * solo ve las versiones VIGENTES, asi que aqui solo puede aparecer un duplicado
+ * de verdad: otra relacion que afirma lo mismo ahora mismo.
  *
- *   - anadir solo una fuente a una relacion es imposible: la version nueva
- *     repetiria el trio de la anterior;
- *   - reclasificar A -> B -> A es imposible: la vuelta choca con la v1;
- *   - deprecar y volver a crear la misma arista es imposible.
- *
- * Se detecta aqui, antes de insertar, para poder explicar la causa real en vez
- * de dejar salir un "ya existe esa relacion" que, cuando el culpable es su
- * propia version anterior, resulta incomprensible.
- *
- * Pendiente de decision: ver la nota en CLAUDE.md.
+ * La regla de duplicado de la seccion 5 (fase 4) hara esta misma comprobacion al
+ * proponer, para que el autor lo sepa antes de llegar al merge.
  */
 async function assertTripleAvailable(
   trx: Transaction<Database>,
   triple: { sourceId: string; targetId: string; typeId: string },
-  ownRelationId: string | null,
 ): Promise<void> {
   const holder = await trx
     .selectFrom("relation_version as rv")
+    .innerJoin("concept as sc", "sc.id", "rv.source_concept_id")
+    .innerJoin("concept as tc", "tc.id", "rv.target_concept_id")
     .innerJoin("relation_type as rt", "rt.id", "rv.relation_type_id")
-    .leftJoin("relation_head as h", "h.current_version_id", "rv.id")
     .select([
       "rv.relation_id as relationId",
-      "rv.version_num as versionNum",
+      "sc.slug as sourceSlug",
+      "tc.slug as targetSlug",
       "rt.code as typeCode",
-      "h.relation_id as headRelationId",
     ])
     .where("rv.source_concept_id", "=", triple.sourceId)
     .where("rv.target_concept_id", "=", triple.targetId)
@@ -108,31 +100,12 @@ async function assertTripleAvailable(
 
   if (holder === undefined) return;
 
-  if (ownRelationId !== null && holder.relationId === ownRelationId) {
-    throw new ConflictError(
-      `Esta relacion ya tuvo el tipo "${holder.typeCode}" en su version ` +
-        `${holder.versionNum}, y el esquema reserva ese trio para siempre: el indice ` +
-        `uniq_published_relation cubre todas las versiones publicadas, no solo la ` +
-        `vigente. Por eso no se puede anadir solo una fuente, ni volver a un tipo ya ` +
-        `usado antes. Es una limitacion conocida del esquema, no un problema de tu propuesta.`,
-      {
-        limitation: "uniq_published_relation_covers_history",
-        conflictingVersion: holder.versionNum,
-        relationType: holder.typeCode,
-      },
-    );
-  }
-
   throw new ConflictError(
-    holder.headRelationId !== null
-      ? "Ya existe una relacion publicada con ese origen, destino y tipo."
-      : `Ese origen, destino y tipo ya los ocupo una version publicada anterior ` +
-        `(v${holder.versionNum} de otra relacion). El indice uniq_published_relation ` +
-        `cubre tambien las versiones historicas, asi que el trio sigue reservado.`,
+    `Ya existe una relacion publicada "${holder.sourceSlug} ${holder.typeCode} ` +
+      `${holder.targetSlug}". Cada afirmacion existe una sola vez en el grafo.`,
     {
+      rule: "duplicate_relation",
       conflictingRelationId: holder.relationId,
-      conflictingVersion: holder.versionNum,
-      isCurrent: holder.headRelationId !== null,
     },
   );
 }
@@ -178,11 +151,11 @@ async function mergeCreateRelation(
     );
   }
 
-  await assertTripleAvailable(
-    trx,
-    { sourceId: source.id, targetId: target.id, typeId: type.id },
-    null,
-  );
+  await assertTripleAvailable(trx, {
+    sourceId: source.id,
+    targetId: target.id,
+    typeId: type.id,
+  });
 
   const relation = await trx
     .insertInto("relation")
@@ -230,6 +203,7 @@ async function mergeEditRelation(
 ): Promise<MergedRelation> {
   const payload = parseEditRelationPayload(proposal.payload);
   const current = await requireCurrentRelation(trx, proposal);
+  await lockHead(trx, "relation", current.relationId);
 
   let relationTypeId = current.relationTypeId;
   if (payload.relationType !== undefined) {
@@ -242,15 +216,16 @@ async function mergeEditRelation(
     relationTypeId = type.id;
   }
 
-  await assertTripleAvailable(
-    trx,
-    {
-      sourceId: current.sourceConceptId,
-      targetId: current.targetConceptId,
-      typeId: relationTypeId,
-    },
-    current.relationId,
-  );
+  // Se supersede ANTES de comprobar el trio: al dejar de estar publicada, la
+  // version vigente libera su hueco en uniq_published_relation. Es lo que hace
+  // posible anadir solo una fuente, o volver a un tipo ya usado antes.
+  await supersedeVersion(trx, "relation", current.versionId);
+
+  await assertTripleAvailable(trx, {
+    sourceId: current.sourceConceptId,
+    targetId: current.targetConceptId,
+    typeId: relationTypeId,
+  });
 
   const version = await trx
     .insertInto("relation_version")
@@ -267,7 +242,7 @@ async function mergeEditRelation(
     .returning("id")
     .executeTakeFirstOrThrow();
 
-  await moveRelationHead(trx, current.relationId, version.id);
+  await moveHead(trx, "relation", current.relationId, version.id);
   await carryForwardEvidence(trx, "relation", current.versionId, version.id);
   await attachEvidence(trx, "relation", version.id, payload.evidence);
 
@@ -290,6 +265,8 @@ async function mergeDeprecateRelation(
   // nueva es identica salvo el estado.
   parseDeprecateRelationPayload(proposal.payload);
   const current = await requireCurrentRelation(trx, proposal);
+  await lockHead(trx, "relation", current.relationId);
+  await supersedeVersion(trx, "relation", current.versionId);
 
   const version = await trx
     .insertInto("relation_version")
@@ -305,7 +282,7 @@ async function mergeDeprecateRelation(
     .returning("id")
     .executeTakeFirstOrThrow();
 
-  await moveRelationHead(trx, current.relationId, version.id);
+  await moveHead(trx, "relation", current.relationId, version.id);
   await carryForwardEvidence(trx, "relation", current.versionId, version.id);
 
   const labels = await describeVersion(trx, version.id);
@@ -333,17 +310,6 @@ async function requireCurrentRelation(
   return current;
 }
 
-async function moveRelationHead(
-  trx: Transaction<Database>,
-  relationId: string,
-  versionId: string,
-): Promise<void> {
-  await trx
-    .updateTable("relation_head")
-    .set({ current_version_id: versionId })
-    .where("relation_id", "=", relationId)
-    .execute();
-}
 
 /** Trio legible de una version, para poder devolverlo en la respuesta. */
 async function describeVersion(
