@@ -90,9 +90,23 @@ dominio es reproducible.
 ## Datos sembrados
 
 Dominio `cs` con 21 conceptos reales de informatica (redes, sistemas
-operativos, contenedores, control de versiones) y 30 relaciones entre ellos,
-todos publicados y respaldados por fuentes (RFCs, documentacion oficial,
+operativos, contenedores, control de versiones) y 29 relaciones entre ellos,
+todos publicados y respaldados por 17 fuentes (RFCs, documentacion oficial,
 libros).
+
+| Tipo de relacion | Aristas | Politica |
+| --- | --- | --- |
+| `requires` | 9 | aciclico, transitivo |
+| `uses` | 10 | aciclico |
+| `implements` | 4 | aciclico |
+| `part_of` | 3 | aciclico, transitivo |
+| `compares_with` | 2 | simetrico, admite ciclos |
+| `succeeds` | 1 | aciclico, **one-to-one** |
+
+Los tests de `backend/test/csDomain.test.ts` comprueban estas invariantes sin
+necesidad de base de datos: son las mismas que aplicaran las reglas de
+validacion de la fase 4 (duplicados, auto-relacion, ciclos, cardinalidad,
+huerfanos).
 
 El seed no escribe directamente sobre el grafo publicado: crea la propuesta
 (ya `merged`), la version, el head y el evento, igual que hara la API. Asi el
