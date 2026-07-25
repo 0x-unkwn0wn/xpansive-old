@@ -7,10 +7,9 @@ Cada concepto existe una sola vez, las relaciones entre ellos son semanticas y
 tipadas, y nada entra en el grafo publicado sin pasar por propuesta, validacion
 automatica y revision humana.
 
-> Estado: **Fase 3 completada**, mas la migracion `0002` que introduce el estado
-> `superseded`. Conceptos y relaciones, ambos con el flujo completo propuesta ->
-> validacion -> revision -> merge. Falta el motor de validacion de la seccion 5
-> (fase 4) y el frontend (fase 5). Las fases y su alcance estan en
+> Estado: **Fase 4 completada**. Conceptos y relaciones con el flujo completo
+> propuesta -> validacion -> revision -> merge, y el motor de validacion con las
+> seis reglas core. Falta el frontend (fase 5). Las fases y su alcance estan en
 > [CLAUDE.md](CLAUDE.md).
 
 ## Requisitos
@@ -280,7 +279,7 @@ Activas para conceptos (`GET /api/validation-rules`):
 | `concept_has_evidence` | warning | La version quedaria sin respaldo (principio 3) |
 | `concept_deprecate_has_no_relations` | error | No se depreca un concepto con aristas publicadas incidentes |
 
-Activas para relaciones:
+Activas para relaciones (resolubilidad):
 
 | Regla | Severidad | Que comprueba |
 | --- | --- | --- |
@@ -291,22 +290,56 @@ Activas para relaciones:
 | `relation_evidence_sources_exist` | error | Las fuentes referenciadas por id existen |
 | `relation_has_evidence` | warning | La arista quedaria sin respaldo (principio 3) |
 
-### Lo que la fase 4 tiene que anadir
+Las reglas se ejecutan en ese orden a proposito: primero resolubilidad, despues
+las de grafo. Si un extremo no existe, el autor ve ese error arriba y no una
+cascada de reglas de grafo que no pudieron comprobarse.
 
-Las **seis reglas core de la seccion 5** no estan implementadas todavia. Estado
-real de cada una hoy:
+### Las seis reglas core de la seccion 5
 
-| Regla de la seccion 5 | Estado en la fase 3 |
-| --- | --- |
-| Duplicado | Lo corta el merge con un 409 legible que nombra la arista en conflicto, pero no se avisa al proponer |
-| Auto-relacion | Se corta al parsear el payload (**400**) y el `CHECK` del DDL lo reimpide |
-| Coherencia de dominio | Lo fuerza el trigger `check_relation_domain`; sale como 409 legible |
-| Huerfano | Cubierto en las dos direcciones: `relation_endpoints_usable` para aristas nuevas, y `concept_deprecate_has_no_relations` al deprecar un concepto |
-| **Ciclo ilegal** | **Sin cubrir.** Nada impide fusionar una arista que cree un ciclo en un tipo con `allow_cycles = false` |
-| **Cardinalidad one-to-one** | **Sin cubrir.** Nada impide romper un `one-to-one` |
+| # | Enunciado | Regla | Severidad |
+| --- | --- | --- | --- |
+| 1 | Duplicado | `relation_not_duplicated` | error |
+| 2 | Auto-relacion | `relation_not_self` (+ 400 al parsear) | error |
+| 3 | Ciclo ilegal | `relation_no_illegal_cycle` | error |
+| 4 | Cardinalidad one-to-one | `relation_respects_cardinality` | error |
+| 5 | Huerfano | `relation_endpoints_usable` + `concept_deprecate_has_no_relations` | error |
+| 6 | Coherencia de dominio | `relation_domain_coherent` | error |
 
-Las dos ultimas son las que no tienen red en la base de datos, y son la deuda
-conocida al cerrar esta fase.
+**Las reglas 3 y 4 son las unicas sin ninguna red en la base de datos.** Nada en
+el DDL impide un ciclo ni una violacion de one-to-one; solo existen aqui. Las
+demas tienen indice o trigger detras, pero se comprueban igual para avisar al
+autor al proponer en vez de dejarle descubrirlo al fusionar.
+
+#### Ciclos: se devuelve el ciclo concreto
+
+La comprobacion es una busqueda de alcanzabilidad con un CTE recursivo: si desde
+el destino ya se puede volver al origen siguiendo aristas **vigentes del mismo
+tipo**, anadir la arista cierra el ciclo. El `path` que devuelve el CTE es el
+ciclo, y se le muestra al revisor en vez de un "hay un ciclo" a secas.
+
+```
+$ proponer "ip requires http"     # ya existe http -> tcp -> ip
+[error] relation_no_illegal_cycle
+  La relacion cerraria un ciclo en "requires", que no admite ciclos:
+  ip -> http -> tcp -> ip.
+```
+
+Al reclasificar, la propia arista sale del subgrafo antes de comprobar: la
+version que hoy ocupa el grafo va a ser sustituida por la propuesta.
+
+#### Duplicado: tambien la inversa de un tipo simetrico
+
+Para un tipo con `is_symmetric`, "A compares_with B" y "B compares_with A" son
+**la misma afirmacion**. Declararlas las dos duplicaria un solo hecho y dibujaria
+dos aristas en el mapa. El indice unico no puede verlo porque compara la tupla
+literal, asi que la regla comprueba tambien la direccion contraria.
+
+#### Hueco conocido
+
+`cardinality = 'one-to-many'` **no se comprueba**. La seccion 5 solo pide
+one-to-one, y decidir de que lado cae el limite es una eleccion de modelado que
+conviene acordar antes de codificarla. Hoy un tipo `one-to-many` se comporta como
+`many-to-many`.
 
 ## Estados de una version
 
