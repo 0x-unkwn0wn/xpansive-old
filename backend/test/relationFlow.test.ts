@@ -1,0 +1,715 @@
+/**
+ * Flujo completo de una propuesta de relacion, y sus reglas de validacion.
+ *
+ * Mismas garantias que en conceptos (revision obligatoria, versiones inmutables,
+ * revalidacion al fusionar) mas las propias de las aristas: los extremos no se
+ * editan, el tipo si, y el trio identifica la relacion en lenguaje humano.
+ */
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { closeDb, db } from "../src/db/client.js";
+import { getConceptDetail } from "../src/engine/concepts.js";
+import { mergeProposal } from "../src/engine/merge.js";
+import { createProposal, getProposalDetail } from "../src/engine/proposals.js";
+import {
+  getDomainGraph,
+  getRelationDetail,
+  listRelationVersions,
+  listRelations,
+} from "../src/engine/relations.js";
+import { submitReview } from "../src/engine/reviews.js";
+import { AppError } from "../src/lib/errors.js";
+import type { ValidationReport, Violation } from "../src/validation/types.js";
+import {
+  publishConcept,
+  publishRelation,
+  setupFixtures,
+  type Fixtures,
+} from "./helpers/fixtures.js";
+
+let fx: Fixtures;
+
+beforeEach(async () => {
+  fx = await setupFixtures();
+  // Tres conceptos publicados con los que tejer aristas.
+  await publishConcept(fx, { slug: "alfa", name: "Alfa" });
+  await publishConcept(fx, { slug: "beta", name: "Beta" });
+  await publishConcept(fx, { slug: "gamma", name: "Gamma" });
+});
+
+afterAll(async () => {
+  await closeDb();
+});
+
+async function failsWith(
+  operation: () => Promise<unknown>,
+): Promise<{ status: number; code: string; message: string }> {
+  try {
+    await operation();
+  } catch (error) {
+    if (error instanceof AppError) {
+      return { status: error.status, code: error.code, message: error.message };
+    }
+    throw error;
+  }
+  throw new Error("Se esperaba un fallo y la operacion salio bien.");
+}
+
+function from(report: ValidationReport | null, rule: string): Violation[] {
+  return (report?.violations ?? []).filter((v) => v.rule === rule);
+}
+
+async function proposeRelation(
+  overrides: Record<string, unknown> = {},
+  author = fx.users.author,
+) {
+  return createProposal(author, {
+    kind: "create_relation",
+    payload: {
+      domain: fx.domainCode,
+      sourceSlug: "alfa",
+      relationType: "depends_on",
+      targetSlug: "beta",
+      ...overrides,
+    },
+  });
+}
+
+/** Abre, aprueba y fusiona en un paso, para los tests que solo quieren el efecto. */
+async function mergeNow(proposalId: string) {
+  await submitReview(proposalId, fx.users.reviewer, {
+    decision: "approve",
+    comment: undefined,
+  });
+  return mergeProposal(proposalId, fx.users.reviewer);
+}
+
+describe("apertura de propuestas de relacion", () => {
+  it("nace en open, validada, y sin tocar el grafo", async () => {
+    const proposal = await proposeRelation();
+
+    expect(proposal.status).toBe("open");
+    expect(proposal.validationReport?.ok).toBe(true);
+    expect(proposal.targetRelationId).toBeNull();
+
+    const relations = await db.selectFrom("relation").selectAll().execute();
+    expect(relations).toHaveLength(0);
+  });
+
+  it("rechaza una auto-relacion al parsear, sin crear la propuesta", async () => {
+    const failure = await failsWith(() => proposeRelation({ targetSlug: "alfa" }));
+
+    expect(failure.status).toBe(400);
+    expect(failure.message).toContain("mismo concepto");
+    const proposals = await db.selectFrom("proposal").selectAll().execute();
+    // Solo las tres propuestas de los conceptos del fixture.
+    expect(proposals).toHaveLength(3);
+  });
+
+  it("rechaza cambiar los extremos en una edicion", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+
+    const failure = await failsWith(() =>
+      createProposal(fx.users.author, {
+        kind: "edit_relation",
+        targetRelationId: created.merged.entityId,
+        payload: { targetSlug: "gamma" },
+      }),
+    );
+
+    expect(failure.status).toBe(400);
+    expect(failure.message).toContain("sujeto de la afirmacion");
+  });
+
+  it("una edicion que no pide nada es un 400", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const failure = await failsWith(() =>
+      createProposal(fx.users.author, {
+        kind: "edit_relation",
+        targetRelationId: created.merged.entityId,
+        payload: {},
+      }),
+    );
+    expect(failure.status).toBe(400);
+  });
+});
+
+describe("identificacion de la relacion objetivo", () => {
+  it("acepta el id de la relacion", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+
+    const proposal = await createProposal(fx.users.author, {
+      kind: "deprecate_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { reason: "Motivo suficientemente largo para el parseo." },
+    });
+    expect(proposal.targetRelationId).toBe(created.merged.entityId);
+  });
+
+  it("acepta el trio origen/tipo/destino, que es como se nombra en lenguaje humano", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+
+    const proposal = await createProposal(fx.users.author, {
+      kind: "deprecate_relation",
+      domain: fx.domainCode,
+      targetTriple: {
+        sourceSlug: "alfa",
+        relationType: "depends_on",
+        targetSlug: "beta",
+      },
+      payload: { reason: "Motivo suficientemente largo para el parseo." },
+    });
+    expect(proposal.targetRelationId).toBe(created.merged.entityId);
+  });
+
+  it("da 404 si el trio no corresponde a ninguna relacion vigente", async () => {
+    const failure = await failsWith(() =>
+      createProposal(fx.users.author, {
+        kind: "deprecate_relation",
+        domain: fx.domainCode,
+        targetTriple: {
+          sourceSlug: "alfa",
+          relationType: "depends_on",
+          targetSlug: "gamma",
+        },
+        payload: { reason: "Motivo suficientemente largo para el parseo." },
+      }),
+    );
+    expect(failure.status).toBe(404);
+  });
+
+  it("exige alguna forma de identificar la relacion", async () => {
+    const failure = await failsWith(() =>
+      createProposal(fx.users.author, {
+        kind: "deprecate_relation",
+        payload: { reason: "Motivo suficientemente largo para el parseo." },
+      }),
+    );
+    expect(failure.status).toBe(400);
+  });
+});
+
+describe("regla relation_endpoints_usable", () => {
+  it("pasa con dos conceptos publicados", async () => {
+    const proposal = await proposeRelation();
+    expect(from(proposal.validationReport, "relation_endpoints_usable")).toHaveLength(0);
+  });
+
+  it("da error si el origen no existe", async () => {
+    const proposal = await proposeRelation({ sourceSlug: "fantasma" });
+    const violations = from(proposal.validationReport, "relation_endpoints_usable");
+
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.severity).toBe("error");
+    expect(violations[0]?.context?.["role"]).toBe("origen");
+  });
+
+  it("da error si el destino no existe", async () => {
+    const proposal = await proposeRelation({ targetSlug: "fantasma" });
+    expect(from(proposal.validationReport, "relation_endpoints_usable")[0]?.context?.["role"]).toBe(
+      "destino",
+    );
+  });
+
+  it("da error si un extremo esta deprecado", async () => {
+    await publishConcept(fx, { slug: "obsoleto", status: "deprecated" });
+    const proposal = await proposeRelation({ targetSlug: "obsoleto" });
+
+    const violations = from(proposal.validationReport, "relation_endpoints_usable");
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("deprecado");
+  });
+
+  it("acumula un error por cada extremo malo", async () => {
+    const proposal = await proposeRelation({
+      sourceSlug: "fantasma-uno",
+      targetSlug: "fantasma-dos",
+    });
+    expect(from(proposal.validationReport, "relation_endpoints_usable")).toHaveLength(2);
+  });
+
+  it("no cruza dominios: un concepto de otro dominio no vale como extremo", async () => {
+    await publishConcept(fx, { slug: "ajeno", domainId: fx.otherDomainId });
+    const proposal = await proposeRelation({ targetSlug: "ajeno" });
+    expect(from(proposal.validationReport, "relation_endpoints_usable")[0]?.severity).toBe(
+      "error",
+    );
+  });
+});
+
+describe("regla relation_type_resolvable", () => {
+  it("acepta un tipo del dominio", async () => {
+    const proposal = await proposeRelation({ relationType: "depends_on" });
+    expect(from(proposal.validationReport, "relation_type_resolvable")).toHaveLength(0);
+  });
+
+  it("acepta un tipo generico del motor", async () => {
+    const proposal = await proposeRelation({ relationType: "relates_to" });
+    expect(from(proposal.validationReport, "relation_type_resolvable")).toHaveLength(0);
+  });
+
+  it("da error si el tipo no existe, y lista los validos", async () => {
+    const proposal = await proposeRelation({ relationType: "inventado" });
+    const violations = from(proposal.validationReport, "relation_type_resolvable");
+
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.severity).toBe("error");
+    expect(violations[0]?.context?.["available"]).toEqual(
+      expect.arrayContaining(["depends_on", "relates_to"]),
+    );
+  });
+
+  it("da error si el tipo pertenece a otro dominio", async () => {
+    const proposal = await proposeRelation({ relationType: "tipo_ajeno" });
+    expect(from(proposal.validationReport, "relation_type_resolvable")[0]?.severity).toBe(
+      "error",
+    );
+  });
+});
+
+describe("regla relation_target_editable", () => {
+  it("pasa sobre una relacion publicada", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const proposal = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "relates_to" },
+    });
+    expect(from(proposal.validationReport, "relation_target_editable")).toHaveLength(0);
+  });
+
+  it("da error al editar una relacion deprecada", async () => {
+    const { relationId } = await publishRelation(fx, {
+      sourceSlug: "alfa",
+      targetSlug: "beta",
+      typeCode: "depends_on",
+      status: "deprecated",
+    });
+
+    const proposal = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: relationId,
+      payload: { relationType: "relates_to" },
+    });
+
+    const violations = from(proposal.validationReport, "relation_target_editable");
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("deprecada");
+  });
+
+  it("da error al deprecar algo ya deprecado", async () => {
+    const { relationId } = await publishRelation(fx, {
+      sourceSlug: "alfa",
+      targetSlug: "beta",
+      typeCode: "depends_on",
+      status: "deprecated",
+    });
+
+    const proposal = await createProposal(fx.users.author, {
+      kind: "deprecate_relation",
+      targetRelationId: relationId,
+      payload: { reason: "Motivo suficientemente largo para el parseo." },
+    });
+    expect(from(proposal.validationReport, "relation_target_editable")[0]?.severity).toBe(
+      "error",
+    );
+  });
+});
+
+describe("regla relation_edit_is_a_change", () => {
+  it("pasa si el tipo cambia de verdad", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const proposal = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "relates_to" },
+    });
+    expect(from(proposal.validationReport, "relation_edit_is_a_change")).toHaveLength(0);
+  });
+
+  it("da error si el tipo propuesto es el que ya tiene", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const proposal = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "depends_on" },
+    });
+
+    const violations = from(proposal.validationReport, "relation_edit_is_a_change");
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.severity).toBe("error");
+  });
+
+  it("cuenta anadir evidencia como cambio, aunque el tipo no varie", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const proposal = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "depends_on", evidence: [{ sourceId: fx.sourceId }] },
+    });
+    expect(from(proposal.validationReport, "relation_edit_is_a_change")).toHaveLength(0);
+  });
+});
+
+describe("regla relation_has_evidence", () => {
+  it("no avisa si la relacion trae fuente", async () => {
+    const proposal = await proposeRelation({ evidence: [{ sourceId: fx.sourceId }] });
+    expect(from(proposal.validationReport, "relation_has_evidence")).toHaveLength(0);
+  });
+
+  it("avisa sin bloquear si se publicaria sin respaldo", async () => {
+    const proposal = await proposeRelation();
+    const violations = from(proposal.validationReport, "relation_has_evidence");
+
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.severity).toBe("warning");
+    expect(proposal.validationReport?.ok).toBe(true);
+  });
+});
+
+describe("regla relation_evidence_sources_exist", () => {
+  it("pasa si la fuente existe", async () => {
+    const proposal = await proposeRelation({ evidence: [{ sourceId: fx.sourceId }] });
+    expect(from(proposal.validationReport, "relation_evidence_sources_exist")).toHaveLength(0);
+  });
+
+  it("da error si la fuente no existe", async () => {
+    const proposal = await proposeRelation({
+      evidence: [{ sourceId: "11111111-2222-3333-4444-555555555555" }],
+    });
+    expect(
+      from(proposal.validationReport, "relation_evidence_sources_exist")[0]?.severity,
+    ).toBe("error");
+  });
+});
+
+describe("merge de una relacion", () => {
+  it("crea identidad, version 1 publicada, head y evento", async () => {
+    const proposal = await proposeRelation({ evidence: [{ sourceId: fx.sourceId }] });
+    const result = await mergeNow(proposal.id);
+
+    expect(result.merged.entityType).toBe("relation");
+    expect(result.merged.versionNum).toBe(1);
+    expect(result.merged.status).toBe("published");
+    expect(result.merged.fromVersionId).toBeNull();
+    expect(result.merged.relation).toEqual({
+      sourceSlug: "alfa",
+      relationType: "depends_on",
+      targetSlug: "beta",
+    });
+
+    const detail = await getRelationDetail(db, fx.domainId, result.merged.entityId);
+    expect(detail.source.slug).toBe("alfa");
+    expect(detail.target.slug).toBe("beta");
+    expect(detail.sources).toHaveLength(1);
+
+    const events = await db
+      .selectFrom("graph_event")
+      .select(["entity_type", "to_version_id"])
+      .where("entity_type", "=", "relation")
+      .execute();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.to_version_id).toBe(result.merged.toVersionId);
+  });
+
+  it("anota en la propuesta a que relacion dio lugar", async () => {
+    const proposal = await proposeRelation();
+    const result = await mergeNow(proposal.id);
+
+    const stored = await getProposalDetail(proposal.id, fx.users.reviewer);
+    expect(stored.targetRelationId).toBe(result.merged.entityId);
+    expect(stored.status).toBe("merged");
+  });
+
+  it("atribuye la version al autor de la propuesta, no a quien fusiona", async () => {
+    const proposal = await proposeRelation({}, fx.users.otherAuthor);
+    const result = await mergeNow(proposal.id);
+
+    const detail = await getRelationDetail(db, fx.domainId, result.merged.entityId);
+    expect(detail.createdBy.username).toBe("otro_autor");
+  });
+
+  it("el autor no puede fusionar su propia relacion", async () => {
+    const proposal = await createProposal(fx.users.admin, {
+      kind: "create_relation",
+      payload: {
+        domain: fx.domainCode,
+        sourceSlug: "alfa",
+        relationType: "depends_on",
+        targetSlug: "beta",
+      },
+    });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+
+    const failure = await failsWith(() => mergeProposal(proposal.id, fx.users.admin));
+    expect(failure.status).toBe(403);
+  });
+});
+
+describe("merge de una reclasificacion", () => {
+  it("crea la v2 con el tipo nuevo, conservando los extremos, sin tocar la v1", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+
+    const edit = await createProposal(fx.users.otherAuthor, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "relates_to" },
+    });
+    const result = await mergeNow(edit.id);
+
+    expect(result.merged.versionNum).toBe(2);
+    expect(result.merged.relation?.relationType).toBe("relates_to");
+    // Los extremos se arrastran: no son editables.
+    expect(result.merged.relation?.sourceSlug).toBe("alfa");
+    expect(result.merged.relation?.targetSlug).toBe("beta");
+
+    const versions = await listRelationVersions(db, created.merged.entityId);
+    expect(versions).toHaveLength(2);
+    expect(versions[0]).toMatchObject({ versionNum: 2, isCurrent: true });
+    expect(versions[0]?.type.code).toBe("relates_to");
+    // La v1 sigue exactamente como estaba.
+    expect(versions[1]).toMatchObject({ versionNum: 1, isCurrent: false });
+    expect(versions[1]?.type.code).toBe("depends_on");
+  });
+
+  it("arrastra la evidencia a la version nueva", async () => {
+    const created = await mergeNow(
+      (await proposeRelation({ evidence: [{ sourceId: fx.sourceId }] })).id,
+    );
+    const edit = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "relates_to" },
+    });
+    const result = await mergeNow(edit.id);
+
+    const detail = await getRelationDetail(db, fx.domainId, created.merged.entityId);
+    expect(detail.versionNum).toBe(2);
+    expect(detail.sources).toHaveLength(1);
+
+    // Y la de la v1 sigue en su sitio.
+    const old = await db
+      .selectFrom("evidence")
+      .select("id")
+      .where("relation_version_id", "=", result.merged.fromVersionId!)
+      .execute();
+    expect(old).toHaveLength(1);
+  });
+});
+
+describe("merge de una deprecacion", () => {
+  it("deja el head en deprecated y la saca del grafo publicado", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+
+    const deprecate = await createProposal(fx.users.author, {
+      kind: "deprecate_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { reason: "Se afirmo por error y no se sostiene con fuentes." },
+    });
+    const result = await mergeNow(deprecate.id);
+
+    expect(result.merged.status).toBe("deprecated");
+    expect(result.merged.versionNum).toBe(2);
+
+    const published = await listRelations(db, fx.domainId, {
+      status: "published",
+      limit: 50,
+      offset: 0,
+    });
+    expect(published.total).toBe(0);
+
+    // Pero la historia sigue ahi.
+    const all = await listRelations(db, fx.domainId, { limit: 50, offset: 0 });
+    expect(all.total).toBe(1);
+    expect(all.items[0]?.status).toBe("deprecated");
+  });
+
+  /**
+   * LIMITACION CONOCIDA, documentada aqui a proposito para que no se cuele como
+   * regresion silenciosa: deprecar NO libera el trio.
+   *
+   * uniq_published_relation es un indice sobre relation_version con
+   * `WHERE status = 'published'`, asi que cubre todas las versiones publicadas y
+   * no solo la vigente. Como las versiones son historia inmutable, la v1 sigue
+   * reservando su trio para siempre aunque el head ya sea deprecated.
+   *
+   * Si se decide cambiar el esquema, este test debe invertirse.
+   */
+  it("deprecar NO libera el trio: el indice cubre tambien las versiones historicas", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const deprecate = await createProposal(fx.users.author, {
+      kind: "deprecate_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { reason: "Se afirmo por error y no se sostiene con fuentes." },
+    });
+    await mergeNow(deprecate.id);
+
+    const again = await proposeRelation();
+    const failure = await failsWith(() => mergeNow(again.id));
+    expect(failure.status).toBe(409);
+    expect(failure.message).toContain("reservado");
+  });
+});
+
+/**
+ * Consecuencias de que uniq_published_relation cubra la historia. Se prueban
+ * para dejar constancia de que se conocen y de que el error que sale explica la
+ * causa real, en vez de un "ya existe esa relacion" incomprensible.
+ */
+describe("limitacion: el trio queda reservado por las versiones historicas", () => {
+  it("anadir solo una fuente a una relacion es imposible, y el error lo explica", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+
+    const edit = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { evidence: [{ sourceId: fx.sourceId }] },
+    });
+    // La propuesta valida limpia: el problema no aparece hasta el merge.
+    expect(edit.validationReport?.ok).toBe(true);
+
+    const failure = await failsWith(() => mergeNow(edit.id));
+    expect(failure.status).toBe(409);
+    expect(failure.message).toContain("limitacion conocida del esquema");
+  });
+
+  it("volver a un tipo ya usado antes es imposible", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+
+    // depends_on -> relates_to
+    const first = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "relates_to" },
+    });
+    await mergeNow(first.id);
+
+    // relates_to -> depends_on choca con la v1
+    const back = await createProposal(fx.users.author, {
+      kind: "edit_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { relationType: "depends_on" },
+    });
+    const failure = await failsWith(() => mergeNow(back.id));
+
+    expect(failure.status).toBe(409);
+    expect(failure.message).toContain("version 1");
+  });
+});
+
+describe("revalidacion al fusionar una relacion", () => {
+  it("bloquea el merge si un extremo se depreco entre la aprobacion y el merge", async () => {
+    const proposal = await proposeRelation({ targetSlug: "gamma" });
+    await submitReview(proposal.id, fx.users.reviewer, {
+      decision: "approve",
+      comment: undefined,
+    });
+
+    // Otra propuesta depreca gamma y se fusiona antes.
+    const deprecate = await createProposal(fx.users.otherAuthor, {
+      kind: "deprecate_concept",
+      domain: fx.domainCode,
+      targetSlug: "gamma",
+      payload: { reason: "Resulto ser un duplicado de otro concepto." },
+    });
+    await mergeNow(deprecate.id);
+
+    const failure = await failsWith(() => mergeProposal(proposal.id, fx.users.reviewer));
+    expect(failure.status).toBe(422);
+    expect(failure.code).toBe("validation_blocked");
+
+    // El informe sobrevive al rollback.
+    const stored = await getProposalDetail(proposal.id, fx.users.reviewer);
+    expect(stored.status).toBe("approved");
+    expect(stored.validationReport?.errorCount).toBe(1);
+
+    const relations = await db.selectFrom("relation").selectAll().execute();
+    expect(relations).toHaveLength(0);
+  });
+
+  it("el duplicado exacto se corta al fusionar, con un 409 legible", async () => {
+    // Dos propuestas para el mismo trio. La regla de duplicado de la seccion 5
+    // es de la fase 4, asi que la deteccion vive de momento en el merge, con
+    // uniq_published_relation como ultima linea de defensa.
+    const first = await proposeRelation();
+    const second = await proposeRelation({}, fx.users.otherAuthor);
+
+    await mergeNow(first.id);
+
+    const failure = await failsWith(() => mergeNow(second.id));
+    expect(failure.status).toBe(409);
+    expect(failure.message).toContain("Ya existe una relacion publicada");
+
+    // Solo se creo una: el segundo merge no dejo nada a medias.
+    const relations = await db.selectFrom("relation_head").selectAll().execute();
+    expect(relations).toHaveLength(1);
+  });
+});
+
+describe("lectura del grafo", () => {
+  it("el articulo de un concepto ve sus aristas en ambas direcciones", async () => {
+    await mergeNow((await proposeRelation()).id);
+    await mergeNow((await proposeRelation({ sourceSlug: "gamma", targetSlug: "beta" })).id);
+
+    const beta = await getConceptDetail(db, fx.domainId, "beta");
+    expect(beta.relations).toHaveLength(2);
+    expect(beta.relations.every((r) => r.direction === "incoming")).toBe(true);
+    expect(beta.relations.map((r) => r.other.slug).sort()).toEqual(["alfa", "gamma"]);
+
+    const alfa = await getConceptDetail(db, fx.domainId, "alfa");
+    expect(alfa.relations).toHaveLength(1);
+    expect(alfa.relations[0]?.direction).toBe("outgoing");
+    // La etiqueta inversa permite escribir "es requerido por" en la otra punta.
+    expect(alfa.relations[0]?.type.inverseLabel).toBe("Es dependencia de");
+  });
+
+  it("el articulo no muestra aristas deprecadas", async () => {
+    const created = await mergeNow((await proposeRelation()).id);
+    const deprecate = await createProposal(fx.users.author, {
+      kind: "deprecate_relation",
+      targetRelationId: created.merged.entityId,
+      payload: { reason: "Se afirmo por error y no se sostiene con fuentes." },
+    });
+    await mergeNow(deprecate.id);
+
+    const alfa = await getConceptDetail(db, fx.domainId, "alfa");
+    expect(alfa.relations).toHaveLength(0);
+  });
+
+  it("el grafo devuelve nodos, aristas y el grado de cada nodo", async () => {
+    await mergeNow((await proposeRelation()).id);
+    await mergeNow((await proposeRelation({ targetSlug: "gamma" })).id);
+
+    const graph = await getDomainGraph(db, fx.domainId);
+    expect(graph.nodes).toHaveLength(3);
+    expect(graph.edges).toHaveLength(2);
+
+    const alfa = graph.nodes.find((n) => n.slug === "alfa");
+    expect(alfa?.degree).toBe(2);
+    expect(graph.nodes.find((n) => n.slug === "beta")?.degree).toBe(1);
+  });
+
+  it("filtra las aristas por tipo y por concepto", async () => {
+    await mergeNow((await proposeRelation()).id);
+    await mergeNow(
+      (await proposeRelation({ sourceSlug: "gamma", relationType: "relates_to" })).id,
+    );
+
+    const byType = await listRelations(db, fx.domainId, {
+      type: "relates_to",
+      limit: 50,
+      offset: 0,
+    });
+    expect(byType.total).toBe(1);
+    expect(byType.items[0]?.source.slug).toBe("gamma");
+
+    const byConcept = await listRelations(db, fx.domainId, {
+      concept: "beta",
+      limit: 50,
+      offset: 0,
+    });
+    expect(byConcept.total).toBe(2);
+  });
+});
