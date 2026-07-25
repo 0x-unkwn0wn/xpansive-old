@@ -16,35 +16,12 @@ import {
   optionalString,
   optionalStringArray,
   rejectUnknownKeys,
-  requireEnum,
   requireSlug,
   requireString,
-  requireUuid,
 } from "../lib/parse.js";
-import type { SourceType } from "../db/schema.js";
+import { parseEvidenceList, type EvidenceInput } from "./evidence.js";
 
-const SOURCE_TYPES = [
-  "rfc",
-  "book",
-  "official_doc",
-  "paper",
-  "course",
-  "other",
-] as const satisfies readonly SourceType[];
-
-/** Referencia a una fuente ya existente, o una fuente nueva a crear al fusionar. */
-export type EvidenceInput =
-  | { kind: "existing"; sourceId: string; note: string | undefined }
-  | {
-      kind: "new";
-      source: {
-        title: string;
-        url: string | undefined;
-        citation: string | undefined;
-        sourceType: SourceType;
-      };
-      note: string | undefined;
-    };
+export type { EvidenceInput };
 
 export interface CreateConceptPayload {
   domain: string;
@@ -72,78 +49,6 @@ export interface DeprecateConceptPayload {
   reason: string;
 }
 
-function parseEvidence(raw: unknown): EvidenceInput[] {
-  if (raw === undefined || raw === null) return [];
-  if (!Array.isArray(raw)) {
-    throw new BadRequestError('"evidence" debe ser una lista.');
-  }
-  if (raw.length > 20) {
-    throw new BadRequestError('"evidence" no puede tener mas de 20 elementos.');
-  }
-
-  return raw.map((item, index) => {
-    const entry = asObject(item, `evidence[${index}]`);
-    rejectUnknownKeys(entry, ["sourceId", "source", "note"], `evidence[${index}]`);
-    const note = optionalString(entry, "note", {
-      max: 500,
-      path: `evidence[${index}].note`,
-    });
-
-    const hasId = entry["sourceId"] !== undefined && entry["sourceId"] !== null;
-    const hasInline = entry["source"] !== undefined && entry["source"] !== null;
-
-    if (hasId === hasInline) {
-      throw new BadRequestError(
-        `"evidence[${index}]" debe llevar exactamente uno de "sourceId" (fuente existente) ` +
-          `o "source" (fuente nueva).`,
-      );
-    }
-
-    if (hasId) {
-      return {
-        kind: "existing" as const,
-        sourceId: requireUuid(entry["sourceId"], `evidence[${index}].sourceId`),
-        note,
-      };
-    }
-
-    const source = asObject(entry["source"], `evidence[${index}].source`);
-    rejectUnknownKeys(
-      source,
-      ["title", "url", "citation", "sourceType"],
-      `evidence[${index}].source`,
-    );
-    const url = optionalString(source, "url", {
-      max: 2000,
-      path: `evidence[${index}].source.url`,
-    });
-    const citation = optionalString(source, "citation", {
-      max: 1000,
-      path: `evidence[${index}].source.citation`,
-    });
-    // Mismo CHECK que la tabla source: url o citation, al menos uno.
-    if (url === undefined && citation === undefined) {
-      throw new BadRequestError(
-        `"evidence[${index}].source" necesita al menos "url" o "citation".`,
-      );
-    }
-
-    return {
-      kind: "new" as const,
-      source: {
-        title: requireString(source, "title", {
-          max: 500,
-          path: `evidence[${index}].source.title`,
-        }),
-        url,
-        citation,
-        sourceType: requireEnum(source, "sourceType", SOURCE_TYPES),
-      },
-      note,
-    };
-  });
-}
-
 export function parseCreateConceptPayload(raw: unknown): CreateConceptPayload {
   const payload = asObject(raw, "payload");
   rejectUnknownKeys(
@@ -160,7 +65,7 @@ export function parseCreateConceptPayload(raw: unknown): CreateConceptPayload {
     aliases: optionalStringArray(payload, "aliases", { maxLength: 200 }) ?? [],
     summary: requireString(payload, "summary", { max: 2000 }),
     body: optionalString(payload, "body", { max: 100_000 }),
-    evidence: parseEvidence(payload["evidence"]),
+    evidence: parseEvidenceList(payload["evidence"]),
   };
 }
 
@@ -191,7 +96,7 @@ export function parseEditConceptPayload(raw: unknown): EditConceptPayload {
     aliases: optionalStringArray(payload, "aliases", { maxLength: 200 }),
     summary: optionalString(payload, "summary", { max: 2000 }),
     body: optionalString(payload, "body", { max: 100_000 }),
-    evidence: parseEvidence(payload["evidence"]),
+    evidence: parseEvidenceList(payload["evidence"]),
   };
 
   const changesSomething =
