@@ -118,7 +118,7 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
 1. ✅ Setup del repo + migracion inicial + seed del dominio `cs`.
 2. ✅ API del motor de conceptos: crear propuesta, validar, listar, revisar,
    aprobar/rechazar, merge (genera `concept_version` + `graph_event`).
-3. ⬜ Lo mismo para relaciones.
+3. ✅ Lo mismo para relaciones.
 4. ⬜ Motor de validacion enchufado al flujo de propuestas.
 5. ⬜ Frontend: selector de usuario simulado, vista articulo, vista mapa.
 6. ⬜ Pulido: errores consistentes, README de arranque local.
@@ -161,6 +161,38 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
 - El tipado de Kysely (`db/schema.ts`) esta escrito a mano en paralelo con el
   DDL. Si se toca el SQL, hay que tocar ese fichero.
 
+### PENDIENTE DE DECISION: uniq_published_relation cubre la historia
+
+`uniq_published_relation` es un indice sobre `relation_version` con
+`WHERE status = 'published'`. Cubre TODAS las versiones publicadas, no solo la
+vigente. Como las versiones son historia inmutable, una version antigua reserva
+su trio para siempre. Resultado: no se puede anadir una fuente a una relacion,
+ni volver a un tipo ya usado, ni recrear una arista deprecada.
+
+Es un choque entre dos decisiones del diseno, no un bug del codigo: "las
+versiones son inmutables" y "solo una version publicada por trio" no pueden
+cumplirse a la vez si `published` significa "lo estuvo alguna vez".
+
+Opciones, sin aplicar ninguna hasta que se decida:
+
+1. **Marcar la version superada como no publicada** al mover el head (por
+   ejemplo con un estado `superseded`). Hace que el indice signifique lo que
+   parecia querer decir: una sola version *vigente* por trio. Coste: toca el DDL
+   y obliga a aplicar el mismo criterio a los conceptos, por coherencia.
+2. **Mover la restriccion a `relation_head`**, para que solo mire lo vigente.
+   Coste: no se puede expresar como indice unico simple, hace falta un trigger.
+3. **Aceptarlo** y documentar que una arista deprecada no se puede reafirmar.
+   Coste: no hay forma de deshacer una deprecacion por error, y las relaciones
+   no pueden ganar fuentes.
+
+Recomendacion: la 1, porque es la unica que deja el modelo coherente sin anadir
+triggers. Pero cambia la semantica de `status` en las versiones, asi que es
+decision del proyecto, no mia.
+
+Mientras tanto: `relationMerge.assertTripleAvailable` lo detecta antes de
+insertar y devuelve un 409 que explica la causa real. Hay tests que fijan el
+comportamiento actual; si se cambia el esquema, hay que invertirlos.
+
 ### Decisiones de la fase 2 (reutilizar en la fase 3)
 
 - **`open` no significa "revisable".** Que una propuesta pueda avanzar se deriva
@@ -191,3 +223,27 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
 - **Los tests usan una base aparte** (`phoenix_knowledge_test`) y un dominio
   `test` propio, no el `cs` sembrado: el motor no debe depender del dominio.
   `npm test` necesita `npm run db:up`.
+
+### Decisiones de la fase 3
+
+- **El esqueleto del merge es comun** (`engine/merge.ts`): bloqueo, revalidacion,
+  evento y cierre de la propuesta valen igual para conceptos y relaciones.
+  Duplicarlo seria la forma mas facil de que las garantias se desincronizaran.
+  Lo especifico de cada entidad vive en `conceptMerge.ts` y `relationMerge.ts`.
+- **Los extremos de una relacion no se editan; el tipo si.** Cambiar origen o
+  destino no corrige la afirmacion, hace otra: eso se expresa deprecando y
+  creando. Reclasificar el tipo es corregir la misma afirmacion.
+- **La auto-relacion se corta al parsear** (400), no como regla de validacion: es
+  un error de forma que no depende del estado del grafo y no hay nada que un
+  revisor pueda valorar.
+- **Una relacion se identifica por su id o por su trio** (`sourceSlug`,
+  `relationType`, `targetSlug`). No tiene slug, y copiar un UUID es incomodo.
+- **La evidencia esta compartida** en `engine/evidence.ts`, parametrizada por
+  concepto o relacion, porque la tabla `evidence` ata cada fila a exactamente
+  una version de una de las dos.
+- **El motor traduce los errores de integridad**, no solo el manejador de
+  Express: `mergeProposal` debe cumplir su contrato ("lanza AppError") tambien
+  cuando lo llama un test o un script. Un error crudo del driver escapandose
+  seria una fuga de la capa de datos.
+- **`GET /domains/:code/graph`** devuelve nodos y aristas de golpe, con el grado
+  de cada nodo, porque la vista mapa de la fase 5 no debe hacer N peticiones.

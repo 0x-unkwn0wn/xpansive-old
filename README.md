@@ -7,10 +7,10 @@ Cada concepto existe una sola vez, las relaciones entre ellos son semanticas y
 tipadas, y nada entra en el grafo publicado sin pasar por propuesta, validacion
 automatica y revision humana.
 
-> Estado: **Fase 2 completada** (esquema, seed del dominio `cs`, y API del motor
-> de conceptos con el flujo propuesta -> validacion -> revision -> merge).
-> Las relaciones llegan en la fase 3. Las fases y su alcance estan en
-> [CLAUDE.md](CLAUDE.md).
+> Estado: **Fase 3 completada**. Conceptos y relaciones, ambos con el flujo
+> completo propuesta -> validacion -> revision -> merge. Falta el motor de
+> validacion de la seccion 5 (fase 4) y el frontend (fase 5). Las fases y su
+> alcance estan en [CLAUDE.md](CLAUDE.md).
 
 ## Requisitos
 
@@ -132,6 +132,10 @@ Contrato completo en `GET /api/openapi.json` (OpenAPI 3.1). Resumen:
 | GET | `/api/domains/:code/concepts/:slug/versions` | Historia completa |
 | GET | `/api/domains/:code/concept-kinds` | Clasificaciones del dominio + genericas |
 | GET | `/api/domains/:code/relation-types` | Tipos de relacion y su politica |
+| GET | `/api/domains/:code/relations` | Aristas vigentes (`type`, `concept`, `status`) |
+| GET | `/api/domains/:code/relations/:id` | Version vigente de una arista |
+| GET | `/api/domains/:code/relations/:id/versions` | Historia de la arista |
+| GET | `/api/domains/:code/graph` | Nodos + aristas para la vista mapa |
 | GET | `/api/domains/:code/events` | Log de eventos del grafo |
 | GET | `/api/validation-rules` | Reglas de validacion activas |
 | POST | `/api/proposals` | Abre una propuesta y la valida al instante |
@@ -179,6 +183,48 @@ curl -s -X POST $API/proposals/$P/merge -H "X-User-Id: $CARLA"
 curl -s $API/domains/cs/concepts/quic
 curl -s "$API/domains/cs/events?limit=1"
 ```
+
+### Y lo mismo para una relacion
+
+```bash
+# 1. ana propone la arista. Se identifica por el trio, no por un UUID.
+R=$(curl -s -X POST $API/proposals -H 'Content-Type: application/json' -H "X-User-Id: $ANA" -d '{
+  "kind": "create_relation",
+  "payload": {
+    "domain": "cs", "sourceSlug": "quic", "relationType": "requires", "targetSlug": "udp",
+    "evidence": [{ "source": {
+      "title": "RFC 9000: QUIC", "url": "https://www.rfc-editor.org/rfc/rfc9000", "sourceType": "rfc"
+    }}]
+  }}' | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+
+curl -s -X POST $API/proposals/$R/reviews -H 'Content-Type: application/json' \
+     -H "X-User-Id: $CARLA" -d '{"decision":"approve"}'
+curl -s -X POST $API/proposals/$R/merge -H "X-User-Id: $CARLA"
+
+# 2. reclasificarla: "esto es uses, no requires"
+curl -s -X POST $API/proposals -H 'Content-Type: application/json' -H "X-User-Id: $ANA" -d '{
+  "kind": "edit_relation", "domain": "cs",
+  "target": { "sourceSlug": "quic", "relationType": "requires", "targetSlug": "udp" },
+  "payload": { "relationType": "uses" }}'
+
+# 3. el articulo de UDP ya la ve por el otro lado, con la etiqueta inversa
+curl -s $API/domains/cs/concepts/udp     # -> "Es requerido por QUIC"
+
+# 4. y el mapa entero, en una sola peticion
+curl -s $API/domains/cs/graph
+```
+
+### Que se puede editar de una relacion, y que no
+
+Una version de relacion solo tiene origen, destino, tipo y estado.
+
+**Los extremos no se editan.** Son el sujeto de la afirmacion: cambiar
+"QUIC requiere UDP" por "QUIC requiere IP" no es corregir esa afirmacion, es
+hacer otra distinta. La forma honesta de expresarlo es deprecar la primera y
+crear la segunda, para que la historia lo cuente. Intentarlo da **400**.
+
+**El tipo si se edita.** "Esto es `uses`, no `requires`" es una reclasificacion
+legitima de la misma afirmacion sobre los mismos conceptos.
 
 ### Que impide el motor
 
@@ -231,9 +277,55 @@ Activas para conceptos (`GET /api/validation-rules`):
 | `concept_name_looks_duplicated` | warning | Nombre o alias ya usado (principio 1) |
 | `concept_has_evidence` | warning | La version quedaria sin respaldo (principio 3) |
 
-Las seis reglas core de relaciones (duplicado, auto-relacion, ciclo ilegal,
-cardinalidad, huerfano, coherencia de dominio) entran en la fase 4, cuando
-exista el flujo de propuestas de relacion.
+Activas para relaciones:
+
+| Regla | Severidad | Que comprueba |
+| --- | --- | --- |
+| `relation_endpoints_usable` | error | Los extremos existen, estan vigentes y no deprecados |
+| `relation_type_resolvable` | error | El tipo existe y es del dominio o generico |
+| `relation_target_editable` | error | La relacion objetivo existe y no esta deprecada |
+| `relation_edit_is_a_change` | error | La reclasificacion cambia el tipo de verdad |
+| `relation_evidence_sources_exist` | error | Las fuentes referenciadas por id existen |
+| `relation_has_evidence` | warning | La arista quedaria sin respaldo (principio 3) |
+
+### Lo que la fase 4 tiene que anadir
+
+Las **seis reglas core de la seccion 5** no estan implementadas todavia. Estado
+real de cada una hoy:
+
+| Regla de la seccion 5 | Estado en la fase 3 |
+| --- | --- |
+| Duplicado | Lo corta el merge con un 409 legible (indice `uniq_published_relation`), pero no se avisa al proponer |
+| Auto-relacion | Se corta al parsear el payload (**400**) y el `CHECK` del DDL lo reimpide |
+| Coherencia de dominio | Lo fuerza el trigger `check_relation_domain`; sale como 409 legible |
+| Huerfano | Cubierto para aristas nuevas por `relation_endpoints_usable`. **No** cubre deprecar un concepto que ya tiene aristas publicadas: quedan colgando |
+| **Ciclo ilegal** | **Sin cubrir.** Nada impide fusionar una arista que cree un ciclo en un tipo con `allow_cycles = false` |
+| **Cardinalidad one-to-one** | **Sin cubrir.** Nada impide romper un `one-to-one` |
+
+Las dos ultimas son las que no tienen red en la base de datos, y son la deuda
+conocida al cerrar esta fase.
+
+## Limitacion conocida del esquema
+
+`uniq_published_relation` es un indice sobre `relation_version` con
+`WHERE status = 'published'`, asi que cubre **todas** las versiones publicadas,
+no solo la vigente. Como las versiones son historia inmutable y nunca se
+reescriben, una version antigua reserva su trio (origen, tipo, destino) para
+siempre.
+
+Consecuencias practicas, todas comprobadas con tests:
+
+- **Anadir solo una fuente a una relacion es imposible**: la version nueva
+  repetiria el trio de la anterior.
+- **Volver a un tipo ya usado es imposible**: reclasificar `A -> B -> A` choca
+  con la v1.
+- **Deprecar y recrear la misma arista es imposible**: la version deprecada no
+  libera el trio.
+
+El merge lo detecta antes de insertar y responde un **409 que explica la causa
+real**, en vez de un "ya existe esa relacion" que resulta incomprensible cuando
+la culpable es su propia version anterior. Pero sigue siendo una funcionalidad
+que falta, no un comportamiento deseado: pendiente de decision.
 
 ## Datos sembrados
 
