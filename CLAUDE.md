@@ -161,37 +161,55 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
 - El tipado de Kysely (`db/schema.ts`) esta escrito a mano en paralelo con el
   DDL. Si se toca el SQL, hay que tocar ese fichero.
 
-### PENDIENTE DE DECISION: uniq_published_relation cubre la historia
+### RESUELTO: semantica de estados y `superseded` (migracion 0002)
 
-`uniq_published_relation` es un indice sobre `relation_version` con
-`WHERE status = 'published'`. Cubre TODAS las versiones publicadas, no solo la
-vigente. Como las versiones son historia inmutable, una version antigua reserva
-su trio para siempre. Resultado: no se puede anadir una fuente a una relacion,
-ni volver a un tipo ya usado, ni recrear una arista deprecada.
+`uniq_published_relation` reservaba el trio de por vida porque `published`
+significaba dos cosas: "es la version vigente" y "lo fue alguna vez". Decision
+tomada: separar las dos con un estado nuevo.
 
-Es un choque entre dos decisiones del diseno, no un bug del codigo: "las
-versiones son inmutables" y "solo una version publicada por trio" no pueden
-cumplirse a la vez si `published` significa "lo estuvo alguna vez".
+| Estado | Significado |
+| --- | --- |
+| `draft` | Borrador, nunca publicado |
+| `in_review` | En revision |
+| `published` | Version **vigente**, la que apunta `*_head` |
+| `superseded` | Fue publicada y una version posterior la sustituyo |
+| `deprecated` | La entidad ya no esta vigente conceptualmente |
+| `rejected` | Version que nunca se acepto |
 
-Opciones, sin aplicar ninguna hasta que se decida:
+**La misma semantica para conceptos, relaciones y rutas**, para que `published`
+no signifique cosas distintas segun la entidad.
 
-1. **Marcar la version superada como no publicada** al mover el head (por
-   ejemplo con un estado `superseded`). Hace que el indice signifique lo que
-   parecia querer decir: una sola version *vigente* por trio. Coste: toca el DDL
-   y obliga a aplicar el mismo criterio a los conceptos, por coherencia.
-2. **Mover la restriccion a `relation_head`**, para que solo mire lo vigente.
-   Coste: no se puede expresar como indice unico simple, hace falta un trigger.
-3. **Aceptarlo** y documentar que una arista deprecada no se puede reafirmar.
-   Coste: no hay forma de deshacer una deprecacion por error, y las relaciones
-   no pueden ganar fuentes.
+**La inmutabilidad es de CONTENIDO.** El nombre, el cuerpo y los extremos de una
+version no cambian nunca; su estado editorial si evoluciona. `graph_event`
+conserva la auditoria.
 
-Recomendacion: la 1, porque es la unica que deja el modelo coherente sin anadir
-triggers. Pero cambia la semantica de `status` en las versiones, asi que es
-decision del proyecto, no mia.
+Orden obligatorio del merge (`engine/versionTransition.ts`):
 
-Mientras tanto: `relationMerge.assertTripleAvailable` lo detecta antes de
-insertar y devuelve un 409 que explica la causa real. Hay tests que fijan el
-comportamiento actual; si se cambia el esquema, hay que invertirlos.
+1. Bloquear el `head`.
+2. `published` -> `superseded` en la version vigente.
+3. Insertar la nueva como `published` (o `deprecated`).
+4. Mover el `head`.
+5. Anotar el `graph_event`.
+
+El paso 2 antes del 3 no es opcional: los indices `uniq_published_*_version`
+admiten una sola version publicada por entidad, asi que invertir el orden lo para
+la base de datos. Un trigger impide ademas que el `head` apunte a una version
+`superseded` o a un borrador.
+
+Con esto, `uniq_published_relation` significa por fin "una sola arista vigente
+por trio", y quedan desbloqueados: anadir fuentes a una relacion, reclasificar
+A -> B -> A, y recrear una arista deprecada.
+
+### Deprecar un concepto con aristas vivas
+
+**Sin cascada automatica en el MVP.** Deprecar en cascada decidiria por el autor
+que aristas sobran, y esa es la clase de decision que el flujo de revision existe
+para no tomar sola. La regla `concept_deprecate_has_no_relations` bloquea y
+devuelve la lista de aristas a deprecar primero, tambien estructurada en
+`context.relations` para que la UI pueda ofrecer la accion.
+
+Mas adelante cabria una propuesta atomica que depreque el concepto y sus aristas
+de una vez; necesitaria un payload compuesto y queda fuera del MVP.
 
 ### Decisiones de la fase 2 (reutilizar en la fase 3)
 
@@ -247,3 +265,5 @@ comportamiento actual; si se cambia el esquema, hay que invertirlos.
   seria una fuga de la capa de datos.
 - **`GET /domains/:code/graph`** devuelve nodos y aristas de golpe, con el grado
   de cada nodo, porque la vista mapa de la fase 5 no debe hacer N peticiones.
+- **`supersedeVersion` filtra por `status = 'published'`** para ser idempotente y
+  para no poder "resucitar" una version deprecada convirtiendola en superada.

@@ -7,10 +7,11 @@ Cada concepto existe una sola vez, las relaciones entre ellos son semanticas y
 tipadas, y nada entra en el grafo publicado sin pasar por propuesta, validacion
 automatica y revision humana.
 
-> Estado: **Fase 3 completada**. Conceptos y relaciones, ambos con el flujo
-> completo propuesta -> validacion -> revision -> merge. Falta el motor de
-> validacion de la seccion 5 (fase 4) y el frontend (fase 5). Las fases y su
-> alcance estan en [CLAUDE.md](CLAUDE.md).
+> Estado: **Fase 3 completada**, mas la migracion `0002` que introduce el estado
+> `superseded`. Conceptos y relaciones, ambos con el flujo completo propuesta ->
+> validacion -> revision -> merge. Falta el motor de validacion de la seccion 5
+> (fase 4) y el frontend (fase 5). Las fases y su alcance estan en
+> [CLAUDE.md](CLAUDE.md).
 
 ## Requisitos
 
@@ -93,10 +94,11 @@ sobre SQL propio, y no Prisma ni TypeORM.
 npm run db:check
 ```
 
-Ejecuta [db/checks/schema_guarantees.sql](db/checks/schema_guarantees.sql): 19
+Ejecuta [db/checks/schema_guarantees.sql](db/checks/schema_guarantees.sql): 25
 comprobaciones que intentan violar cada restriccion del DDL y verifican que
-salta. Cubre los triggers de coherencia de dominio, las FKs compuestas de
-`*_head`, los indices unicos parciales y los `CHECK` de estado y evidencia.
+salta. Cubre los triggers de coherencia de dominio y de coherencia del `head`,
+las FKs compuestas de `*_head`, los indices unicos parciales (incluida "una sola
+version publicada por entidad") y los `CHECK` de estado y evidencia.
 
 No es un test de la aplicacion: verifica que la ultima linea de defensa esta
 viva, para que tocar la migracion y romper un trigger no pase inadvertido. Es
@@ -276,6 +278,7 @@ Activas para conceptos (`GET /api/validation-rules`):
 | `concept_evidence_sources_exist` | error | Las fuentes referenciadas por id existen |
 | `concept_name_looks_duplicated` | warning | Nombre o alias ya usado (principio 1) |
 | `concept_has_evidence` | warning | La version quedaria sin respaldo (principio 3) |
+| `concept_deprecate_has_no_relations` | error | No se depreca un concepto con aristas publicadas incidentes |
 
 Activas para relaciones:
 
@@ -295,37 +298,68 @@ real de cada una hoy:
 
 | Regla de la seccion 5 | Estado en la fase 3 |
 | --- | --- |
-| Duplicado | Lo corta el merge con un 409 legible (indice `uniq_published_relation`), pero no se avisa al proponer |
+| Duplicado | Lo corta el merge con un 409 legible que nombra la arista en conflicto, pero no se avisa al proponer |
 | Auto-relacion | Se corta al parsear el payload (**400**) y el `CHECK` del DDL lo reimpide |
 | Coherencia de dominio | Lo fuerza el trigger `check_relation_domain`; sale como 409 legible |
-| Huerfano | Cubierto para aristas nuevas por `relation_endpoints_usable`. **No** cubre deprecar un concepto que ya tiene aristas publicadas: quedan colgando |
+| Huerfano | Cubierto en las dos direcciones: `relation_endpoints_usable` para aristas nuevas, y `concept_deprecate_has_no_relations` al deprecar un concepto |
 | **Ciclo ilegal** | **Sin cubrir.** Nada impide fusionar una arista que cree un ciclo en un tipo con `allow_cycles = false` |
 | **Cardinalidad one-to-one** | **Sin cubrir.** Nada impide romper un `one-to-one` |
 
 Las dos ultimas son las que no tienen red en la base de datos, y son la deuda
 conocida al cerrar esta fase.
 
-## Limitacion conocida del esquema
+## Estados de una version
 
-`uniq_published_relation` es un indice sobre `relation_version` con
-`WHERE status = 'published'`, asi que cubre **todas** las versiones publicadas,
-no solo la vigente. Como las versiones son historia inmutable y nunca se
-reescriben, una version antigua reserva su trio (origen, tipo, destino) para
-siempre.
+| Estado | Significado |
+| --- | --- |
+| `draft` | Borrador, nunca publicado |
+| `in_review` | En revision |
+| `published` | Version **vigente**, la que apunta `*_head` |
+| `superseded` | Fue publicada y una version posterior la sustituyo |
+| `deprecated` | La entidad ya no esta vigente conceptualmente |
+| `rejected` | Version que nunca se acepto |
 
-Consecuencias practicas, todas comprobadas con tests:
+La misma semantica vale para conceptos, relaciones y rutas, para que `published`
+no signifique cosas distintas segun la entidad.
 
-- **Anadir solo una fuente a una relacion es imposible**: la version nueva
-  repetiria el trio de la anterior.
-- **Volver a un tipo ya usado es imposible**: reclasificar `A -> B -> A` choca
-  con la v1.
-- **Deprecar y recrear la misma arista es imposible**: la version deprecada no
-  libera el trio.
+**`published` significa vigente, no "lo estuvo alguna vez".** Esa distincion es
+la razon de que exista `superseded`: mientras las versiones superadas seguian
+marcadas como publicadas, los indices unicos parciales reservaban su hueco para
+siempre, y era imposible anadir una fuente a una relacion, volver a un tipo ya
+usado o recrear una arista deprecada. Ver
+[db/migrations/0002_superseded_status.sql](db/migrations/0002_superseded_status.sql).
 
-El merge lo detecta antes de insertar y responde un **409 que explica la causa
-real**, en vez de un "ya existe esa relacion" que resulta incomprensible cuando
-la culpable es su propia version anterior. Pero sigue siendo una funcionalidad
-que falta, no un comportamiento deseado: pendiente de decision.
+**La inmutabilidad es de contenido, no de estado.** El nombre, el cuerpo o los
+extremos de una version nunca cambian. Su estado editorial si evoluciona
+(`published` -> `superseded`), y `graph_event` conserva la auditoria de cada paso.
+
+### Orden del merge
+
+Todo merge que sustituye una version hace, en la misma transaccion:
+
+1. Bloquear el `head` de la entidad.
+2. Pasar la version vigente de `published` a `superseded`.
+3. Insertar la version nueva como `published` (o `deprecated`).
+4. Mover el `head`.
+5. Anotar el `graph_event`.
+
+El paso 2 va antes del 3 a proposito: los indices `uniq_published_*_version`
+solo admiten una version publicada por entidad, asi que invertir el orden lo
+para la base de datos en vez de dejar dos vigentes. Y un trigger impide que el
+`head` apunte a una version `superseded` o a un borrador.
+
+Ver [backend/src/engine/versionTransition.ts](backend/src/engine/versionTransition.ts).
+
+### Deprecar un concepto con aristas vivas
+
+**No hay cascada automatica.** Deprecar en cascada decidiria por el autor que
+aristas sobran, y esa es justo la clase de decision que el flujo de revision
+existe para no tomar sola.
+
+La regla `concept_deprecate_has_no_relations` bloquea la propuesta y devuelve la
+lista de aristas que hay que deprecar primero, tanto en el mensaje como
+estructurada en `context.relations`, para que la UI pueda ofrecer la accion sin
+parsear texto.
 
 ## Datos sembrados
 
