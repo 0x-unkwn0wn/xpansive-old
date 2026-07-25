@@ -60,6 +60,15 @@ export function ConceptIndex({ domain, activeSlug }: Props) {
   return (
     <nav className="sidebar" aria-label="Indice de conceptos">
       <div className="search">
+        <a
+          className="button is-primary is-block"
+          href={hrefFor({ view: "propose", domain, kind: "create_concept", slug: null })}
+        >
+          Proponer un concepto
+        </a>
+      </div>
+
+      <div className="search">
         <input
           type="search"
           value={query}
