@@ -414,6 +414,12 @@ Tres vistas sobre la misma fuente de datos, en <http://localhost:5173>.
 | `#/cs` | Portada del dominio: cifras y log de eventos |
 | `#/cs/tcp` | Vista articulo de un concepto |
 | `#/cs/mapa` | Mapa interactivo del grafo |
+| `#/cs/propuestas` | Todas las propuestas, filtrables por estado |
+| `#/cs/propuestas/<id>` | Detalle: informe de validacion, payload, revision |
+| `#/cs/nuevo` | Proponer un concepto |
+| `#/cs/tcp/editar` | Proponer una edicion |
+| `#/cs/tcp/conectar` | Conectar con otro concepto |
+| `#/cs/tcp/deprecar` | Proponer deprecarlo |
 
 Las rutas siguen la identidad publica del modelo: `#/cs/tcp` usa el slug estable
 del concepto, que es fijo de por vida.
@@ -449,12 +455,42 @@ react-flow es excelente cuando las posiciones las pone el usuario o las calcula
 tu codigo, pero para un grafo generado habria que anadir dagre o elkjs
 igualmente, y acabariamos con dos dependencias en vez de una.
 
+### El flujo de colaboracion, en pantalla
+
+Todo cambio pasa por una propuesta. Desde el articulo de un concepto se puede
+editar, conectarlo con otro o deprecarlo; desde el indice, proponer uno nuevo.
+Al enviarla, el motor la valida y la respuesta lleva ya el informe.
+
+**El informe de validacion es la pieza central.** Un error bloquea la revision y
+el merge; un aviso solo se le ensena al revisor. Algunas reglas devuelven
+contexto estructurado que vale mas que el mensaje, y se rinde aparte:
+
+```
+BLOQUEA  relation_no_illegal_cycle
+La relacion cerraria un ciclo en "requires", que no admite ciclos:
+ip -> http -> tcp -> ip.
+   ip → http → tcp → ip
+```
+
+Igual con la lista de aristas que hay que deprecar antes de retirar un concepto.
+
 ### El selector de usuario
 
-Manda `X-User-Id` en cada peticion. **Hoy solo afecta a lo que la API informa**
-(`canReview`, `canMerge`), porque la interfaz todavia no expone acciones de
-escritura: proponer, revisar y fusionar se hacen por la API. Esa pantalla no
-estaba en el alcance de la fase 5.
+Manda `X-User-Id` en cada peticion, y de el depende lo que se puede hacer:
+
+| Usuario | Puede |
+| --- | --- |
+| `ana`, `bruno` (contribuyen) | Abrir propuestas |
+| `carla` (revisa) | Ademas revisar y fusionar |
+| `diego` (admin) | Todo, salvo revisar lo suyo |
+
+**Los permisos no se calculan en el cliente.** El servidor devuelve `canReview`,
+`canMerge` y `canEditPayload` ya resueltos, y la interfaz obedece. Replicar las
+reglas en el frontend seria la forma segura de que acabaran discrepando.
+
+Cuando una accion no esta disponible **se dice por que** en vez de esconder el
+boton: que nadie apruebe su propia propuesta, o que un error de validacion
+bloquee aprobar pero no rechazar, son reglas del modelo y merecen explicarse.
 
 ## Datos sembrados
 
