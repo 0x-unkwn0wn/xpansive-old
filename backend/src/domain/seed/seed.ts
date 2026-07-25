@@ -293,9 +293,11 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
         );
       }
 
+      // La identidad de una relacion no tiene columnas propias mas alla de sus
+      // defaults: hace falta DEFAULT VALUES, no un values() vacio.
       const relation = await trx
         .insertInto("relation")
-        .values({})
+        .defaultValues()
         .returning("id")
         .executeTakeFirstOrThrow();
 
