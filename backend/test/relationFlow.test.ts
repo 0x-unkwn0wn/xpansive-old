@@ -703,19 +703,32 @@ describe("revalidacion al fusionar una relacion", () => {
     expect(relations).toHaveLength(0);
   });
 
-  it("el duplicado exacto se corta al fusionar, con un 409 legible", async () => {
-    // Dos propuestas para el mismo trio. La regla de duplicado de la seccion 5
-    // es de la fase 4, asi que la deteccion vive de momento en el merge, con
-    // uniq_published_relation como ultima linea de defensa.
+  /**
+   * Dos propuestas para el mismo trio, ambas limpias al abrirse. La segunda se
+   * aprueba con un informe ya rancio (la primera se fusiono despues de validarla),
+   * asi que quien la corta es la revalidacion del merge.
+   *
+   * Sale como 422 con el informe, no como el 409 de assertTripleAvailable: desde
+   * la fase 4 la regla relation_not_duplicated lo detecta antes de llegar ahi. El
+   * 409 sigue existiendo como ultima linea de defensa, ya inalcanzable por el
+   * camino normal.
+   */
+  it("el duplicado exacto se corta al fusionar, con el informe de la regla", async () => {
     const first = await proposeRelation();
     const second = await proposeRelation({}, fx.users.otherAuthor);
 
     await mergeNow(first.id);
 
     const failure = await failsWith(() => mergeNow(second.id));
-    expect(failure.status).toBe(409);
-    expect(failure.message).toContain("Ya existe una relacion publicada");
-    expect(failure.message).toContain("alfa depends_on beta");
+    expect(failure.status).toBe(422);
+    expect(failure.code).toBe("validation_blocked");
+
+    const stored = await getProposalDetail(second.id, fx.users.reviewer);
+    const duplicate = (stored.validationReport?.violations ?? []).find(
+      (v) => v.rule === "relation_not_duplicated",
+    );
+    expect(duplicate?.severity).toBe("error");
+    expect(duplicate?.message).toContain("alfa depends_on beta");
 
     // Solo se creo una: el segundo merge no dejo nada a medias.
     const relations = await db.selectFrom("relation_head").selectAll().execute();
