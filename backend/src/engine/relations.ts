@@ -98,6 +98,33 @@ export async function findRelationTypeByCode(
   return { ...rest, generic: owner === null };
 }
 
+/** Metadatos de un tipo de relacion por id, para las reglas que miran su politica. */
+export async function getRelationTypeById(
+  db: Kysely<Database>,
+  id: string,
+): Promise<RelationTypeRef | undefined> {
+  const row = await db
+    .selectFrom("relation_type as rt")
+    .leftJoin("relation_type as inv", "inv.id", "rt.inverse_type_id")
+    .select([
+      "rt.id as id",
+      "rt.code as code",
+      "rt.label as label",
+      "inv.code as inverseCode",
+      "rt.is_symmetric as isSymmetric",
+      "rt.is_transitive as isTransitive",
+      "rt.allow_cycles as allowCycles",
+      "rt.cardinality as cardinality",
+      "rt.domain_id as domainId",
+    ])
+    .where("rt.id", "=", id)
+    .executeTakeFirst();
+
+  if (row === undefined) return undefined;
+  const { domainId: owner, ...rest } = row;
+  return { ...rest, generic: owner === null };
+}
+
 export async function listRelationTypes(
   db: Kysely<Database>,
   domainId: string,
