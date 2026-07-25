@@ -11,8 +11,8 @@
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && docker compose up -d --wait && npm run migrate && npm run seed",
-    "migrate": "npm run migrate --workspace backend",
-    "seed": "npm run seed --workspace backend",
-    "test": "npm run test --workspace backend"
+    "migrate": "npm run migrate --workspace backend --",
+    "seed": "npm run seed --workspace backend --",
+    "test": "npm run test --workspace backend --"
   }
 }
