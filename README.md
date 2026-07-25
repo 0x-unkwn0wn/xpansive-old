@@ -54,6 +54,7 @@ instalado localmente.
 | `npm run migrate` | Aplica las migraciones pendientes |
 | `npm run seed` | Siembra el dominio `cs` (`-- --reset` para resembrar) |
 | `npm run dev` | Arranca la API con recarga en caliente |
+| `npm run db:check` | Comprueba que las restricciones del DDL siguen saltando |
 | `npm test` | Tests del backend (necesita Postgres levantado) |
 
 Los tests usan su propia base, `phoenix_knowledge_test`, que se crea y migra
@@ -85,6 +86,22 @@ se apoya deliberadamente en garantias de Postgres que un ORM no modela bien:
 triggers de coherencia de dominio, indices unicos parciales y claves ajenas
 compuestas. Por eso el acceso a datos es `pg` + [Kysely](https://kysely.dev)
 sobre SQL propio, y no Prisma ni TypeORM.
+
+### Comprobar las garantias
+
+```bash
+npm run db:check
+```
+
+Ejecuta [db/checks/schema_guarantees.sql](db/checks/schema_guarantees.sql): 19
+comprobaciones que intentan violar cada restriccion del DDL y verifican que
+salta. Cubre los triggers de coherencia de dominio, las FKs compuestas de
+`*_head`, los indices unicos parciales y los `CHECK` de estado y evidencia.
+
+No es un test de la aplicacion: verifica que la ultima linea de defensa esta
+viva, para que tocar la migracion y romper un trigger no pase inadvertido. Es
+autosuficiente (crea sus propios datos) y corre en una transaccion que se
+deshace, asi que no toca lo sembrado.
 
 ### Migraciones
 
