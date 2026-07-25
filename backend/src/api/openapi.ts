@@ -162,7 +162,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     openapi: "3.1.0",
     info: {
       title: "Phoenix-Knowledge API",
-      version: "0.4.0",
+      version: "0.5.0",
       description:
         "Motor de conocimiento: conceptos con identidad estable, versionado " +
         "inmutable y flujo propuesta -> validacion -> revision -> merge.\n\n" +
@@ -171,8 +171,12 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         "lo cree, asi que esta API no debe exponerse fuera de local.\n\n" +
         "**El estado vigente se lee siempre por `*_head`.** `proposal.payload` es " +
         "entrada efimera y no debe usarse como estado.\n\n" +
-        "**Fase 3**: conceptos y relaciones. Las rutas de aprendizaje estan en el " +
-        "esquema pero fuera del alcance del MVP.\n\n" +
+        "**Fase 4**: conceptos y relaciones, con el motor de validacion completo. " +
+        "Las rutas de aprendizaje estan en el esquema pero fuera del alcance del MVP.\n\n" +
+        "**Las seis reglas core** (duplicado, auto-relacion, ciclo ilegal, cardinalidad " +
+        "one-to-one, huerfano y coherencia de dominio) se ejecutan al proponer y otra vez " +
+        "al fusionar. Las de ciclo y cardinalidad no tienen ninguna red en la base de " +
+        "datos: solo existen en el motor. El catalogo vivo esta en GET /validation-rules.\n\n" +
         "**Estados de una version.** `published` significa VIGENTE (la que apunta " +
         "`*_head`), no \"lo estuvo alguna vez\": para eso esta `superseded`. Los estados " +
         "son draft, in_review, published, superseded, deprecated y rejected, con el " +

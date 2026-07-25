@@ -119,7 +119,7 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
 2. ✅ API del motor de conceptos: crear propuesta, validar, listar, revisar,
    aprobar/rechazar, merge (genera `concept_version` + `graph_event`).
 3. ✅ Lo mismo para relaciones.
-4. ⬜ Motor de validacion enchufado al flujo de propuestas.
+4. ✅ Motor de validacion enchufado al flujo de propuestas.
 5. ⬜ Frontend: selector de usuario simulado, vista articulo, vista mapa.
 6. ⬜ Pulido: errores consistentes, README de arranque local.
 
@@ -241,6 +241,33 @@ de una vez; necesitaria un payload compuesto y queda fuera del MVP.
 - **Los tests usan una base aparte** (`phoenix_knowledge_test`) y un dominio
   `test` propio, no el `cs` sembrado: el motor no debe depender del dominio.
   `npm test` necesita `npm run db:up`.
+
+### Decisiones de la fase 4
+
+- **Las reglas de grafo razonan sobre la ARISTA EFECTIVA**, no sobre el payload:
+  el de una edicion no lleva los extremos porque no son editables, y salen de la
+  version vigente. Lo resuelve `resolveProposedEdge` en `rules/relationCore.ts`.
+- **La deteccion de ciclos es alcanzabilidad, no un DFS en memoria.** Un CTE
+  recursivo busca un camino destino -> origen entre las aristas vigentes del
+  mismo tipo; el `path` que devuelve ES el ciclo, y se le ensena al revisor. El
+  array de camino evita revisitar nodos, asi que termina aunque el subgrafo ya
+  tuviera ciclos sembrados a mano.
+- **Al reclasificar, la propia arista se excluye del subgrafo** antes de
+  comprobar ciclos, duplicados y cardinalidad: la version que hoy ocupa el grafo
+  va a ser sustituida por la propuesta.
+- **En un tipo simetrico, la inversa es un duplicado.** "A compares_with B" y
+  "B compares_with A" son la misma afirmacion; el indice unico no puede verlo
+  porque compara la tupla literal. Es un error, no un aviso: materializar las dos
+  dibujaria dos aristas para un solo hecho.
+- **`relation_not_self` lee el payload en crudo**, sin pasar por el parser. Si se
+  apoyara en el, el parser lanzaria su 400 y la violacion apareceria como "la
+  regla no pudo comprobarse". Su defensa principal sigue siendo el 400 y el CHECK.
+- **`one-to-many` no se comprueba**: la seccion 5 solo pide one-to-one, y decidir
+  de que lado cae el limite es modelado que conviene acordar antes. Hoy se
+  comporta como `many-to-many`. Hueco conocido.
+- El 409 de `assertTripleAvailable` en el merge queda **inalcanzable por el camino
+  normal** desde que existe `relation_not_duplicated`: la revalidacion del merge
+  corta antes con un 422 que lleva el informe. Se conserva como ultima linea.
 
 ### Decisiones de la fase 3
 
