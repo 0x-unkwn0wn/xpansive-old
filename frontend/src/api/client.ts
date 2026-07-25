@@ -7,6 +7,12 @@
  */
 import type {
   ConceptDetail,
+  MergeOutcome,
+  Proposal,
+  ProposalKind,
+  RelationSummary,
+  ReviewDecision,
+  ValidationReport,
   ConceptKind,
   ConceptSummary,
   ConceptVersionEntry,
@@ -21,12 +27,26 @@ import type {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** En un 422 lleva `report` con el informe de validacion que bloqueo el paso. */
+  readonly details: Record<string, unknown> | undefined;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.details = details;
+  }
+
+  /** Informe que acompana a un 422, si lo hay. */
+  get report(): ValidationReport | null {
+    const report = this.details?.["report"];
+    return (report as ValidationReport | undefined) ?? null;
   }
 }
 
@@ -37,31 +57,46 @@ export function setActingUser(userId: string | null): void {
   actingUserId = userId;
 }
 
-async function get<T>(path: string): Promise<T> {
+async function request<T>(
+  method: "GET" | "POST" | "PATCH",
+  path: string,
+  body?: unknown,
+): Promise<T> {
   const headers: Record<string, string> = {};
   if (actingUserId !== null) headers["X-User-Id"] = actingUserId;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
 
-  const response = await fetch(`/api${path}`, { headers });
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers,
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
 
   if (!response.ok) {
     // El backend responde siempre { error: { code, message } }. Si no lo hace,
     // es que algo mas se rompio y conviene decirlo tal cual.
     let code = "error";
     let message = `La peticion a ${path} fallo con ${response.status}.`;
+    let details: Record<string, unknown> | undefined;
     try {
-      const body = (await response.json()) as { error?: { code: string; message: string } };
-      if (body.error) {
-        code = body.error.code;
-        message = body.error.message;
+      const payload = (await response.json()) as {
+        error?: { code: string; message: string; details?: Record<string, unknown> };
+      };
+      if (payload.error) {
+        code = payload.error.code;
+        message = payload.error.message;
+        details = payload.error.details;
       }
     } catch {
       /* respuesta no-JSON: se queda el mensaje generico */
     }
-    throw new ApiError(response.status, code, message);
+    throw new ApiError(response.status, code, message, details);
   }
 
   return (await response.json()) as T;
 }
+
+const get = <T,>(path: string): Promise<T> => request<T>("GET", path);
 
 export const api = {
   users: () => get<{ items: User[] }>("/users").then((r) => r.items),
@@ -96,4 +131,51 @@ export const api = {
 
   events: (domain: string, limit = 25) =>
     get<Paged<GraphEventEntry>>(`/domains/${domain}/events?limit=${limit}`),
+
+  relations: (domain: string, options: { concept?: string } = {}) => {
+    const params = new URLSearchParams({ limit: "500" });
+    if (options.concept) params.set("concept", options.concept);
+    return get<Paged<RelationSummary>>(`/domains/${domain}/relations?${params}`);
+  },
+
+  // ---------- propuestas ----------
+
+  proposals: (options: { status?: string; kind?: string } = {}) => {
+    const params = new URLSearchParams({ limit: "100" });
+    if (options.status) params.set("status", options.status);
+    if (options.kind) params.set("kind", options.kind);
+    return get<Paged<Proposal>>(`/proposals?${params}`);
+  },
+
+  proposal: (id: string) => get<Proposal>(`/proposals/${id}`),
+
+  createProposal: (body: {
+    kind: ProposalKind;
+    payload: unknown;
+    domain?: string;
+    targetSlug?: string;
+    targetRelationId?: string;
+    target?: { sourceSlug: string; relationType: string; targetSlug: string };
+  }) => request<Proposal>("POST", "/proposals", body),
+
+  updateProposal: (id: string, payload: unknown) =>
+    request<Proposal>("PATCH", `/proposals/${id}`, { payload }),
+
+  revalidate: (id: string) =>
+    request<{ report: ValidationReport; proposal: Proposal }>(
+      "POST",
+      `/proposals/${id}/validate`,
+    ),
+
+  review: (id: string, decision: ReviewDecision, comment?: string) =>
+    request<Proposal>("POST", `/proposals/${id}/reviews`, {
+      decision,
+      ...(comment !== undefined && comment !== "" ? { comment } : {}),
+    }),
+
+  merge: (id: string) =>
+    request<{ proposal: Proposal; merged: MergeOutcome }>(
+      "POST",
+      `/proposals/${id}/merge`,
+    ),
 };

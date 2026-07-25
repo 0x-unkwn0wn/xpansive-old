@@ -12,6 +12,14 @@ export type EntityStatus =
   | "deprecated"
   | "rejected";
 
+export type SourceTypeCode =
+  | "rfc"
+  | "book"
+  | "official_doc"
+  | "paper"
+  | "course"
+  | "other";
+
 export type UserRole = "contributor" | "reviewer" | "admin";
 
 export interface User {
@@ -135,4 +143,90 @@ export interface GraphEventEntry {
 export interface Paged<T> {
   total: number;
   items: T[];
+}
+
+// ============================================================
+// Propuestas
+// ============================================================
+
+export type ProposalKind =
+  | "create_concept"
+  | "edit_concept"
+  | "deprecate_concept"
+  | "create_relation"
+  | "edit_relation"
+  | "deprecate_relation";
+
+export type ProposalStatus =
+  | "open"
+  | "validating"
+  | "changes_requested"
+  | "approved"
+  | "rejected"
+  | "merged";
+
+export type ReviewDecision = "approve" | "request_changes" | "reject";
+
+export type Severity = "error" | "warning";
+
+export interface Violation {
+  rule: string;
+  severity: Severity;
+  message: string;
+  context?: Record<string, unknown>;
+}
+
+export interface ValidationReport {
+  checkedAt: string;
+  rulesRun: string[];
+  violations: Violation[];
+  errorCount: number;
+  warningCount: number;
+  ok: boolean;
+}
+
+export interface Review {
+  id: string;
+  reviewer: { id: string; username: string };
+  decision: ReviewDecision;
+  comment: string | null;
+  createdAt: string;
+}
+
+export interface Proposal {
+  id: string;
+  kind: ProposalKind;
+  status: ProposalStatus;
+  author: { id: string; username: string };
+  payload: unknown;
+  targetConceptId: string | null;
+  targetRelationId: string | null;
+  targetConceptSlug: string | null;
+  validationReport: ValidationReport | null;
+  reviews: Review[];
+  /** Resueltos por el servidor para el usuario de la cabecera. */
+  canReview: boolean;
+  canMerge: boolean;
+  canEditPayload: boolean;
+  createdAt: string;
+}
+
+export interface MergeOutcome {
+  entityType: "concept" | "relation" | "learning_path";
+  entityId: string;
+  label: string;
+  versionNum: number;
+  status: EntityStatus;
+  eventSeq: number;
+  relation?: { sourceSlug: string; relationType: string; targetSlug: string };
+  concept?: { slug: string };
+}
+
+export interface RelationSummary {
+  id: string;
+  versionNum: number;
+  status: EntityStatus;
+  source: { id: string; slug: string; name: string };
+  target: { id: string; slug: string; name: string };
+  type: { code: string; label: string };
 }
