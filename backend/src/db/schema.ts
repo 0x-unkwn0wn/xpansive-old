@@ -7,10 +7,16 @@ import type { ColumnType, Generated } from "kysely";
 /** Columna con DEFAULT en SQL: no obligatoria al insertar, siempre presente al leer. */
 type Timestamp = ColumnType<Date, string | Date | undefined, string | Date>;
 
+/**
+ * Estados de una version. `published` significa VIGENTE (la que apunta *_head),
+ * no "lo estuvo alguna vez": para eso esta `superseded`. Ver
+ * engine/versionTransition.ts y db/migrations/0002_superseded_status.sql.
+ */
 export type EntityStatus =
   | "draft"
   | "in_review"
   | "published"
+  | "superseded"
   | "deprecated"
   | "rejected";
 
