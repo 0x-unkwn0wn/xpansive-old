@@ -82,13 +82,33 @@ const conceptSummary = {
   },
 } as const;
 
+const relationSummary = {
+  type: "object",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    versionId: { type: "string", format: "uuid" },
+    versionNum: { type: "integer" },
+    status: { type: "string", enum: ["published", "deprecated"] },
+    source: { type: "object", properties: { slug: { type: "string" }, name: { type: "string" } } },
+    target: { type: "object", properties: { slug: { type: "string" }, name: { type: "string" } } },
+    type: { type: "object", properties: { code: { type: "string" }, label: { type: "string" } } },
+  },
+} as const;
+
 const proposal = {
   type: "object",
   properties: {
     id: { type: "string", format: "uuid" },
     kind: {
       type: "string",
-      enum: ["create_concept", "edit_concept", "deprecate_concept"],
+      enum: [
+        "create_concept",
+        "edit_concept",
+        "deprecate_concept",
+        "create_relation",
+        "edit_relation",
+        "deprecate_relation",
+      ],
     },
     status: {
       type: "string",
@@ -112,6 +132,7 @@ const proposal = {
     },
     targetConceptId: { type: "string", format: "uuid", nullable: true },
     targetConceptSlug: { type: "string", nullable: true },
+    targetRelationId: { type: "string", format: "uuid", nullable: true },
     validationReport: { ...validationReport, nullable: true },
     reviews: { type: "array", items: { type: "object" } },
     canReview: { type: "boolean" },
@@ -141,7 +162,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     openapi: "3.1.0",
     info: {
       title: "Phoenix-Knowledge API",
-      version: "0.2.0",
+      version: "0.3.0",
       description:
         "Motor de conocimiento: conceptos con identidad estable, versionado " +
         "inmutable y flujo propuesta -> validacion -> revision -> merge.\n\n" +
@@ -150,12 +171,21 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         "lo cree, asi que esta API no debe exponerse fuera de local.\n\n" +
         "**El estado vigente se lee siempre por `*_head`.** `proposal.payload` es " +
         "entrada efimera y no debe usarse como estado.\n\n" +
-        "Fase 2: solo conceptos. Las relaciones llegan en la fase 3.",
+        "**Fase 3**: conceptos y relaciones. Las rutas de aprendizaje estan en el " +
+        "esquema pero fuera del alcance del MVP.\n\n" +
+        "**Limitacion conocida.** `uniq_published_relation` es un indice sobre " +
+        "`relation_version` con `WHERE status = published`, asi que cubre todas las " +
+        "versiones publicadas y no solo la vigente. Como las versiones son historia " +
+        "inmutable, una version antigua reserva su trio (origen, tipo, destino) para " +
+        "siempre: por eso no se puede anadir solo una fuente a una relacion, ni volver " +
+        "a un tipo ya usado, ni recrear una arista deprecada. El merge lo detecta y lo " +
+        "explica con un 409.",
     },
     servers: [{ url: "/api" }],
     tags: [
       { name: "catalogo", description: "Dominios, usuarios, tipos y reglas." },
-      { name: "conceptos", description: "Lectura del grafo publicado." },
+      { name: "conceptos", description: "Lectura del grafo de conceptos." },
+      { name: "relaciones", description: "Lectura del grafo de aristas y del mapa." },
       { name: "propuestas", description: "Flujo de cambio y revision." },
     ],
     components: {
@@ -167,7 +197,13 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           description: "UUID de un usuario existente. Sin criptografia: solo para el MVP.",
         },
       },
-      schemas: { ValidationReport: validationReport, ConceptSummary: conceptSummary, Proposal: proposal, Error: errorResponse },
+      schemas: {
+        ValidationReport: validationReport,
+        ConceptSummary: conceptSummary,
+        RelationSummary: relationSummary,
+        Proposal: proposal,
+        Error: errorResponse,
+      },
     },
     paths: {
       "/health": {
@@ -297,6 +333,102 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           },
         },
       },
+      "/domains/{code}/relations": {
+        get: {
+          tags: ["relaciones"],
+          summary: "Relaciones vigentes del dominio.",
+          parameters: [
+            domainParam,
+            { name: "type", in: "query", schema: { type: "string" }, description: "Codigo del tipo de relacion." },
+            { name: "concept", in: "query", schema: { type: "string" }, description: "Slug de un concepto: aristas donde participa, en cualquier direccion." },
+            {
+              name: "status",
+              in: "query",
+              schema: { type: "string", enum: ["published", "deprecated", "all"], default: "published" },
+            },
+            { name: "limit", in: "query", schema: { type: "integer", default: 200 } },
+            { name: "offset", in: "query", schema: { type: "integer", default: 1 } },
+          ],
+          responses: {
+            "200": jsonResponse("Relaciones.", {
+              type: "object",
+              properties: {
+                total: { type: "integer" },
+                items: { type: "array", items: relationSummary },
+              },
+            }),
+            "404": errorResponses["404"],
+          },
+        },
+      },
+      "/domains/{code}/graph": {
+        get: {
+          tags: ["relaciones"],
+          summary: "El grafo publicado completo: nodos y aristas en una respuesta.",
+          description:
+            "Pensado para la vista mapa, que necesita todo de golpe en vez de una " +
+            "peticion por concepto. Cada nodo trae su grado (aristas incidentes) para " +
+            "poder dimensionarlo.",
+          parameters: [domainParam],
+          responses: {
+            "200": jsonResponse("Grafo.", {
+              type: "object",
+              properties: {
+                nodes: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string", format: "uuid" },
+                      slug: { type: "string" },
+                      name: { type: "string" },
+                      kind: { type: "string", nullable: true },
+                      status: { type: "string" },
+                      degree: { type: "integer", description: "Aristas publicadas incidentes." },
+                    },
+                  },
+                },
+                edges: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string", format: "uuid" },
+                      source: { type: "string", description: "slug del concepto origen" },
+                      target: { type: "string", description: "slug del concepto destino" },
+                      type: { type: "string" },
+                      label: { type: "string" },
+                    },
+                  },
+                },
+              },
+            }),
+            "404": errorResponses["404"],
+          },
+        },
+      },
+      "/domains/{code}/relations/{id}": {
+        get: {
+          tags: ["relaciones"],
+          summary: "Version vigente de una relacion, con sus fuentes.",
+          parameters: [domainParam, idParam],
+          responses: {
+            "200": jsonResponse("Relacion.", relationSummary),
+            "404": errorResponses["404"],
+          },
+        },
+      },
+      "/domains/{code}/relations/{id}/versions": {
+        get: {
+          tags: ["relaciones"],
+          summary: "Historia completa de la relacion.",
+          parameters: [domainParam, idParam],
+          responses: {
+            "200": jsonResponse("Versiones.", { type: "object" }),
+            "404": errorResponses["404"],
+          },
+        },
+      },
       "/proposals": {
         get: {
           tags: ["propuestas"],
@@ -330,7 +462,14 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                   properties: {
                     kind: {
                       type: "string",
-                      enum: ["create_concept", "edit_concept", "deprecate_concept"],
+                      enum: [
+        "create_concept",
+        "edit_concept",
+        "deprecate_concept",
+        "create_relation",
+        "edit_relation",
+        "deprecate_relation",
+      ],
                     },
                     domain: {
                       type: "string",
@@ -338,7 +477,24 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                     },
                     targetSlug: {
                       type: "string",
-                      description: "Obligatorio en edit/deprecate: sobre que concepto actua.",
+                      description: "Obligatorio en edit/deprecate de concepto.",
+                    },
+                    targetRelationId: {
+                      type: "string",
+                      format: "uuid",
+                      description: "Identifica la relacion en edit/deprecate de relacion.",
+                    },
+                    target: {
+                      type: "object",
+                      description:
+                        "Alternativa a targetRelationId: el trio que nombra la relacion en " +
+                        "lenguaje humano. Una relacion no tiene slug, asi que suele ser mas " +
+                        "comodo que copiar un UUID. Requiere tambien el campo domain.",
+                      properties: {
+                        sourceSlug: { type: "string" },
+                        relationType: { type: "string" },
+                        targetSlug: { type: "string" },
+                      },
                     },
                     payload: { type: "object" },
                   },
@@ -375,6 +531,48 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                       domain: "cs",
                       targetSlug: "tcp",
                       payload: { summary: "Resumen corregido del protocolo." },
+                    },
+                  },
+                  crearRelacion: {
+                    summary: "Crear una relacion",
+                    value: {
+                      kind: "create_relation",
+                      payload: {
+                        domain: "cs",
+                        sourceSlug: "quic",
+                        relationType: "requires",
+                        targetSlug: "udp",
+                        evidence: [
+                          {
+                            source: {
+                              title: "RFC 9000: QUIC",
+                              url: "https://www.rfc-editor.org/rfc/rfc9000",
+                              sourceType: "rfc",
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                  reclasificarRelacion: {
+                    summary: "Reclasificar una relacion, senalandola por su trio",
+                    description:
+                      "Los extremos NO se pueden cambiar: son el sujeto de la afirmacion. " +
+                      "Si la relacion correcta es otra, depreca esta y crea la nueva.",
+                    value: {
+                      kind: "edit_relation",
+                      domain: "cs",
+                      target: { sourceSlug: "quic", relationType: "requires", targetSlug: "udp" },
+                      payload: { relationType: "uses" },
+                    },
+                  },
+                  deprecarRelacion: {
+                    summary: "Deprecar una relacion",
+                    value: {
+                      kind: "deprecate_relation",
+                      domain: "cs",
+                      target: { sourceSlug: "quic", relationType: "uses", targetSlug: "udp" },
+                      payload: { reason: "Se afirmo por error; la dependencia real es otra." },
                     },
                   },
                   deprecar: {
