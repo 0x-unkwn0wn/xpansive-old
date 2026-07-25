@@ -162,7 +162,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     openapi: "3.1.0",
     info: {
       title: "Phoenix-Knowledge API",
-      version: "0.3.0",
+      version: "0.4.0",
       description:
         "Motor de conocimiento: conceptos con identidad estable, versionado " +
         "inmutable y flujo propuesta -> validacion -> revision -> merge.\n\n" +
@@ -173,13 +173,15 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         "entrada efimera y no debe usarse como estado.\n\n" +
         "**Fase 3**: conceptos y relaciones. Las rutas de aprendizaje estan en el " +
         "esquema pero fuera del alcance del MVP.\n\n" +
-        "**Limitacion conocida.** `uniq_published_relation` es un indice sobre " +
-        "`relation_version` con `WHERE status = published`, asi que cubre todas las " +
-        "versiones publicadas y no solo la vigente. Como las versiones son historia " +
-        "inmutable, una version antigua reserva su trio (origen, tipo, destino) para " +
-        "siempre: por eso no se puede anadir solo una fuente a una relacion, ni volver " +
-        "a un tipo ya usado, ni recrear una arista deprecada. El merge lo detecta y lo " +
-        "explica con un 409.",
+        "**Estados de una version.** `published` significa VIGENTE (la que apunta " +
+        "`*_head`), no \"lo estuvo alguna vez\": para eso esta `superseded`. Los estados " +
+        "son draft, in_review, published, superseded, deprecated y rejected, con el " +
+        "mismo significado para conceptos, relaciones y rutas. La inmutabilidad es de " +
+        "CONTENIDO: el estado editorial de una version si evoluciona, y graph_event " +
+        "conserva la auditoria.\n\n" +
+        "**Deprecar un concepto con aristas vivas se bloquea**, sin cascada automatica: " +
+        "la regla concept_deprecate_has_no_relations devuelve la lista de aristas que " +
+        "hay que deprecar primero.",
     },
     servers: [{ url: "/api" }],
     tags: [
