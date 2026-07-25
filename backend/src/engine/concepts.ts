@@ -8,6 +8,7 @@
  */
 import { sql, type Kysely } from "kysely";
 import { NotFoundError } from "../lib/errors.js";
+import { getAdjacentRelations, type AdjacentRelation } from "./relations.js";
 import type { Database, EntityStatus } from "../db/schema.js";
 
 export interface DomainRef {
@@ -53,6 +54,12 @@ export interface ConceptDetail extends ConceptSummary {
   sources: SourceRef[];
   /** Numero total de versiones, incluida la vigente. */
   versionCount: number;
+  /**
+   * Aristas publicadas en las que participa, en ambas direcciones. Es lo que la
+   * vista articulo necesita para mostrar "requiere / es requerido por" sin
+   * pedir el grafo entero.
+   */
+  relations: AdjacentRelation[];
 }
 
 export interface ConceptVersionHistoryEntry {
@@ -331,13 +338,14 @@ export async function getConceptDetail(
     throw new NotFoundError(`No existe el concepto "${slug}" en este dominio.`);
   }
 
-  const [sources, counted] = await Promise.all([
+  const [sources, counted, relations] = await Promise.all([
     getSourcesForConceptVersion(db, row.versionId),
     db
       .selectFrom("concept_version")
       .select((eb) => eb.fn.countAll<number>().as("total"))
       .where("concept_id", "=", row.id)
       .executeTakeFirstOrThrow(),
+    getAdjacentRelations(db, row.id),
   ]);
 
   return {
@@ -348,6 +356,7 @@ export async function getConceptDetail(
     createdBy: { id: row.authorId, username: row.authorUsername },
     sources,
     versionCount: Number(counted.total),
+    relations,
   };
 }
 
