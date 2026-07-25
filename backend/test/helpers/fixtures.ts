@@ -57,9 +57,14 @@ export interface Fixtures {
    * uno de otro dominio para comprobar que no se cuela.
    */
   relationTypes: {
+    /** aciclico, many-to-many, con inversa */
     dependsOn: string;
     isDependencyOf: string;
+    /** simetrico y admite ciclos */
     relatesTo: string;
+    /** one-to-one, para la regla de cardinalidad */
+    supersedes: string;
+    /** de otro dominio */
     foreign: string;
   };
   sourceId: string;
@@ -171,6 +176,18 @@ export async function setupFixtures(): Promise<Fixtures> {
     .returning("id")
     .executeTakeFirstOrThrow();
 
+  const supersedes = await db
+    .insertInto("relation_type")
+    .values({
+      domain_id: domain.id,
+      code: "supersedes",
+      label: "Sustituye a",
+      allow_cycles: false,
+      cardinality: "one-to-one",
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
   const foreignType = await db
     .insertInto("relation_type")
     .values({ domain_id: other.id, code: "tipo_ajeno", label: "Tipo ajeno" })
@@ -204,6 +221,7 @@ export async function setupFixtures(): Promise<Fixtures> {
       dependsOn: dependsOn.id,
       isDependencyOf: isDependencyOf.id,
       relatesTo: relatesTo.id,
+      supersedes: supersedes.id,
       foreign: foreignType.id,
     },
     sourceId: source.id,
