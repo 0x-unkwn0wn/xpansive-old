@@ -52,6 +52,16 @@ export interface Fixtures {
     admin: CurrentUser;
   };
   kinds: { generic: string; widget: string; foreign: string };
+  /**
+   * Tipos de relacion: uno del dominio con inversa, uno generico del motor, y
+   * uno de otro dominio para comprobar que no se cuela.
+   */
+  relationTypes: {
+    dependsOn: string;
+    isDependencyOf: string;
+    relatesTo: string;
+    foreign: string;
+  };
   sourceId: string;
 }
 
@@ -111,6 +121,62 @@ export async function setupFixtures(): Promise<Fixtures> {
     .returning("id")
     .executeTakeFirstOrThrow();
 
+  // depends_on <-> is_dependency_of como par inverso mutuo. Se insertan sin
+  // inversa y se enlazan despues: el trigger check_inverse_consistency exige que
+  // el enlace sea mutuo, y no puede serlo mientras la otra fila no exista.
+  const dependsOn = await db
+    .insertInto("relation_type")
+    .values({
+      domain_id: domain.id,
+      code: "depends_on",
+      label: "Depende de",
+      is_transitive: true,
+      allow_cycles: false,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
+  const isDependencyOf = await db
+    .insertInto("relation_type")
+    .values({
+      domain_id: domain.id,
+      code: "is_dependency_of",
+      label: "Es dependencia de",
+      is_transitive: true,
+      allow_cycles: false,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
+  await db
+    .updateTable("relation_type")
+    .set({ inverse_type_id: isDependencyOf.id })
+    .where("id", "=", dependsOn.id)
+    .execute();
+  await db
+    .updateTable("relation_type")
+    .set({ inverse_type_id: dependsOn.id })
+    .where("id", "=", isDependencyOf.id)
+    .execute();
+
+  const relatesTo = await db
+    .insertInto("relation_type")
+    .values({
+      domain_id: null,
+      code: "relates_to",
+      label: "Se relaciona con",
+      is_symmetric: true,
+      allow_cycles: true,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
+  const foreignType = await db
+    .insertInto("relation_type")
+    .values({ domain_id: other.id, code: "tipo_ajeno", label: "Tipo ajeno" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
   const source = await db
     .insertInto("source")
     .values({
@@ -134,6 +200,12 @@ export async function setupFixtures(): Promise<Fixtures> {
       admin: admin!,
     },
     kinds: { generic: generic.id, widget: widget.id, foreign: foreign.id },
+    relationTypes: {
+      dependsOn: dependsOn.id,
+      isDependencyOf: isDependencyOf.id,
+      relatesTo: relatesTo.id,
+      foreign: foreignType.id,
+    },
     sourceId: source.id,
   };
 }
@@ -241,4 +313,108 @@ export function createPayload(
     summary: "Resumen suficientemente largo para pasar el parseo de entrada.",
     ...overrides,
   };
+}
+
+export interface PublishRelationOptions {
+  sourceSlug: string;
+  targetSlug: string;
+  /** Codigo del tipo; por defecto "depends_on". */
+  typeCode?: string;
+  status?: EntityStatus;
+  withEvidenceFrom?: string;
+}
+
+/**
+ * Publica una relacion directamente, sin pasar por el flujo de propuestas.
+ *
+ * Para montar el estado previo de un test, no para probar el flujo: escribe las
+ * mismas filas que dejaria un merge, de modo que el estado sea indistinguible.
+ */
+export async function publishRelation(
+  fixtures: Fixtures,
+  options: PublishRelationOptions,
+): Promise<{ relationId: string; versionId: string }> {
+  const authorId = fixtures.users.author.id;
+
+  const [source, target, type] = await Promise.all([
+    db
+      .selectFrom("concept")
+      .select("id")
+      .where("domain_id", "=", fixtures.domainId)
+      .where("slug", "=", options.sourceSlug)
+      .executeTakeFirstOrThrow(),
+    db
+      .selectFrom("concept")
+      .select("id")
+      .where("domain_id", "=", fixtures.domainId)
+      .where("slug", "=", options.targetSlug)
+      .executeTakeFirstOrThrow(),
+    db
+      .selectFrom("relation_type")
+      .select("id")
+      .where("code", "=", options.typeCode ?? "depends_on")
+      .executeTakeFirstOrThrow(),
+  ]);
+
+  const relation = await db
+    .insertInto("relation")
+    .defaultValues()
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
+  const proposal = await db
+    .insertInto("proposal")
+    .values({
+      author_id: authorId,
+      kind: "create_relation",
+      payload: JSON.stringify({ origin: "fixture" }),
+      target_relation_id: relation.id,
+      status: "merged",
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
+  const version = await db
+    .insertInto("relation_version")
+    .values({
+      relation_id: relation.id,
+      version_num: 1,
+      source_concept_id: source.id,
+      target_concept_id: target.id,
+      relation_type_id: type.id,
+      status: options.status ?? "published",
+      created_by: authorId,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
+  await db
+    .insertInto("relation_head")
+    .values({ relation_id: relation.id, current_version_id: version.id })
+    .execute();
+
+  if (options.withEvidenceFrom !== undefined) {
+    await db
+      .insertInto("evidence")
+      .values({
+        source_id: options.withEvidenceFrom,
+        concept_version_id: null,
+        relation_version_id: version.id,
+        note: null,
+      })
+      .execute();
+  }
+
+  await db.transaction().execute((trx) =>
+    appendGraphEvent(trx, {
+      domainId: fixtures.domainId,
+      proposalId: proposal.id,
+      entityType: "relation",
+      entityId: relation.id,
+      fromVersionId: null,
+      toVersionId: version.id,
+    }),
+  );
+
+  return { relationId: relation.id, versionId: version.id };
 }

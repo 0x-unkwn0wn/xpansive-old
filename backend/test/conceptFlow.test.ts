@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, db } from "../src/db/client.js";
-import { mergeConceptProposal } from "../src/engine/conceptMerge.js";
+import { mergeProposal } from "../src/engine/merge.js";
 import { getConceptDetail, getCurrentVersion } from "../src/engine/concepts.js";
 import {
   createProposal,
@@ -148,7 +148,7 @@ describe("permisos de revision", () => {
       comment: undefined,
     });
 
-    const failure = await failsWith(() => mergeConceptProposal(proposal.id, fx.users.admin));
+    const failure = await failsWith(() => mergeProposal(proposal.id, fx.users.admin));
     expect(failure.status).toBe(403);
   });
 
@@ -237,7 +237,7 @@ describe("ciclo de cambios pedidos", () => {
       decision: "approve",
       comment: undefined,
     });
-    await mergeConceptProposal(proposal.id, fx.users.reviewer);
+    await mergeProposal(proposal.id, fx.users.reviewer);
 
     const failure = await failsWith(() =>
       updateProposalPayload(proposal.id, fx.users.author, createPayload(fx, { slug: "cerrada" })),
@@ -250,7 +250,7 @@ describe("merge de una creacion", () => {
   it("solo fusiona propuestas aprobadas", async () => {
     const proposal = await openCreateProposal();
     const failure = await failsWith(() =>
-      mergeConceptProposal(proposal.id, fx.users.reviewer),
+      mergeProposal(proposal.id, fx.users.reviewer),
     );
 
     expect(failure.status).toBe(409);
@@ -267,11 +267,11 @@ describe("merge de una creacion", () => {
       decision: "approve",
       comment: undefined,
     });
-    const result = await mergeConceptProposal(proposal.id, fx.users.reviewer);
+    const result = await mergeProposal(proposal.id, fx.users.reviewer);
 
-    expect(result.versionNum).toBe(1);
-    expect(result.status).toBe("published");
-    expect(result.fromVersionId).toBeNull();
+    expect(result.merged.versionNum).toBe(1);
+    expect(result.merged.status).toBe("published");
+    expect(result.merged.fromVersionId).toBeNull();
     expect(result.proposal.status).toBe("merged");
 
     const detail = await getConceptDetail(db, fx.domainId, "publicado");
@@ -281,7 +281,7 @@ describe("merge de una creacion", () => {
     const events = await db.selectFrom("graph_event").selectAll().execute();
     expect(events).toHaveLength(1);
     expect(events[0]?.entity_type).toBe("concept");
-    expect(events[0]?.to_version_id).toBe(result.toVersionId);
+    expect(events[0]?.to_version_id).toBe(result.merged.toVersionId);
   });
 
   it("atribuye la version al autor de la propuesta, no a quien la fusiona", async () => {
@@ -290,7 +290,7 @@ describe("merge de una creacion", () => {
       decision: "approve",
       comment: undefined,
     });
-    await mergeConceptProposal(proposal.id, fx.users.reviewer);
+    await mergeProposal(proposal.id, fx.users.reviewer);
 
     const detail = await getConceptDetail(db, fx.domainId, "credito");
     expect(detail.createdBy.username).toBe("autor");
@@ -302,10 +302,10 @@ describe("merge de una creacion", () => {
       decision: "approve",
       comment: undefined,
     });
-    const result = await mergeConceptProposal(proposal.id, fx.users.reviewer);
+    const result = await mergeProposal(proposal.id, fx.users.reviewer);
 
     const stored = await getProposalDetail(proposal.id, fx.users.reviewer);
-    expect(stored.targetConceptId).toBe(result.conceptId);
+    expect(stored.targetConceptId).toBe(result.merged.entityId);
     expect(stored.targetConceptSlug).toBe("trazable");
   });
 
@@ -336,7 +336,7 @@ describe("merge de una creacion", () => {
       decision: "approve",
       comment: undefined,
     });
-    await mergeConceptProposal(proposal.id, fx.users.reviewer);
+    await mergeProposal(proposal.id, fx.users.reviewer);
 
     const detail = await getConceptDetail(db, fx.domainId, "con-fuente-nueva");
     expect(detail.sources.map((s) => s.title)).toContain("Especificacion inventada");
@@ -362,19 +362,19 @@ describe("merge de una edicion", () => {
       decision: "approve",
       comment: undefined,
     });
-    return mergeConceptProposal(proposal.id, fx.users.reviewer);
+    return mergeProposal(proposal.id, fx.users.reviewer);
   }
 
   it("crea la version 2 y mueve el head sin tocar la version 1", async () => {
     const result = await publishThenEdit({ name: "Nombre v2" });
 
-    expect(result.versionNum).toBe(2);
-    expect(result.fromVersionId).not.toBeNull();
+    expect(result.merged.versionNum).toBe(2);
+    expect(result.merged.fromVersionId).not.toBeNull();
 
     const versions = await db
       .selectFrom("concept_version")
       .select(["version_num", "name", "status"])
-      .where("concept_id", "=", result.conceptId)
+      .where("concept_id", "=", result.merged.entityId)
       .orderBy("version_num", "asc")
       .execute();
 
@@ -383,13 +383,13 @@ describe("merge de una edicion", () => {
     expect(versions[0]).toMatchObject({ version_num: 1, name: "Nombre v1" });
     expect(versions[1]).toMatchObject({ version_num: 2, name: "Nombre v2" });
 
-    const current = await getCurrentVersion(db, result.conceptId);
-    expect(current?.versionId).toBe(result.toVersionId);
+    const current = await getCurrentVersion(db, result.merged.entityId);
+    expect(current?.versionId).toBe(result.merged.toVersionId);
   });
 
   it("arrastra los campos que la propuesta no toca", async () => {
     const result = await publishThenEdit({ name: "Nombre v2" });
-    const current = await getCurrentVersion(db, result.conceptId);
+    const current = await getCurrentVersion(db, result.merged.entityId);
 
     // El resumen no venia en el payload: se hereda de la v1.
     expect(current?.summary).toBe("Resumen v1.");
@@ -406,7 +406,7 @@ describe("merge de una edicion", () => {
     const oldEvidence = await db
       .selectFrom("evidence")
       .select("id")
-      .where("concept_version_id", "=", result.fromVersionId!)
+      .where("concept_version_id", "=", result.merged.fromVersionId!)
       .execute();
     expect(oldEvidence).toHaveLength(1);
   });
@@ -420,14 +420,14 @@ describe("merge de una edicion", () => {
     const evidence = await db
       .selectFrom("evidence")
       .select("id")
-      .where("concept_version_id", "=", result.toVersionId)
+      .where("concept_version_id", "=", result.merged.toVersionId)
       .execute();
     expect(evidence).toHaveLength(1);
   });
 
   it("el slug no cambia nunca: es la identidad publica", async () => {
     const result = await publishThenEdit({ name: "Nombre v2" });
-    expect(result.slug).toBe("evoluciona");
+    expect(result.merged.concept?.slug).toBe("evoluciona");
   });
 });
 
@@ -449,10 +449,10 @@ describe("merge de una deprecacion", () => {
       decision: "approve",
       comment: undefined,
     });
-    const result = await mergeConceptProposal(proposal.id, fx.users.reviewer);
+    const result = await mergeProposal(proposal.id, fx.users.reviewer);
 
-    expect(result.status).toBe("deprecated");
-    expect(result.versionNum).toBe(2);
+    expect(result.merged.status).toBe("deprecated");
+    expect(result.merged.versionNum).toBe(2);
 
     const detail = await getConceptDetail(db, fx.domainId, "a-deprecar");
     expect(detail.status).toBe("deprecated");
@@ -484,10 +484,10 @@ describe("revalidacion al fusionar", () => {
       });
     }
 
-    await mergeConceptProposal(first.id, fx.users.reviewer);
+    await mergeProposal(first.id, fx.users.reviewer);
 
     const failure = await failsWith(() =>
-      mergeConceptProposal(second.id, fx.users.reviewer),
+      mergeProposal(second.id, fx.users.reviewer),
     );
     expect(failure.status).toBe(422);
     expect(failure.code).toBe("validation_blocked");
@@ -516,7 +516,7 @@ describe("log de eventos", () => {
         decision: "approve",
         comment: undefined,
       });
-      await mergeConceptProposal(proposal.id, fx.users.reviewer);
+      await mergeProposal(proposal.id, fx.users.reviewer);
     }
 
     const events = await db
@@ -535,7 +535,7 @@ describe("log de eventos", () => {
       decision: "approve",
       comment: undefined,
     });
-    await mergeConceptProposal(proposal.id, fx.users.reviewer);
+    await mergeProposal(proposal.id, fx.users.reviewer);
 
     // El fixture del otro dominio arranca su propia secuencia en 1.
     await publishConcept(fx, { slug: "en-otro", domainId: fx.otherDomainId });
