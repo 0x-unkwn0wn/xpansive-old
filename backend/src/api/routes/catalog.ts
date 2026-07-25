@@ -5,6 +5,7 @@
 import { Router } from "express";
 import { db } from "../../db/client.js";
 import { getDomainByCode, listConceptKinds } from "../../engine/concepts.js";
+import { listRelationTypes } from "../../engine/relations.js";
 import { listUsers } from "../../engine/users.js";
 import { parsePositiveInt } from "../../lib/parse.js";
 import { describeRules } from "../../validation/registry.js";
@@ -53,32 +54,7 @@ catalogRouter.get(
   "/domains/:code/relation-types",
   handler(async (req, res) => {
     const domain = await getDomainByCode(db, pathParam(req, "code"));
-    const items = await db
-      .selectFrom("relation_type as rt")
-      .leftJoin("relation_type as inv", "inv.id", "rt.inverse_type_id")
-      .select([
-        "rt.id as id",
-        "rt.code as code",
-        "rt.label as label",
-        "inv.code as inverseCode",
-        "rt.is_symmetric as isSymmetric",
-        "rt.is_transitive as isTransitive",
-        "rt.allow_cycles as allowCycles",
-        "rt.cardinality as cardinality",
-        "rt.domain_id as domainId",
-      ])
-      .where((eb) =>
-        eb.or([eb("rt.domain_id", "is", null), eb("rt.domain_id", "=", domain.id)]),
-      )
-      .orderBy("rt.code", "asc")
-      .execute();
-
-    res.json({
-      items: items.map(({ domainId, ...rest }) => ({
-        ...rest,
-        generic: domainId === null,
-      })),
-    });
+    res.json({ items: await listRelationTypes(db, domain.id) });
   }),
 );
 

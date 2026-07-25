@@ -4,9 +4,9 @@
  */
 import { Router } from "express";
 import type { ProposalKind, ProposalStatus, ReviewDecision } from "../../db/schema.js";
-import { mergeConceptProposal } from "../../engine/conceptMerge.js";
+import { mergeProposal } from "../../engine/merge.js";
 import {
-  CONCEPT_PROPOSAL_KINDS,
+  SUPPORTED_PROPOSAL_KINDS,
   createProposal,
   getProposalDetail,
   listProposals,
@@ -19,7 +19,9 @@ import {
   asObject,
   optionalString,
   parsePositiveInt,
+  rejectUnknownKeys,
   requireEnum,
+  requireString,
   requireUuid,
 } from "../../lib/parse.js";
 import { handler, pathParam, requireUser } from "../middleware.js";
@@ -47,16 +49,42 @@ proposalsRouter.post(
     const actor = requireUser(req);
     const body = asObject(req.body, "body");
 
-    const kind = requireEnum(body, "kind", CONCEPT_PROPOSAL_KINDS);
+    const kind = requireEnum(body, "kind", SUPPORTED_PROPOSAL_KINDS);
     if (body["payload"] === undefined) {
       throw new BadRequestError('"payload" es obligatorio.');
     }
 
+    // Una relacion no tiene slug, asi que se puede senalar por su id o por el
+    // trio origen/tipo/destino, que es como se nombra en lenguaje humano.
+    const rawTarget = body["target"];
+    const targetTriple =
+      rawTarget === undefined || rawTarget === null
+        ? undefined
+        : (() => {
+            const target = asObject(rawTarget, "target");
+            rejectUnknownKeys(
+              target,
+              ["sourceSlug", "relationType", "targetSlug"],
+              "target",
+            );
+            return {
+              sourceSlug: requireString(target, "sourceSlug", { max: 120 }),
+              relationType: requireString(target, "relationType", { max: 60 }),
+              targetSlug: requireString(target, "targetSlug", { max: 120 }),
+            };
+          })();
+
+    const rawRelationId = body["targetRelationId"];
     const proposal = await createProposal(actor, {
       kind,
       payload: body["payload"],
       targetSlug: optionalString(body, "targetSlug", { max: 120 }),
       domain: optionalString(body, "domain", { max: 40 }),
+      targetRelationId:
+        rawRelationId === undefined || rawRelationId === null
+          ? undefined
+          : requireUuid(rawRelationId, "targetRelationId"),
+      targetTriple,
     });
 
     // 201 con el informe de validacion ya dentro: el autor sabe al instante si
@@ -82,9 +110,9 @@ proposalsRouter.get(
 
     const kind = req.query["kind"];
     if (kind !== undefined && kind !== "" &&
-        !(CONCEPT_PROPOSAL_KINDS as readonly unknown[]).includes(kind)) {
+        !(SUPPORTED_PROPOSAL_KINDS as readonly unknown[]).includes(kind)) {
       throw new BadRequestError(
-        `"kind" debe ser uno de: ${CONCEPT_PROPOSAL_KINDS.join(", ")}.`,
+        `"kind" debe ser uno de: ${SUPPORTED_PROPOSAL_KINDS.join(", ")}.`,
         { received: kind },
       );
     }
@@ -166,19 +194,6 @@ proposalsRouter.post(
   handler(async (req, res) => {
     const actor = requireUser(req);
     const id = requireUuid(pathParam(req, "id"), "id");
-    const result = await mergeConceptProposal(id, actor);
-
-    res.json({
-      proposal: result.proposal,
-      merged: {
-        conceptId: result.conceptId,
-        slug: result.slug,
-        fromVersionId: result.fromVersionId,
-        toVersionId: result.toVersionId,
-        versionNum: result.versionNum,
-        status: result.status,
-        eventSeq: result.eventSeq,
-      },
-    });
+    res.json(await mergeProposal(id, actor));
   }),
 );

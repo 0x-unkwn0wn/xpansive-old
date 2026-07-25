@@ -8,6 +8,7 @@ import {
 import { catalogRouter } from "./routes/catalog.js";
 import { conceptsRouter } from "./routes/concepts.js";
 import { proposalsRouter } from "./routes/proposals.js";
+import { relationsRouter } from "./routes/relations.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -35,6 +36,7 @@ export function createApp(): express.Express {
   });
   api.use(catalogRouter);
   api.use(conceptsRouter);
+  api.use(relationsRouter);
   api.use(proposalsRouter);
 
   app.use("/api", api);
