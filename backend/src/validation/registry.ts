@@ -11,18 +11,22 @@ import type { Kysely } from "kysely";
 import type { Database, ProposalKind } from "../db/schema.js";
 import { conceptRules } from "./rules/concept.js";
 import { relationRules } from "./rules/relation.js";
+import { relationCoreRules } from "./rules/relationCore.js";
 import type { Rule, RuleContext, ValidationReport, Violation } from "./types.js";
 
 /**
- * Reglas activas.
+ * Reglas activas, en el orden en que se ejecutan.
  *
- * Las seis reglas core de la seccion 5 (duplicado, auto-relacion, ciclo ilegal,
- * cardinalidad, huerfano, coherencia de dominio) entran en la FASE 4. Lo que hay
- * aqui son las reglas de resolubilidad que el flujo necesita para dar feedback:
- * que exista lo que se referencia y que se pueda editar lo que se dice editar.
- * Ver la cabecera de rules/relation.ts para el detalle de que queda sin cubrir.
+ * Primero las de resolubilidad (que exista lo que se referencia), despues las
+ * seis core de la seccion 5, que razonan sobre el grafo ya resuelto. El orden
+ * importa para leer el informe: si un extremo no existe, el autor ve ese error
+ * arriba y no una cascada de reglas de grafo que no pudieron comprobarse.
  */
-export const rules: readonly Rule[] = [...conceptRules, ...relationRules];
+export const rules: readonly Rule[] = [
+  ...conceptRules,
+  ...relationRules,
+  ...relationCoreRules,
+];
 
 export function rulesFor(kind: ProposalKind): readonly Rule[] {
   return rules.filter((rule) => rule.appliesTo.includes(kind));
