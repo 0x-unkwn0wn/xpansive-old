@@ -418,6 +418,73 @@ const hasEvidence: Rule = {
   },
 };
 
+/**
+ * Deprecar un concepto con aristas publicadas incidentes dejaria el grafo
+ * incoherente: relaciones vivas apuntando a algo retirado.
+ *
+ * En el MVP no hay cascada automatica a proposito. Deprecar en cascada decidiria
+ * por el autor que aristas sobran, y esa es justo la clase de decision que el
+ * flujo de revision existe para no tomar sola. Se bloquea y se devuelve la lista
+ * de lo que hay que deprecar primero.
+ *
+ * Mas adelante cabria una propuesta atomica que depreque el concepto y sus
+ * aristas de una vez; eso necesitaria un payload compuesto y queda fuera del MVP.
+ */
+const deprecateHasNoLiveRelations: Rule = {
+  name: "concept_deprecate_has_no_relations",
+  appliesTo: ["deprecate_concept"],
+  description:
+    "No se puede deprecar un concepto mientras tenga relaciones publicadas incidentes.",
+  async run(context) {
+    const { db, proposal } = context;
+    if (proposal.targetConceptId === null) return [];
+
+    const incident = await db
+      .selectFrom("relation as r")
+      .innerJoin("relation_head as h", "h.relation_id", "r.id")
+      .innerJoin("relation_version as rv", "rv.id", "h.current_version_id")
+      .innerJoin("relation_type as rt", "rt.id", "rv.relation_type_id")
+      .innerJoin("concept as sc", "sc.id", "rv.source_concept_id")
+      .innerJoin("concept as tc", "tc.id", "rv.target_concept_id")
+      .select([
+        "r.id as relationId",
+        "sc.slug as sourceSlug",
+        "rt.code as relationType",
+        "tc.slug as targetSlug",
+      ])
+      .where("rv.status", "=", "published")
+      .where((eb) =>
+        eb.or([
+          eb("rv.source_concept_id", "=", proposal.targetConceptId!),
+          eb("rv.target_concept_id", "=", proposal.targetConceptId!),
+        ]),
+      )
+      .orderBy("rt.code", "asc")
+      .execute();
+
+    if (incident.length === 0) return [];
+
+    return [
+      {
+        rule: "concept_deprecate_has_no_relations",
+        severity: "error",
+        message:
+          `El concepto tiene ${incident.length} relacion(es) publicada(s) que dependen de el. ` +
+          `Depreca primero esas aristas: ` +
+          incident
+            .map((r) => `${r.sourceSlug} ${r.relationType} ${r.targetSlug}`)
+            .join("; ") +
+          ".",
+        context: {
+          // La lista va tambien estructurada para que la UI pueda ofrecer
+          // "deprecar esta arista" como accion, sin parsear el mensaje.
+          relations: incident,
+        },
+      },
+    ];
+  },
+};
+
 export const conceptRules: readonly Rule[] = [
   slugAvailable,
   kindResolvable,
@@ -426,4 +493,5 @@ export const conceptRules: readonly Rule[] = [
   evidenceSourcesExist,
   nameNotTaken,
   hasEvidence,
+  deprecateHasNoLiveRelations,
 ];
