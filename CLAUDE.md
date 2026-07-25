@@ -1,0 +1,159 @@
+# Phoenix-Knowledge
+
+Plataforma colaborativa para modelar, verificar y explorar el conocimiento
+tecnico (informatica) como un grafo de conceptos interconectados.
+
+## Principios de diseno (no negociables)
+
+1. Cada concepto existe una unica vez (TCP, Docker, DNS...).
+2. Los conceptos se conectan mediante relaciones semanticas tipadas
+   (requiere, utiliza, implementa, compara...).
+3. Conceptos y relaciones estan respaldados por fuentes y pasan por revision
+   antes de publicarse. Nada se escribe directo sobre el grafo publicado.
+4. El grafo es coherente y versionado: nunca se edita in-place, cada cambio
+   genera una nueva version trazable.
+5. Las rutas de aprendizaje son recorridos construidos sobre el grafo, no
+   contenido independiente.
+6. Los usuarios colaboran mejorando el mismo modelo, no creando copias
+   paralelas (como un PR de GitHub, no como un fork de wiki).
+7. Un motor de validacion detecta automaticamente duplicados, ciclos ilegales
+   y dependencias inconsistentes antes de fusionar cualquier cambio.
+8. El contenido se explora como articulo, mapa visual o ruta, sobre la misma
+   fuente de datos.
+9. **El motor de conocimiento (identidad, version, revision, validacion) esta
+   completamente separado del contenido de dominio.** El motor no debe saber
+   que es "Docker"; debe poder reutilizarse con otro dominio sin tocar su
+   codigo.
+10. Objetivo: una representacion estructurada, verificable y mantenible del
+    conocimiento tecnico, optimizada tanto para aprender como para explorar.
+
+## Alcance del MVP
+
+### Entra
+
+- Motor de identidad + version + head para **concepto** y **relacion** (no
+  para rutas todavia).
+- Flujo completo propuesta -> validacion automatica -> revision humana -> merge.
+- Motor de validacion con las reglas **core** (no de dominio): duplicados,
+  auto-relacion, ciclos en tipos no ciclicos, cardinalidad one-to-one,
+  huerfanos, coherencia de dominio.
+- `graph_event` como log de cada merge. Sin `graph_snapshot`: el estado se
+  reconstruye siempre via `*_head`.
+- Un unico dominio sembrado: **Informatica** (`cs`), con conceptos y relaciones
+  reales.
+- `concept_kind` con clasificaciones basicas, solo para organizar y filtrar
+  (no se usan en reglas de validacion todavia).
+- API REST documentada (OpenAPI/Swagger basico).
+- Frontend con **dos** vistas: **articulo** y **mapa visual** interactivo.
+- Autenticacion simulada: sin login. Selector de "actuar como" en la UI que
+  manda `X-User-Id`; el backend confia en esa cabecera.
+
+### NO entra (preparado en el esquema, sin implementar)
+
+- Rutas de aprendizaje (`learning_path*`): tablas creadas, sin endpoints ni UI.
+- `graph_snapshot` y `snapshot_*_state`: tablas creadas, sin job que las llene.
+- Reglas de validacion especificas de dominio.
+- Login real, contrasenas, JWT, OAuth.
+- Multi-dominio activo simultaneamente.
+
+**Si algo no esta en "Entra", no se implementa sin preguntar antes.**
+
+## Stack (decidido, no reabrir)
+
+| Capa | Eleccion | Por que |
+| --- | --- | --- |
+| Backend | Node.js + TypeScript | — |
+| HTTP | Express | Simplicidad, ecosistema conocido |
+| Datos | `pg` + [Kysely](https://kysely.dev) sobre SQL propio | **No Prisma ni TypeORM**: el esquema depende de triggers, indices unicos parciales y FKs compuestas que esos ORMs no modelan bien |
+| Migraciones | SQL plano numerado en `db/migrations/` + runner propio minimo | Versionado y sin magia |
+| BD | PostgreSQL 16 (via docker-compose, host `5433`) | — |
+| Frontend | React + TypeScript + Vite | — |
+| Grafo | Cytoscape.js (o react-flow) | Decision pendiente de la fase 5; documentar el por que |
+
+No anadir dependencias pesadas (ORMs completos, Next.js, Redux) sin
+justificarlo antes: el MVP debe ser simple de leer y de extender.
+
+## Estructura
+
+```
+phoenix-knowledge/
+├── backend/
+│   ├── src/
+│   │   ├── engine/        # capa generica: identidad, version, proposal, review, validation
+│   │   ├── domain/        # nada de "informatica" hardcodeado salvo el seed
+│   │   ├── validation/    # reglas core como funciones independientes + registro
+│   │   ├── api/           # rutas Express, controladores
+│   │   └── db/            # cliente pg, queries Kysely, runner de migraciones
+│   └── test/
+├── db/migrations/0001_init.sql
+├── frontend/src/{views,api}/
+└── CLAUDE.md
+```
+
+## Reglas de validacion core (fase 4)
+
+Cada regla es una funcion independiente que recibe la propuesta ya resuelta
+contra el estado vigente (via `*_head`) y devuelve violaciones con
+`severity: "error" | "warning"`. Un registro central las ejecuta todas y agrega
+el resultado en `proposal.validation_report`. Un `error` bloquea el paso a
+revision humana; un `warning` no bloquea pero se muestra al revisor.
+
+1. **Duplicado**: ya existe `(source, target, relation_type)` publicado.
+2. **Auto-relacion**: source == target.
+3. **Ciclo ilegal**: para `allow_cycles = false`, DFS sobre el subgrafo
+   publicado de ese tipo incluyendo la arista propuesta.
+4. **Cardinalidad**: con `one-to-one`, ni source ni target pueden tener ya otra
+   relacion publicada de ese tipo.
+5. **Huerfano**: relacion hacia un concepto inexistente o `deprecated`.
+6. **Coherencia de dominio**: ya la fuerza el trigger `check_relation_domain`,
+   pero la regla debe reportarla como error legible en la API, no como un 500
+   crudo de Postgres.
+
+Nada de reglas de dominio todavia.
+
+## Fases
+
+Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
+
+1. ✅ Setup del repo + migracion inicial + seed del dominio `cs`.
+2. ⬜ API del motor de conceptos: crear propuesta, validar, listar, revisar,
+   aprobar/rechazar, merge (genera `concept_version` + `graph_event`).
+3. ⬜ Lo mismo para relaciones.
+4. ⬜ Motor de validacion enchufado al flujo de propuestas.
+5. ⬜ Frontend: selector de usuario simulado, vista articulo, vista mapa.
+6. ⬜ Pulido: errores consistentes, README de arranque local.
+
+## Convenciones de trabajo
+
+- **Tests** para las reglas de validacion: al menos uno por regla, con caso
+  positivo y negativo. Es la parte con mas logica y mas riesgo de bugs sutiles.
+- **Commits pequenos y descriptivos**, uno por unidad de trabajo coherente. No
+  un commit gigante por fase.
+- Ante una ambiguedad real en el esquema o las instrucciones, **preguntar antes
+  de asumir** — especialmente si implica cambiar el DDL.
+- El DDL de `0001_init.sql` esta revisado y decidido. Si algo se mejoraria, se
+  comenta primero; no se rediseña por iniciativa propia.
+
+## Notas de implementacion
+
+- **El seed no escribe directo sobre el grafo publicado.** Crea la propuesta
+  (ya `merged`), la version, el head y el `graph_event`, igual que hara la API.
+  El estado sembrado es indistinguible del que produce el flujo normal.
+- **`graph_event.event_seq` no tiene secuencia propia** porque debe ser densa y
+  ordenada *por dominio*. `engine/graphEvent.ts` la calcula bloqueando la fila
+  del dominio (`SELECT ... FOR UPDATE`), que serializa los merges de un mismo
+  dominio y deja libres los de dominios distintos.
+- **La evidencia respalda UNA version concreta** (`CHECK` en `evidence`). Al
+  crear una version nueva, el merge tendra que revincular la evidencia vigente:
+  no se hereda sola.
+- `relation` no tiene `domain_id`: el dominio de una relacion se deriva de sus
+  conceptos, y el trigger `check_relation_domain` garantiza que ambos coinciden.
+- Los tipos de relacion sembrados (`requires`, `uses`, `implements`...) son
+  **genericos del motor** (`domain_id NULL`), porque no son nociones de
+  informatica. Un dominio solo deberia declarar tipos propios si de verdad los
+  necesita.
+- `required_by` y `preceded_by` existen solo como inversas para recorrer el
+  grafo en la direccion contraria. No se siembran instancias: materializar las
+  dos direcciones duplicaria la misma arista.
+- El tipado de Kysely (`db/schema.ts`) esta escrito a mano en paralelo con el
+  DDL. Si se toca el SQL, hay que tocar ese fichero.
