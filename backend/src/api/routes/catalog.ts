@@ -85,6 +85,14 @@ catalogRouter.get(
       .innerJoin("proposal as p", "p.id", "ge.proposal_id")
       .innerJoin("app_user as u", "u.id", "p.author_id")
       .leftJoin("concept as c", "c.id", "ge.entity_id")
+      // Una relacion no tiene slug, asi que sin resolver su trio el log queda en
+      // una lista de "creo una relacion" indistinguibles. Se lee de la version a
+      // la que apunta el evento, no de la vigente: el log cuenta lo que paso
+      // entonces, no lo que hay ahora.
+      .leftJoin("relation_version as erv", "erv.id", "ge.to_version_id")
+      .leftJoin("concept as esc", "esc.id", "erv.source_concept_id")
+      .leftJoin("concept as etc", "etc.id", "erv.target_concept_id")
+      .leftJoin("relation_type as ert", "ert.id", "erv.relation_type_id")
       .select([
         "ge.event_seq as eventSeq",
         "ge.entity_type as entityType",
@@ -96,6 +104,9 @@ catalogRouter.get(
         "p.kind as proposalKind",
         "u.username as author",
         "c.slug as conceptSlug",
+        "esc.slug as relationSourceSlug",
+        "ert.code as relationType",
+        "etc.slug as relationTargetSlug",
       ])
       .where("ge.domain_id", "=", domain.id)
       .orderBy("ge.event_seq", "desc")
@@ -105,11 +116,20 @@ catalogRouter.get(
 
     res.json({
       total: Number(total),
-      items: items.map((row) => ({
-        ...row,
-        occurredAt: new Date(row.occurredAt as unknown as string).toISOString(),
-        isCreation: row.fromVersionId === null,
-      })),
+      items: items.map(
+        ({ relationSourceSlug, relationType, relationTargetSlug, ...row }) => ({
+          ...row,
+          occurredAt: new Date(row.occurredAt as unknown as string).toISOString(),
+          isCreation: row.fromVersionId === null,
+          /** Trio legible de la arista, o null si el evento no es de relacion. */
+          relationLabel:
+            relationSourceSlug !== null &&
+            relationType !== null &&
+            relationTargetSlug !== null
+              ? `${relationSourceSlug} ${relationType} ${relationTargetSlug}`
+              : null,
+        }),
+      ),
     });
   }),
 );
