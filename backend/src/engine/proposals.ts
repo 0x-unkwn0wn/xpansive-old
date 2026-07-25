@@ -42,12 +42,36 @@ import {
   parseDeprecateConceptPayload,
   parseEditConceptPayload,
 } from "./conceptPayload.js";
+import {
+  parseCreateRelationPayload,
+  parseDeprecateRelationPayload,
+  parseEditRelationPayload,
+} from "./relationPayload.js";
+import {
+  findPublishedRelationByTriple,
+  getCurrentRelationVersion,
+} from "./relations.js";
 import type { CurrentUser } from "./users.js";
 
 export const CONCEPT_PROPOSAL_KINDS = [
   "create_concept",
   "edit_concept",
   "deprecate_concept",
+] as const satisfies readonly ProposalKind[];
+
+export const RELATION_PROPOSAL_KINDS = [
+  "create_relation",
+  "edit_relation",
+  "deprecate_relation",
+] as const satisfies readonly ProposalKind[];
+
+/**
+ * Tipos que el MVP admite. Las propuestas de ruta (`create_path`, `edit_path`)
+ * estan en el esquema pero fuera del alcance del MVP.
+ */
+export const SUPPORTED_PROPOSAL_KINDS = [
+  ...CONCEPT_PROPOSAL_KINDS,
+  ...RELATION_PROPOSAL_KINDS,
 ] as const satisfies readonly ProposalKind[];
 
 /** Estados desde los que el autor puede seguir tocando el payload. */
@@ -129,7 +153,7 @@ const PROPOSAL_COLUMNS = [
  * Parseo del payload segun el tipo de propuesta. Lanza BadRequestError si la
  * forma no cuadra, asi que sirve tanto al crear como al revalidar.
  */
-export function parseConceptPayload(kind: ProposalKind, payload: unknown): unknown {
+export function parseProposalPayload(kind: ProposalKind, payload: unknown): unknown {
   switch (kind) {
     case "create_concept":
       return parseCreateConceptPayload(payload);
@@ -137,10 +161,16 @@ export function parseConceptPayload(kind: ProposalKind, payload: unknown): unkno
       return parseEditConceptPayload(payload);
     case "deprecate_concept":
       return parseDeprecateConceptPayload(payload);
+    case "create_relation":
+      return parseCreateRelationPayload(payload);
+    case "edit_relation":
+      return parseEditRelationPayload(payload);
+    case "deprecate_relation":
+      return parseDeprecateRelationPayload(payload);
     default:
       throw new BadRequestError(
-        `El tipo de propuesta "${kind}" no esta soportado todavia. ` +
-          `Las propuestas de relacion llegan en la fase 3 y las de ruta quedan fuera del MVP.`,
+        `El tipo de propuesta "${kind}" no esta soportado: las rutas de aprendizaje ` +
+          `estan en el esquema pero fuera del alcance del MVP.`,
       );
   }
 }
@@ -148,10 +178,20 @@ export function parseConceptPayload(kind: ProposalKind, payload: unknown): unkno
 export interface CreateProposalInput {
   kind: ProposalKind;
   payload: unknown;
-  /** Slug del concepto objetivo, para edit/deprecate. */
+  /** Slug del concepto objetivo, para edit/deprecate de concepto. */
   targetSlug?: string | undefined;
-  /** Codigo de dominio del objetivo, para edit/deprecate. */
+  /** Codigo de dominio del objetivo. */
   domain?: string | undefined;
+  /** Id de la relacion objetivo, para edit/deprecate de relacion. */
+  targetRelationId?: string | undefined;
+  /**
+   * Alternativa al id: el trio que identifica la relacion en lenguaje humano.
+   * Una relacion no tiene slug, asi que "quic requires udp" suele ser mas comodo
+   * que copiar un UUID.
+   */
+  targetTriple?:
+    | { sourceSlug: string; relationType: string; targetSlug: string }
+    | undefined;
 }
 
 export async function createProposal(
@@ -159,19 +199,52 @@ export async function createProposal(
   input: CreateProposalInput,
   database: Kysely<Database> = defaultDb,
 ): Promise<ProposalDetail> {
-  if (!(CONCEPT_PROPOSAL_KINDS as readonly string[]).includes(input.kind)) {
+  if (!(SUPPORTED_PROPOSAL_KINDS as readonly string[]).includes(input.kind)) {
     throw new BadRequestError(
-      `Solo se admiten propuestas de concepto por ahora: ${CONCEPT_PROPOSAL_KINDS.join(", ")}.`,
+      `Tipo de propuesta no admitido. Los soportados son: ${SUPPORTED_PROPOSAL_KINDS.join(", ")}.`,
       { received: input.kind },
     );
   }
 
   // Falla antes de escribir nada si el payload no tiene la forma esperada.
-  parseConceptPayload(input.kind, input.payload);
+  parseProposalPayload(input.kind, input.payload);
 
-  let targetConceptId: string | null = null;
+  const target = await resolveTarget(database, input);
 
-  if (input.kind !== "create_concept") {
+  const inserted = await database
+    .insertInto("proposal")
+    .values({
+      author_id: actor.id,
+      kind: input.kind,
+      payload: JSON.stringify(input.payload),
+      target_concept_id: target.conceptId,
+      target_relation_id: target.relationId,
+      status: "open",
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
+  await validateProposal(inserted.id, database);
+  return getProposalDetail(inserted.id, actor, database);
+}
+
+/**
+ * Resuelve sobre que entidad actua la propuesta.
+ *
+ * En las creaciones no hay objetivo: la identidad todavia no existe y se anota
+ * al fusionar. Asi una propuesta rechazada no deja una identidad huerfana.
+ */
+async function resolveTarget(
+  database: Kysely<Database>,
+  input: CreateProposalInput,
+): Promise<{ conceptId: string | null; relationId: string | null }> {
+  const none = { conceptId: null, relationId: null };
+
+  if (input.kind === "create_concept" || input.kind === "create_relation") {
+    return none;
+  }
+
+  if ((CONCEPT_PROPOSAL_KINDS as readonly string[]).includes(input.kind)) {
     if (input.domain === undefined || input.targetSlug === undefined) {
       throw new BadRequestError(
         `Una propuesta "${input.kind}" necesita "domain" y "targetSlug" para saber ` +
@@ -185,23 +258,48 @@ export async function createProposal(
         `No existe el concepto "${input.targetSlug}" en el dominio "${input.domain}".`,
       );
     }
-    targetConceptId = concept.id;
+    return { conceptId: concept.id, relationId: null };
   }
 
-  const inserted = await database
-    .insertInto("proposal")
-    .values({
-      author_id: actor.id,
-      kind: input.kind,
-      payload: JSON.stringify(input.payload),
-      target_concept_id: targetConceptId,
-      status: "open",
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  // Propuesta de relacion: por id, o por el trio origen/tipo/destino.
+  if (input.targetRelationId !== undefined) {
+    const current = await getCurrentRelationVersion(database, input.targetRelationId);
+    if (current === undefined) {
+      throw new NotFoundError(
+        `No existe la relacion ${input.targetRelationId} o no tiene version vigente.`,
+      );
+    }
+    return { conceptId: null, relationId: current.relationId };
+  }
 
-  await validateProposal(inserted.id, database);
-  return getProposalDetail(inserted.id, actor, database);
+  if (input.targetTriple !== undefined) {
+    if (input.domain === undefined) {
+      throw new BadRequestError(
+        'Identificar una relacion por su trio necesita tambien "domain".',
+      );
+    }
+    const domain = await getDomainByCode(database, input.domain);
+    const found = await findPublishedRelationByTriple(
+      database,
+      domain.id,
+      input.targetTriple.sourceSlug,
+      input.targetTriple.relationType,
+      input.targetTriple.targetSlug,
+    );
+    if (found === undefined) {
+      const { sourceSlug, relationType, targetSlug } = input.targetTriple;
+      throw new NotFoundError(
+        `No existe una relacion vigente "${sourceSlug} ${relationType} ${targetSlug}" ` +
+          `en el dominio "${input.domain}".`,
+      );
+    }
+    return { conceptId: null, relationId: found.id };
+  }
+
+  throw new BadRequestError(
+    `Una propuesta "${input.kind}" necesita "targetRelationId", o bien "domain" mas ` +
+      `"target" con sourceSlug, relationType y targetSlug.`,
+  );
 }
 
 /**
@@ -296,7 +394,7 @@ export async function updateProposalPayload(
     );
   }
 
-  parseConceptPayload(proposal.kind, payload);
+  parseProposalPayload(proposal.kind, payload);
 
   await database
     .updateTable("proposal")
