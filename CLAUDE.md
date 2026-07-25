@@ -68,7 +68,7 @@ tecnico (informatica) como un grafo de conceptos interconectados.
 | Migraciones | SQL plano numerado en `db/migrations/` + runner propio minimo | Versionado y sin magia |
 | BD | PostgreSQL 16 (via docker-compose, host `5433`) | — |
 | Frontend | React + TypeScript + Vite | — |
-| Grafo | Cytoscape.js (o react-flow) | Decision pendiente de la fase 5; documentar el por que |
+| Grafo | **Cytoscape.js** | El problema es el layout: trae algoritmos dirigidos por fuerzas de serie. Con react-flow habria que anadir dagre o elkjs igualmente |
 
 No anadir dependencias pesadas (ORMs completos, Next.js, Redux) sin
 justificarlo antes: el MVP debe ser simple de leer y de extender.
@@ -120,7 +120,7 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
    aprobar/rechazar, merge (genera `concept_version` + `graph_event`).
 3. ✅ Lo mismo para relaciones.
 4. ✅ Motor de validacion enchufado al flujo de propuestas.
-5. ⬜ Frontend: selector de usuario simulado, vista articulo, vista mapa.
+5. ✅ Frontend: selector de usuario simulado, vista articulo, vista mapa.
 6. ⬜ Pulido: errores consistentes, README de arranque local.
 
 ## Convenciones de trabajo
@@ -241,6 +241,37 @@ de una vez; necesitaria un payload compuesto y queda fuera del MVP.
 - **Los tests usan una base aparte** (`phoenix_knowledge_test`) y un dominio
   `test` propio, no el `cs` sembrado: el motor no debe depender del dominio.
   `npm test` necesita `npm run db:up`.
+
+### Decisiones de la fase 5
+
+- **El trazo de una arista codifica la politica de su tipo**, no decora: continua
+  si es aciclica, a trazos si admite ciclos, sin punta si es simetrica, gruesa si
+  es one-to-one. Es informacion que el backend ya publica en `/relation-types`.
+- **El color de un tipo se reparte por orden alfabetico dentro del dominio**, no
+  se asigna por codigo. Asi el frontend tampoco sabe que existe "requires", y un
+  dominio nuevo recibe una paleta coherente sin tocar `relationStyle.ts`.
+- **La monoespaciada es la voz principal, no la de apoyo.** En este modelo el
+  `slug` es la identidad real de un concepto, y los codigos de tipo, los estados
+  y los numeros de version son identificadores de maquina: componerlos en
+  monoespaciada dice la verdad sobre que son. La prosa usa la sans, porque eso si
+  lo escribe una persona.
+- **En el articulo, las conexiones van antes que el cuerpo.** Un concepto aqui no
+  es una pagina suelta: es un nodo, y de que depende dice tanto como el texto.
+  Las fuentes tienen seccion propia y no son notas al pie (principio 3), y la
+  historia se muestra siempre, porque ocultarla fingiria que el contenido es
+  definitivo.
+- **Router propio sobre el hash**, ~40 lineas, en vez de react-router: son tres
+  rutas. Sobre el hash y no sobre history para que recargar en `/cs/tcp` funcione
+  sin configurar el servidor.
+- **Vite hace de proxy a `/api`**, asi que el frontend no depende de la cabecera
+  CORS del backend, que solo esta abierta porque el MVP vive en local.
+- El layout `cose` es **asincrono aunque no anime**: reencuadrar antes de
+  `layoutstop` ajusta a posiciones que no son las finales y deja el grafo fuera
+  de vista. Y hay que darle el `boundingBox` del contenedor o reparte los nodos
+  en una caja cuadrada y sobra medio lienzo.
+- **Trampa de CSS Grid**: acotar la pista con `minmax(0, 1fr)` no basta; un grid
+  item tiene `min-width: auto` y no baja de su `min-content`. Hacen falta las dos
+  cosas.
 
 ### Decisiones de la fase 4
 

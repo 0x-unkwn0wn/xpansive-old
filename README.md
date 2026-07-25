@@ -7,9 +7,9 @@ Cada concepto existe una sola vez, las relaciones entre ellos son semanticas y
 tipadas, y nada entra en el grafo publicado sin pasar por propuesta, validacion
 automatica y revision humana.
 
-> Estado: **Fase 4 completada**. Conceptos y relaciones con el flujo completo
-> propuesta -> validacion -> revision -> merge, y el motor de validacion con las
-> seis reglas core. Falta el frontend (fase 5). Las fases y su alcance estan en
+> Estado: **Fase 5 completada**. Backend completo (conceptos, relaciones,
+> validacion) y frontend con selector de usuario, vista articulo y mapa
+> interactivo. Queda la fase 6 (pulido). Las fases y su alcance estan en
 > [CLAUDE.md](CLAUDE.md).
 
 ## Requisitos
@@ -25,15 +25,17 @@ cp .env.example .env       # DATABASE_URL y PORT
 npm run db:up              # levanta Postgres en localhost:5433
 npm run migrate            # aplica db/migrations/*.sql
 npm run seed               # siembra el dominio cs
-npm run dev                # arranca la API en http://localhost:3001
 ```
 
-Comprueba que responde:
+Hacen falta **dos procesos**, cada uno en su terminal:
 
 ```bash
-curl http://localhost:3001/api/health
-curl http://localhost:3001/api/domains/cs/concepts | head -c 400
+npm run dev        # API en http://localhost:3001
+npm run web        # interfaz en http://localhost:5173
 ```
+
+Y abre <http://localhost:5173>. El frontend habla con la API por un proxy de
+Vite, asi que pide siempre a `/api` y no depende de CORS.
 
 Para empezar de cero en cualquier momento:
 
@@ -54,6 +56,8 @@ instalado localmente.
 | `npm run migrate` | Aplica las migraciones pendientes |
 | `npm run seed` | Siembra el dominio `cs` (`-- --reset` para resembrar) |
 | `npm run dev` | Arranca la API con recarga en caliente |
+| `npm run web` | Arranca la interfaz (necesita la API en marcha) |
+| `npm run build` | Compila el frontend a `frontend/dist` |
 | `npm run db:check` | Comprueba que las restricciones del DDL siguen saltando |
 | `npm test` | Tests del backend (necesita Postgres levantado) |
 
@@ -71,8 +75,15 @@ phoenix-knowledge/
 │       ├── validation/  # reglas core como funciones independientes + registro
 │       ├── api/         # rutas Express y controladores
 │       └── db/          # cliente pg, tipos Kysely, runner de migraciones
-├── db/migrations/       # SQL plano y numerado
-└── frontend/            # React + Vite (vista artículo y vista mapa)
+├── db/
+│   ├── migrations/      # SQL plano y numerado
+│   └── checks/          # garantías del esquema (npm run db:check)
+└── frontend/
+    └── src/
+        ├── api/         # cliente HTTP tipado
+        ├── views/       # ArticleView, GraphMapView, OverviewView
+        ├── components/  # UserSwitcher, Connection, ConceptIndex
+        └── relationStyle.ts  # lenguaje visual de los tipos de relación
 ```
 
 La separacion motor / dominio es un principio de diseno, no una sugerencia: el
@@ -393,6 +404,57 @@ La regla `concept_deprecate_has_no_relations` bloquea la propuesta y devuelve la
 lista de aristas que hay que deprecar primero, tanto en el mensaje como
 estructurada en `context.relations`, para que la UI pueda ofrecer la accion sin
 parsear texto.
+
+## La interfaz
+
+Tres vistas sobre la misma fuente de datos, en <http://localhost:5173>.
+
+| Ruta | Que es |
+| --- | --- |
+| `#/cs` | Portada del dominio: cifras y log de eventos |
+| `#/cs/tcp` | Vista articulo de un concepto |
+| `#/cs/mapa` | Mapa interactivo del grafo |
+
+Las rutas siguen la identidad publica del modelo: `#/cs/tcp` usa el slug estable
+del concepto, que es fijo de por vida.
+
+### El lenguaje visual de las relaciones
+
+Es la pieza que une las dos vistas. El trazo con que se dibuja una arista no
+decora: **codifica la politica del tipo**, que es informacion que el backend ya
+publica en `/relation-types`.
+
+| Rasgo | Significa |
+| --- | --- |
+| Color | El tipo de relacion, repartido por orden alfabetico dentro del dominio |
+| Linea continua | `allow_cycles = false`: la dependencia es estricta y aciclica |
+| Linea a trazos | `allow_cycles = true`: admite ir y volver |
+| Sin punta de flecha | `is_symmetric`: la relacion no tiene direccion |
+| Trazo grueso | `cardinality = one-to-one`: el vinculo es exclusivo |
+
+El color **no se asigna por codigo**: se reparte por el orden alfabetico del tipo
+dentro del dominio. Asi el frontend tampoco sabe que existe "requires", y un
+dominio nuevo recibe una paleta coherente sin tocar codigo.
+
+En la vista articulo cada conexion se dibuja con su cable real, y una arista
+entrante se etiqueta con el verbo del tipo **inverso**: el articulo de UDP dice
+"Es requerido por QUIC" sin que exista una segunda arista. Para eso esta
+`inverse_type_id` en el modelo.
+
+### Decision: Cytoscape.js, no react-flow
+
+El problema aqui es el **layout**: nadie va a colocar 22 nodos a mano, y
+Cytoscape trae algoritmos de disposicion dirigidos por fuerzas de serie.
+react-flow es excelente cuando las posiciones las pone el usuario o las calcula
+tu codigo, pero para un grafo generado habria que anadir dagre o elkjs
+igualmente, y acabariamos con dos dependencias en vez de una.
+
+### El selector de usuario
+
+Manda `X-User-Id` en cada peticion. **Hoy solo afecta a lo que la API informa**
+(`canReview`, `canMerge`), porque la interfaz todavia no expone acciones de
+escritura: proponer, revisar y fusionar se hacen por la API. Esa pantalla no
+estaba en el alcance de la fase 5.
 
 ## Datos sembrados
 
