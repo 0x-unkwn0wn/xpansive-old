@@ -23,6 +23,7 @@ import { db as defaultDb } from "../db/client.js";
 import type { Database, EntityStatus, EntityType, ProposalKind } from "../db/schema.js";
 import {
   ConflictError,
+  NotFoundError,
   ValidationBlockedError,
   translateDatabaseError,
 } from "../lib/errors.js";
@@ -111,8 +112,9 @@ export async function mergeProposal(
         .forUpdate()
         .executeTakeFirst();
 
+      // 404, igual que en el resto del motor: no existir no es un conflicto.
       if (proposal === undefined) {
-        throw new ConflictError(`No existe la propuesta ${proposalId}.`);
+        throw new NotFoundError(`No existe la propuesta ${proposalId}.`);
       }
 
       assertNotSelfReview(actor, proposal.author_id);
