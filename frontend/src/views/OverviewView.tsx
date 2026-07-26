@@ -7,7 +7,8 @@
  * que el grafo es versionado y que nada entro sin pasar por revision.
  */
 import { useEffect, useState } from "react";
-import { api, ApiError } from "../api/client.js";
+import { api, ApiError, asApiError } from "../api/client.js";
+import { ErrorNotice } from "../components/ErrorNotice.js";
 import type { DomainGraph, GraphEventEntry } from "../api/types.js";
 import { hrefFor } from "../router.js";
 
@@ -31,7 +32,7 @@ const KIND_VERB: Record<string, string> = {
 
 export function OverviewView({ domain }: Props) {
   const [data, setData] = useState<Loaded | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,12 +44,7 @@ export function OverviewView({ domain }: Props) {
         if (!cancelled) setData({ graph, events: events.items });
       })
       .catch((cause: unknown) => {
-        if (cancelled) return;
-        setError(
-          cause instanceof ApiError
-            ? cause.message
-            : "No se pudo cargar el dominio. Comprueba que la API responde en :3001.",
-        );
+        if (!cancelled) setError(asApiError(cause));
       });
 
     return () => {
@@ -57,12 +53,7 @@ export function OverviewView({ domain }: Props) {
   }, [domain]);
 
   if (error !== null) {
-    return (
-      <div className="notice is-error">
-        <h2>El dominio no responde</h2>
-        <p>{error}</p>
-      </div>
-    );
+    return <ErrorNotice title="El dominio no responde" cause={error} />;
   }
 
   if (data === null) return <p className="loading">Cargando…</p>;

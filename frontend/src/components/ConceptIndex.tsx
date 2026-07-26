@@ -7,7 +7,7 @@
  * slug y alias.
  */
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../api/client.js";
+import { api, describeError } from "../api/client.js";
 import type { ConceptSummary } from "../api/types.js";
 import { hrefFor } from "../router.js";
 
@@ -18,10 +18,12 @@ interface Props {
 
 export function ConceptIndex({ domain, activeSlug }: Props) {
   const [concepts, setConcepts] = useState<ConceptSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
+    setError(null);
     // Se piden todos una vez y se filtra en cliente: son decenas, no miles, y
     // asi el buscador responde sin ir y volver por cada tecla.
     api
@@ -29,8 +31,13 @@ export function ConceptIndex({ domain, activeSlug }: Props) {
       .then((result) => {
         if (!cancelled) setConcepts(result.items);
       })
-      .catch(() => {
-        if (!cancelled) setConcepts([]);
+      // El fallo se dice, no se disimula: un indice vacio y un indice que no se
+      // pudo cargar se ven igual, y solo uno de los dos significa que no hay
+      // conceptos.
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        setConcepts([]);
+        setError(describeError(cause));
       });
     return () => {
       cancelled = true;
@@ -78,9 +85,17 @@ export function ConceptIndex({ domain, activeSlug }: Props) {
         />
       </div>
 
-      {groups.length === 0 && <p className="empty" style={{ padding: "0 1rem" }}>
-        Ningun concepto coincide.
-      </p>}
+      {error !== null && (
+        <p className="empty" style={{ padding: "0 1rem" }} role="alert">
+          No se pudo cargar el indice. {error}
+        </p>
+      )}
+
+      {error === null && groups.length === 0 && (
+        <p className="empty" style={{ padding: "0 1rem" }}>
+          Ningun concepto coincide.
+        </p>
+      )}
 
       {groups.map(([label, items]) => (
         <div className="kind-group" key={label}>

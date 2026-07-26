@@ -11,7 +11,7 @@
  * como payload de edicion.
  */
 import { useEffect, useState } from "react";
-import { api, ApiError } from "../api/client.js";
+import { api, ApiError, asApiError } from "../api/client.js";
 import type {
   ConceptDetail,
   ConceptKind,
@@ -189,8 +189,9 @@ export function ProposeView({ domain, kind, slug, actingUser }: Props) {
       const created = await api.createProposal(buildBody());
       navigate({ view: "proposal", domain, id: created.id });
     } catch (cause: unknown) {
-      if (cause instanceof ApiError) setFailure(cause);
-      else throw cause;
+      // Todo se muestra: relanzar lo que no fuera un ApiError dejaba el
+      // formulario en silencio, como si el envio no hubiera pasado.
+      setFailure(asApiError(cause));
     } finally {
       setSubmitting(false);
     }
@@ -369,7 +370,9 @@ export function ProposeView({ domain, kind, slug, actingUser }: Props) {
       )}
 
       {failure !== null && (
-        <div className="notice is-error">
+        // No es un ErrorNotice: cuando el fallo es de validacion, el informe
+        // vale mas que el mensaje y se rinde entero debajo.
+        <div className="notice is-error" role="alert">
           <h2>La propuesta no se creo</h2>
           <p>{failure.message}</p>
           {failure.report !== null && (

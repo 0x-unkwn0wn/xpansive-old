@@ -24,6 +24,13 @@ import type {
   User,
 } from "./types.js";
 
+/**
+ * Status de un fallo que no llego a ser una respuesta HTTP: la API no responde,
+ * o el error nacio en el cliente. No hay codigo de estado que contarle al
+ * usuario, pero el resto del sobre vale igual.
+ */
+export const NO_RESPONSE = 0;
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -50,6 +57,36 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Convierte cualquier fallo en un ApiError.
+ *
+ * Las vistas necesitan el objeto entero (el 422 trae el informe), asi que
+ * envolver lo desconocido en vez de reducirlo a texto deja un solo tipo de
+ * estado de error y un solo render. Lo que no es un ApiError es un fallo del
+ * propio cliente, y no tiene un status que ensenar.
+ */
+export function asApiError(cause: unknown): ApiError {
+  if (cause instanceof ApiError) return cause;
+  return new ApiError(
+    NO_RESPONSE,
+    "client_error",
+    cause instanceof Error && cause.message !== ""
+      ? cause.message
+      : "Algo fallo en la interfaz al procesar la respuesta.",
+  );
+}
+
+/**
+ * Texto que se le ensena al usuario por un fallo cualquiera.
+ *
+ * Existe para que las vistas no repitan cada una su propio mensaje de respaldo:
+ * seis textos distintos para la misma causa no informan de seis cosas, informan
+ * de por donde paso el error.
+ */
+export function describeError(cause: unknown): string {
+  return asApiError(cause).message;
+}
+
 /** Id del usuario "actuando como". Lo fija el selector de la cabecera. */
 let actingUserId: string | null = null;
 
@@ -66,11 +103,23 @@ async function request<T>(
   if (actingUserId !== null) headers["X-User-Id"] = actingUserId;
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
-  const response = await fetch(`/api${path}`, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
+  // Si la API no esta levantada, fetch rechaza antes de haber una respuesta. Sin
+  // esto sale un TypeError crudo y cada vista lo cuenta a su manera; el unico
+  // sitio que sabe de verdad que ha pasado es este.
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    throw new ApiError(
+      NO_RESPONSE,
+      "network_unreachable",
+      'La API no responde en http://localhost:3001. Arrancala con "npm run dev" desde la raiz.',
+    );
+  }
 
   if (!response.ok) {
     // El backend responde siempre { error: { code, message } }. Si no lo hace,
