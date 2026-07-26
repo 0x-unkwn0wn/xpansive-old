@@ -7,10 +7,10 @@ Cada concepto existe una sola vez, las relaciones entre ellos son semanticas y
 tipadas, y nada entra en el grafo publicado sin pasar por propuesta, validacion
 automatica y revision humana.
 
-> Estado: **Fase 5 completada**. Backend completo (conceptos, relaciones,
-> validacion) y frontend con selector de usuario, vista articulo y mapa
-> interactivo. Queda la fase 6 (pulido). Las fases y su alcance estan en
-> [CLAUDE.md](CLAUDE.md).
+> Estado: **MVP completo (fase 6)**. Backend con conceptos, relaciones y el
+> motor de validacion; frontend con selector de usuario, vista articulo, mapa
+> interactivo y el flujo de propuestas. Las fases y su alcance estan en
+> [CLAUDE.md](CLAUDE.md); lo que queda fuera del MVP, mas abajo.
 
 ## Requisitos
 
@@ -57,12 +57,16 @@ instalado localmente.
 | `npm run seed` | Siembra el dominio `cs` (`-- --reset` para resembrar) |
 | `npm run dev` | Arranca la API con recarga en caliente |
 | `npm run web` | Arranca la interfaz (necesita la API en marcha) |
-| `npm run build` | Compila el frontend a `frontend/dist` |
+| `npm run build` | Compila backend y frontend (`frontend/dist`) |
 | `npm run db:check` | Comprueba que las restricciones del DDL siguen saltando |
-| `npm test` | Tests del backend (necesita Postgres levantado) |
+| `npm test` | Tests de backend (necesita Postgres) y de frontend |
+| `npm run test:web` | Solo los del frontend: no necesitan base de datos |
+| `npm run typecheck` | `tsc --noEmit` en los dos workspaces |
+| `npm run lint` | ESLint sobre todo el repo |
+| `npm run check` | lint + typecheck + tests. Lo que conviene pasar antes de commitear |
 
-Los tests usan su propia base, `phoenix_knowledge_test`, que se crea y migra
-sola. No tocan los datos de desarrollo.
+Los tests del backend usan su propia base, `phoenix_knowledge_test`, que se crea
+y migra sola. No tocan los datos de desarrollo.
 
 ## Estructura
 
@@ -79,11 +83,13 @@ phoenix-knowledge/
 │   ├── migrations/      # SQL plano y numerado
 │   └── checks/          # garantías del esquema (npm run db:check)
 └── frontend/
-    └── src/
-        ├── api/         # cliente HTTP tipado
-        ├── views/       # ArticleView, GraphMapView, OverviewView
-        ├── components/  # UserSwitcher, Connection, ConceptIndex
-        └── relationStyle.ts  # lenguaje visual de los tipos de relación
+    ├── src/
+    │   ├── api/         # cliente HTTP tipado
+    │   ├── views/       # ArticleView, GraphMapView, OverviewView, propuestas
+    │   ├── components/  # UserSwitcher, Connection, ConceptIndex, ErrorNotice
+    │   ├── router.ts    # router propio sobre el hash
+    │   └── relationStyle.ts  # lenguaje visual de los tipos de relación
+    └── test/            # lógica pura: router, estilos, traducción de errores
 ```
 
 La separacion motor / dominio es un principio de diseno, no una sugerencia: el
@@ -157,6 +163,35 @@ Contrato completo en `GET /api/openapi.json` (OpenAPI 3.1). Resumen:
 | POST | `/api/proposals/:id/validate` | Revalida contra el estado actual |
 | POST | `/api/proposals/:id/reviews` | Aprueba / pide cambios / rechaza |
 | POST | `/api/proposals/:id/merge` | Fusiona: version + head + evento |
+
+### Los errores tienen un solo sobre
+
+Todo error responde igual, venga de una regla del motor, del enrutador o del
+parser del cuerpo:
+
+```json
+{ "error": { "code": "conflict", "message": "...", "details": { } } }
+```
+
+| Codigo | HTTP | Cuando |
+| --- | --- | --- |
+| `bad_request` | 400 | La peticion no tiene la forma esperada |
+| `unauthorized` | 401 | Falta `X-User-Id` o no corresponde a un usuario |
+| `forbidden` | 403 | El rol no permite la accion |
+| `not_found` | 404 | El recurso no existe |
+| `conflict` | 409 | Choca con el estado actual del grafo |
+| `validation_blocked` | 422 | La validacion bloquea el avance |
+| `internal_error` | 500 | Fallo no previsto, sin detalles hacia fuera |
+
+**Solo el 422 lleva carga util**: `details.report` con el informe que bloqueo el
+paso. El resto usa `details` para contexto suelto (el nombre de la restriccion
+que salto, el estado en el que estaba la propuesta) y nunca para datos que
+merezca la pena leer como respuesta.
+
+Un cliente que tuviera que distinguir sobres segun por donde fallo la peticion
+acabaria tratando los errores como texto libre. Por eso hay un unico manejador
+que los serializa, y un test —`backend/test/errorContract.test.ts`— que
+comprueba la forma para cada codigo.
 
 ### Autenticacion simulada
 

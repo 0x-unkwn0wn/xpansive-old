@@ -121,12 +121,17 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
 3. ✅ Lo mismo para relaciones.
 4. ✅ Motor de validacion enchufado al flujo de propuestas.
 5. ✅ Frontend: selector de usuario simulado, vista articulo, vista mapa.
-6. ⬜ Pulido: errores consistentes, README de arranque local.
+6. ✅ Pulido: errores consistentes, README de arranque local.
+
+**MVP completo.** Lo que queda fuera sigue siendo lo de "NO entra", mas los dos
+huecos conocidos: `one-to-many` sin comprobar y la deprecacion en cascada.
 
 ## Convenciones de trabajo
 
 - **Tests** para las reglas de validacion: al menos uno por regla, con caso
   positivo y negativo. Es la parte con mas logica y mas riesgo de bugs sutiles.
+- `npm run check` (lint + typecheck + tests) antes de commitear. Los tests del
+  backend necesitan `npm run db:up`; los del frontend, no.
 - **Commits pequenos y descriptivos**, uno por unidad de trabajo coherente. No
   un commit gigante por fase.
 - Ante una ambiguedad real en el esquema o las instrucciones, **preguntar antes
@@ -259,6 +264,35 @@ de una vez; necesitaria un payload compuesto y queda fuera del MVP.
 - El editor de fuentes solo declara fuentes NUEVAS, que es el caso comun. El
   backend deduplica por titulo y tipo al fusionar, asi que citar dos veces la
   misma RFC no crea dos filas.
+
+### Decisiones de la fase 6
+
+- **Un solo sobre de error y un solo sitio que lo escribe.** `errorHandler` es el
+  unico que serializa; `notFoundHandler` delega en el en vez de construir el JSON
+  a mano, porque coincidir por disciplina es como acaban divergiendo. Se traducen
+  tambien los errores de `http-errors` que lanza `express.json()` (JSON invalido,
+  cuerpo demasiado grande): sin eso salian como 500, culpando al servidor de algo
+  que mando mal el cliente.
+- **No existir no es un conflicto.** "No existe la propuesta" daba 404 al leer y
+  409 al revisar o fusionar. La misma condicion tiene que dar el mismo codigo.
+- **Solo el 422 lleva carga util** (`details.report`). Si otros errores
+  devolvieran datos, la forma de la respuesta dependeria de por que fallo.
+- **El OpenAPI declara el 500 por construccion** (helper `responses`), no a mano
+  en veintiuna operaciones. El resto de codigos se declaran contra lo que cada
+  ruta lanza de verdad: `POST /proposals` no declara 422 porque una propuesta con
+  errores se crea igual y responde 201 con el informe dentro.
+- **En el frontend, un fallo de red es un `ApiError`** con `status = 0`. Antes
+  `fetch` rechazaba con un `TypeError` crudo y cada vista lo contaba a su manera;
+  el unico que sabe que ha pasado es el cliente. De ahi salen `describeError` (un
+  texto de respaldo, no seis) y `<ErrorNotice>` (una forma).
+- **`asApiError` envuelve en vez de reducir a texto**: las vistas necesitan el
+  objeto entero porque el 422 trae el informe. Y nada se relanza dentro de un
+  `async`: no lo recoge ningun boundary y se pierde como promesa rechazada.
+- **ESLint sin reglas de estilo y sin el conjunto con tipos.** El formato no se
+  discute con un linter, y `recommendedTypeChecked` inundaria de avisos sobre
+  `any` cada sitio donde se lee un `jsonb`. Lo que si entra son `react-hooks`.
+- **El mapa se carga con `lazy`**: Cytoscape era la mitad del peso y lo pagaba
+  quien solo iba a leer un articulo (680 kB -> 231 kB de carga inicial).
 
 ### Decisiones de la fase 5
 
