@@ -1468,3 +1468,35 @@ button {
 .violation-action:focus-visible .violation-action-verb {
   color: var(--ink);
 }
+
+/*
+ * Conexiones retiradas. Mismo trazo que las vigentes —es la misma arista, no
+ * otra clase de cosa— pero bajadas de voz: la seccion ya dice que dejaron de
+ * ser ciertas, y repetirlo con un color de alarma seria gritarlo.
+ */
+.connections.is-retired {
+  opacity: 0.55;
+}
+
+.connections.is-retired .connection {
+  cursor: default;
+}
+
+.connections.is-retired .connection-target {
+  text-decoration: line-through;
+  text-decoration-color: var(--ink-faint);
+  text-decoration-thickness: 1px;
+}
+
+.connections.is-retired:hover,
+.connections.is-retired:focus-within {
+  opacity: 0.85;
+}
+
+.section-note {
+  margin: -0.25rem 0 0.9rem;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--ink-faint);
+  max-width: 62ch;
+}

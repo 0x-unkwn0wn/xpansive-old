@@ -181,9 +181,15 @@ export const api = {
   events: (domain: string, limit = 25) =>
     get<Paged<GraphEventEntry>>(`/domains/${domain}/events?limit=${limit}`),
 
-  relations: (domain: string, options: { concept?: string } = {}) => {
+  relations: (
+    domain: string,
+    options: { concept?: string; status?: string } = {},
+  ) => {
     const params = new URLSearchParams({ limit: "500" });
     if (options.concept) params.set("concept", options.concept);
+    // Sin `status` la API devuelve solo las vigentes. "deprecated" es lo que
+    // hace falta para poder contar lo que dejo de ser cierto.
+    if (options.status) params.set("status", options.status);
     return get<Paged<RelationSummary>>(`/domains/${domain}/relations?${params}`);
   },
 
