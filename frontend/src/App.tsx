@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { api, ApiError, asApiError, setActingUser } from "./api/client.js";
 import type { RelationType, User } from "./api/types.js";
 import { ConceptIndex } from "./components/ConceptIndex.js";
@@ -7,11 +7,19 @@ import { UserSwitcher } from "./components/UserSwitcher.js";
 import { buildRelationStyles } from "./relationStyle.js";
 import { hrefFor, useRoute } from "./router.js";
 import { ArticleView } from "./views/ArticleView.js";
-import { GraphMapView } from "./views/GraphMapView.js";
 import { OverviewView } from "./views/OverviewView.js";
 import { ProposalView } from "./views/ProposalView.js";
 import { ProposalsView } from "./views/ProposalsView.js";
 import { ProposeView } from "./views/ProposeView.js";
+
+/**
+ * El mapa se carga aparte porque arrastra Cytoscape, que es la mitad del peso de
+ * la aplicacion. Quien entra a leer un articulo no deberia pagar el motor de
+ * layout de un grafo que no va a ver.
+ */
+const GraphMapView = lazy(() =>
+  import("./views/GraphMapView.js").then((m) => ({ default: m.GraphMapView })),
+);
 
 /** El usuario elegido sobrevive a recargar la pagina; no es sesion, es comodidad. */
 const ACTOR_KEY = "phoenix.actingUserId";
@@ -103,7 +111,9 @@ export function App() {
       {bootError !== null ? (
         <ErrorNotice title="Sin conexion con la API" cause={bootError} />
       ) : route.view === "map" ? (
-        <GraphMapView domain={route.domain} styles={styles} />
+        <Suspense fallback={<p className="loading">Cargando el mapa…</p>}>
+          <GraphMapView domain={route.domain} styles={styles} />
+        </Suspense>
       ) : (
         <div className="layout">
           <ConceptIndex domain={route.domain} activeSlug={activeSlug} />
