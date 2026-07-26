@@ -37,7 +37,21 @@ const errorResponses = {
     "La validacion automatica bloquea el avance. Lleva el informe en details.report.",
     errorResponse,
   ),
+  "500": jsonResponse("Error interno. El sobre es el mismo, sin detalles.", errorResponse),
 } as const;
+
+/**
+ * Respuestas de una operacion, con el 500 puesto siempre.
+ *
+ * Cualquier ruta puede fallar de forma imprevista y el sobre es identico, asi
+ * que anadirlo por construccion en vez de a mano en treinta sitios es la unica
+ * forma de que no falte en alguno.
+ */
+function responses(
+  declared: Record<string, unknown>,
+): Record<string, unknown> {
+  return { ...declared, "500": errorResponses["500"] };
+}
 
 const violation = {
   type: "object",
@@ -200,7 +214,12 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           type: "apiKey",
           in: "header",
           name: "X-User-Id",
-          description: "UUID de un usuario existente. Sin criptografia: solo para el MVP.",
+          description:
+            "UUID de un usuario existente. Sin criptografia: solo para el MVP.\n\n" +
+            "Si la cabecera viene y no vale (no es un UUID o no hay tal usuario), " +
+            "CUALQUIER ruta responde 401, incluidas las de lectura: se resuelve antes " +
+            "de enrutar. Por eso el 401 no se declara en las operaciones publicas, " +
+            "donde solo aparece si la mandas mal.",
         },
       },
       schemas: {
@@ -216,21 +235,24 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         get: {
           tags: ["catalogo"],
           summary: "Comprueba que la API y Postgres responden.",
-          responses: { "200": jsonResponse("Sana.", { type: "object" }) },
+          description:
+            "Consulta Postgres de verdad, asi que un 500 aqui significa que la base " +
+            "no responde.",
+          responses: responses({ "200": jsonResponse("Sana.", { type: "object" }) }),
         },
       },
       "/users": {
         get: {
           tags: ["catalogo"],
           summary: "Usuarios disponibles para el selector de \"actuar como\".",
-          responses: { "200": jsonResponse("Lista de usuarios.", { type: "object" }) },
+          responses: responses({ "200": jsonResponse("Lista de usuarios.", { type: "object" }) }),
         },
       },
       "/domains": {
         get: {
           tags: ["catalogo"],
           summary: "Dominios registrados.",
-          responses: { "200": jsonResponse("Lista de dominios.", { type: "object" }) },
+          responses: responses({ "200": jsonResponse("Lista de dominios.", { type: "object" }) }),
         },
       },
       "/domains/{code}/concept-kinds": {
@@ -238,10 +260,10 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           tags: ["catalogo"],
           summary: "Clasificaciones del dominio, mas las genericas del motor.",
           parameters: [domainParam],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Clasificaciones.", { type: "object" }),
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/domains/{code}/relation-types": {
@@ -252,17 +274,17 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             "Incluye cardinalidad, simetria, transitividad y si admite ciclos. " +
             "Las relaciones no se pueden proponer todavia (fase 3).",
           parameters: [domainParam],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Tipos de relacion.", { type: "object" }),
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/validation-rules": {
         get: {
           tags: ["catalogo"],
           summary: "Reglas de validacion activas y a que tipos de propuesta aplican.",
-          responses: { "200": jsonResponse("Catalogo de reglas.", { type: "object" }) },
+          responses: responses({ "200": jsonResponse("Catalogo de reglas.", { type: "object" }) }),
         },
       },
       "/domains/{code}/events": {
@@ -277,10 +299,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             { name: "limit", in: "query", schema: { type: "integer", default: 50 } },
             { name: "offset", in: "query", schema: { type: "integer", default: 1 } },
           ],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Eventos.", { type: "object" }),
+            "400": errorResponses["400"],
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/domains/{code}/concepts": {
@@ -299,7 +322,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             { name: "limit", in: "query", schema: { type: "integer", default: 100 } },
             { name: "offset", in: "query", schema: { type: "integer", default: 1 } },
           ],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Conceptos.", {
               type: "object",
               properties: {
@@ -307,8 +330,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                 items: { type: "array", items: conceptSummary },
               },
             }),
+            "400": errorResponses["400"],
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/domains/{code}/concepts/{slug}": {
@@ -319,10 +343,10 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             domainParam,
             { name: "slug", in: "path", required: true, schema: { type: "string" } },
           ],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Concepto.", conceptSummary),
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/domains/{code}/concepts/{slug}/versions": {
@@ -333,10 +357,10 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             domainParam,
             { name: "slug", in: "path", required: true, schema: { type: "string" } },
           ],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Versiones.", { type: "object" }),
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/domains/{code}/relations": {
@@ -355,7 +379,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             { name: "limit", in: "query", schema: { type: "integer", default: 200 } },
             { name: "offset", in: "query", schema: { type: "integer", default: 1 } },
           ],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Relaciones.", {
               type: "object",
               properties: {
@@ -363,8 +387,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                 items: { type: "array", items: relationSummary },
               },
             }),
+            "400": errorResponses["400"],
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/domains/{code}/graph": {
@@ -376,7 +401,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             "peticion por concepto. Cada nodo trae su grado (aristas incidentes) para " +
             "poder dimensionarlo.",
           parameters: [domainParam],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Grafo.", {
               type: "object",
               properties: {
@@ -410,7 +435,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
               },
             }),
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/domains/{code}/relations/{id}": {
@@ -418,10 +443,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           tags: ["relaciones"],
           summary: "Version vigente de una relacion, con sus fuentes.",
           parameters: [domainParam, idParam],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Relacion.", relationSummary),
+            "400": errorResponses["400"],
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/domains/{code}/relations/{id}/versions": {
@@ -429,10 +455,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           tags: ["relaciones"],
           summary: "Historia completa de la relacion.",
           parameters: [domainParam, idParam],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Versiones.", { type: "object" }),
+            "400": errorResponses["400"],
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/proposals": {
@@ -446,10 +473,10 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             { name: "limit", in: "query", schema: { type: "integer", default: 50 } },
             { name: "offset", in: "query", schema: { type: "integer", default: 1 } },
           ],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Propuestas.", { type: "object" }),
             "400": errorResponses["400"],
-          },
+          }),
         },
         post: {
           tags: ["propuestas"],
@@ -594,12 +621,15 @@ export function buildOpenApiDocument(): Record<string, unknown> {
               },
             },
           },
-          responses: {
+          // Sin 422: una propuesta con errores de validacion se crea igual y
+          // responde 201 con el informe dentro. Lo que bloquea el informe es
+          // aprobar y fusionar, no abrir.
+          responses: responses({
             "201": jsonResponse("Propuesta creada y validada.", proposal),
             "400": errorResponses["400"],
             "401": errorResponses["401"],
             "404": errorResponses["404"],
-          },
+          }),
         },
       },
       "/proposals/{id}": {
@@ -610,10 +640,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             "canReview / canMerge / canEditPayload los resuelve el servidor para el " +
             "usuario de la cabecera, para que el cliente no tenga que replicar las reglas.",
           parameters: [idParam],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Propuesta.", proposal),
+            "400": errorResponses["400"],
             "404": errorResponses["404"],
-          },
+          }),
         },
         patch: {
           tags: ["propuestas"],
@@ -632,13 +663,14 @@ export function buildOpenApiDocument(): Record<string, unknown> {
               },
             },
           },
-          responses: {
+          responses: responses({
             "200": jsonResponse("Propuesta actualizada.", proposal),
             "400": errorResponses["400"],
             "401": errorResponses["401"],
             "403": errorResponses["403"],
+            "404": errorResponses["404"],
             "409": errorResponses["409"],
-          },
+          }),
         },
       },
       "/proposals/{id}/validate": {
@@ -649,11 +681,12 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             "Un informe se queda rancio en cuanto otra propuesta se fusiona. El merge " +
             "revalida solo, asi que esto es sobre todo para que el revisor mire datos frescos.",
           parameters: [idParam],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Informe nuevo.", { type: "object" }),
+            "400": errorResponses["400"],
             "404": errorResponses["404"],
             "409": errorResponses["409"],
-          },
+          }),
         },
       },
       "/proposals/{id}/reviews": {
@@ -684,13 +717,14 @@ export function buildOpenApiDocument(): Record<string, unknown> {
               },
             },
           },
-          responses: {
+          responses: responses({
             "201": jsonResponse("Revision registrada.", proposal),
             "400": errorResponses["400"],
             "401": errorResponses["401"],
             "403": errorResponses["403"],
+            "404": errorResponses["404"],
             "409": errorResponses["409"],
-          },
+          }),
         },
       },
       "/proposals/{id}/merge": {
@@ -702,7 +736,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             "responde 422 con el informe. Nunca modifica una version existente.",
           security: [{ simulatedUser: [] }],
           parameters: [idParam],
-          responses: {
+          responses: responses({
             "200": jsonResponse("Fusionada.", {
               type: "object",
               properties: {
@@ -721,11 +755,13 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                 },
               },
             }),
+            "400": errorResponses["400"],
             "401": errorResponses["401"],
             "403": errorResponses["403"],
+            "404": errorResponses["404"],
             "409": errorResponses["409"],
             "422": errorResponses["422"],
-          },
+          }),
         },
       },
     },
