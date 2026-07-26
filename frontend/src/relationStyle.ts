@@ -20,19 +20,19 @@
 import type { RelationType } from "./api/types.js";
 
 /**
- * Ocho tonos separados en el circulo cromatico, calibrados sobre el fondo
- * marino. Se repiten a partir del noveno tipo, que a esa altura ya es un
+ * Ocho tonos contenidos, calibrados sobre el fondo grafito. Se repiten a partir
+ * del noveno tipo, que a esa altura ya es un
  * problema de diseno del dominio y no de la paleta.
  */
 const HUES = [
-  "#F2A03D", // ambar
-  "#4FC3E8", // cian
-  "#B78BF5", // violeta
-  "#5FD39A", // menta
-  "#F2758D", // rosa
-  "#C9D94F", // lima
-  "#7EA6F5", // azulina
-  "#F0705A", // bermellon
+  "#B49A62", // ambar apagado
+  "#58B7C4", // cian frio
+  "#8D7FA8", // violeta gris
+  "#68B99C", // menta sobria
+  "#A87380", // rosa humo
+  "#91A36E", // oliva electrico
+  "#718EAD", // azul acero
+  "#C96F68", // bermellon apagado
 ] as const;
 
 export interface RelationStyle {
@@ -87,7 +87,7 @@ export const FALLBACK_STYLE: RelationStyle = {
   code: "?",
   label: "Relacion",
   inverseLabel: null,
-  color: "#7C8BA6",
+  color: "#718087",
   dashed: true,
   width: 1.5,
   directed: true,
