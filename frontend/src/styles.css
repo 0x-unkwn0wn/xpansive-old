@@ -16,26 +16,27 @@
  */
 
 :root {
-  /* Base: papel de calco marino */
-  --ground: #0b1220;
-  --panel: #111a2b;
-  --panel-raised: #16223a;
-  --rule: #1e2c44;
-  --rule-bright: #2b3d5c;
+  /* Base: grafito frio, como una consola de operaciones en penumbra. */
+  --ground: #080b0f;
+  --panel: #0e1319;
+  --panel-raised: #141b22;
+  --rule: #1b252d;
+  --rule-bright: #2b3943;
   /* Tono de la luz difusa del fondo. */
-  --glow: #16233c;
+  --glow: #10232a;
 
   /* Tinta */
-  --ink: #dde5f2;
-  --ink-dim: #9aabc4;
-  --ink-faint: #6b7c96;
+  --ink: #d7e0e3;
+  --ink-dim: #91a0a5;
+  --ink-faint: #627178;
 
   /* Estados de una version. Se usan igual en articulo, historia y mapa. */
-  --state-published: #5fd39a;
-  --state-deprecated: #f0705a;
-  --state-superseded: #6b7c96;
+  --state-published: #68b99c;
+  --state-deprecated: #c96f68;
+  --state-superseded: #627178;
+  --warning: #b49a62;
 
-  --focus: #4fc3e8;
+  --focus: #58b7c4;
 
   --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo,
     Consolas, monospace;
@@ -43,7 +44,7 @@
     system-ui, sans-serif;
 
   --gap: 1.5rem;
-  --radius: 3px;
+  --radius: 2px;
 }
 
 * {
@@ -73,6 +74,24 @@ body {
   font-size: 15px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Trama casi imperceptible: aporta precision de terminal sin competir con el
+   grafo ni convertir la interfaz en una estetica de videojuego. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+  opacity: 0.16;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 3px,
+    rgba(108, 188, 198, 0.025) 3px,
+    rgba(108, 188, 198, 0.025) 4px
+  );
 }
 
 a {
@@ -119,12 +138,23 @@ button {
   gap: var(--gap);
   padding: 0 1.25rem;
   height: 56px;
-  background: rgba(11, 18, 32, 0.92);
-  backdrop-filter: blur(8px);
+  background: rgba(8, 11, 15, 0.94);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--rule-bright);
   position: relative;
   z-index: 20;
   min-width: 0;
+}
+
+.topbar::after {
+  content: "";
+  position: absolute;
+  left: 1.25rem;
+  bottom: -1px;
+  width: 5rem;
+  height: 1px;
+  background: var(--focus);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--focus) 35%, transparent);
 }
 
 .wordmark {
@@ -140,6 +170,7 @@ button {
 
 .wordmark .dot {
   color: var(--focus);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--focus) 55%, transparent);
 }
 
 .topbar-nav {
@@ -173,6 +204,7 @@ button {
   color: var(--ink);
   border-color: var(--rule-bright);
   background: var(--panel);
+  box-shadow: inset 0 -1px 0 var(--focus);
 }
 
 /* ============================================================
@@ -225,7 +257,7 @@ button {
   color: var(--focus);
 }
 .role-admin {
-  color: #f2a03d;
+  color: var(--warning);
 }
 
 /* ============================================================
@@ -245,7 +277,7 @@ button {
 
 .sidebar {
   border-right: 1px solid var(--rule-bright);
-  background: rgba(17, 26, 43, 0.55);
+  background: rgba(14, 19, 25, 0.72);
   overflow-y: auto;
   padding: 1rem 0 3rem;
 }
@@ -303,6 +335,7 @@ button {
   color: var(--ink);
   border-left-color: var(--focus);
   background: var(--panel-raised);
+  box-shadow: inset 10px 0 18px -18px var(--focus);
 }
 
 .concept-link.is-deprecated {
@@ -315,6 +348,50 @@ button {
   min-width: 0;
   /* La prosa del seed lleva URLs y terminos largos sin puntos de corte. */
   overflow-wrap: anywhere;
+}
+
+/* Scroll operativo: estrecho y de bajo contraste en reposo, con el acento
+   cian reservado para la interaccion. Firefox usa las dos propiedades
+   estandar; Chromium y Safari, los pseudo-elementos inferiores. */
+.content,
+.sidebar,
+.map-legend,
+.payload {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-bright) var(--ground);
+}
+
+.content::-webkit-scrollbar,
+.sidebar::-webkit-scrollbar,
+.map-legend::-webkit-scrollbar,
+.payload::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+.content::-webkit-scrollbar-track,
+.sidebar::-webkit-scrollbar-track,
+.map-legend::-webkit-scrollbar-track,
+.payload::-webkit-scrollbar-track {
+  background: var(--ground);
+  border-left: 1px solid var(--rule);
+}
+
+.content::-webkit-scrollbar-thumb,
+.sidebar::-webkit-scrollbar-thumb,
+.map-legend::-webkit-scrollbar-thumb,
+.payload::-webkit-scrollbar-thumb {
+  background: var(--rule-bright);
+  border: 2px solid var(--ground);
+  border-radius: 0;
+}
+
+.content::-webkit-scrollbar-thumb:hover,
+.sidebar::-webkit-scrollbar-thumb:hover,
+.map-legend::-webkit-scrollbar-thumb:hover,
+.payload::-webkit-scrollbar-thumb:hover {
+  background: var(--focus);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--focus) 35%, transparent);
 }
 
 /* ============================================================
@@ -342,6 +419,7 @@ button {
 .article-slug {
   color: var(--focus);
   letter-spacing: 0.04em;
+  text-shadow: 0 0 12px color-mix(in srgb, var(--focus) 24%, transparent);
 }
 
 /*
@@ -597,7 +675,7 @@ button {
 
 .map-legend {
   border-left: 1px solid var(--rule-bright);
-  background: rgba(17, 26, 43, 0.55);
+  background: rgba(14, 19, 25, 0.72);
   overflow-y: auto;
   padding: 1.25rem 1rem 3rem;
 }
@@ -664,7 +742,7 @@ button {
   font-family: var(--mono);
   font-size: 0.68rem;
   color: var(--ink-faint);
-  background: rgba(11, 18, 32, 0.85);
+  background: rgba(8, 11, 15, 0.9);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   padding: 0.4rem 0.6rem;
@@ -915,10 +993,13 @@ button {
   color: var(--ink);
   text-decoration: none;
   cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease,
+    color 120ms ease;
 }
 
 .button:hover:not(:disabled) {
   border-color: var(--focus);
+  background: color-mix(in srgb, var(--panel-raised) 82%, var(--focus));
 }
 
 .button:disabled {
@@ -1208,6 +1289,7 @@ button {
   color: var(--ink);
   background: var(--panel-raised);
   border-color: var(--focus);
+  box-shadow: inset 0 -1px 0 var(--focus);
 }
 
 .proposal-list {
@@ -1259,7 +1341,7 @@ button {
   color: var(--state-deprecated);
 }
 .signal-warning {
-  color: #f2a03d;
+  color: var(--warning);
 }
 .signal-ok {
   color: var(--state-published);
@@ -1273,7 +1355,7 @@ button {
   color: var(--ink-faint);
 }
 .state-badge-changes_requested {
-  color: #f2a03d;
+  color: var(--warning);
 }
 .state-badge-approved {
   color: var(--state-published);
@@ -1289,7 +1371,7 @@ button {
   color: var(--state-published);
 }
 .state-decision-request_changes {
-  color: #f2a03d;
+  color: var(--warning);
 }
 .state-decision-reject {
   color: var(--state-deprecated);

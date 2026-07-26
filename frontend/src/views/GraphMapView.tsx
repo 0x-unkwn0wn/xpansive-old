@@ -27,10 +27,10 @@ interface Props {
 }
 
 /** Colores de los estados, en linea con :root de styles.css. */
-const NODE_FILL = "#16223a";
-const NODE_BORDER_PUBLISHED = "#4fc3e8";
-const NODE_BORDER_DEPRECATED = "#f0705a";
-const NODE_TEXT = "#dde5f2";
+const NODE_FILL = "#141b22";
+const NODE_BORDER_PUBLISHED = "#58b7c4";
+const NODE_BORDER_DEPRECATED = "#c96f68";
+const NODE_TEXT = "#d7e0e3";
 
 export function GraphMapView({ domain, styles }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -126,7 +126,7 @@ export function GraphMapView({ domain, styles }: Props) {
             // de leerse justo donde mas denso esta.
             "text-wrap": "ellipsis",
             "text-max-width": "88px",
-            "text-outline-color": "#0b1220",
+            "text-outline-color": "#080b0f",
             "text-outline-width": 3,
           },
         },
@@ -158,7 +158,7 @@ export function GraphMapView({ domain, styles }: Props) {
         },
         {
           selector: "node:selected",
-          style: { "border-width": 3, "border-color": "#f2a03d" },
+          style: { "border-width": 3, "border-color": "#b49a62" },
         },
         {
           // Al pasar por encima de un nodo, sus aristas se destacan.
