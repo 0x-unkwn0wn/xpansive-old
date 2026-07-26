@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, ApiError, setActingUser } from "./api/client.js";
+import { api, ApiError, asApiError, setActingUser } from "./api/client.js";
 import type { RelationType, User } from "./api/types.js";
 import { ConceptIndex } from "./components/ConceptIndex.js";
+import { ErrorNotice } from "./components/ErrorNotice.js";
 import { UserSwitcher } from "./components/UserSwitcher.js";
 import { buildRelationStyles } from "./relationStyle.js";
 import { hrefFor, useRoute } from "./router.js";
@@ -22,7 +23,7 @@ export function App() {
   const [actingUserId, setActingUserId] = useState<string | null>(
     () => window.localStorage.getItem(ACTOR_KEY),
   );
-  const [bootError, setBootError] = useState<string | null>(null);
+  const [bootError, setBootError] = useState<ApiError | null>(null);
 
   // El id viaja en X-User-Id en cada peticion. Se fija antes de cargar nada.
   setActingUser(actingUserId);
@@ -40,12 +41,10 @@ export function App() {
         setRelationTypes(loadedTypes);
         setBootError(null);
       })
+      // El mensaje de "la API no responde" ya lo pone el cliente, que es quien
+      // distingue un fallo de red de un error del servidor.
       .catch((cause: unknown) => {
-        setBootError(
-          cause instanceof ApiError
-            ? cause.message
-            : "La API no responde en http://localhost:3001. Arrancala con \"npm run dev\" desde la raiz.",
-        );
+        setBootError(asApiError(cause));
       });
   }, [route.domain]);
 
@@ -102,10 +101,7 @@ export function App() {
       </header>
 
       {bootError !== null ? (
-        <div className="notice is-error">
-          <h2>Sin conexion con la API</h2>
-          <p>{bootError}</p>
-        </div>
+        <ErrorNotice title="Sin conexion con la API" cause={bootError} />
       ) : route.view === "map" ? (
         <GraphMapView domain={route.domain} styles={styles} />
       ) : (

@@ -15,8 +15,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import cytoscape from "cytoscape";
 import type { Core, ElementDefinition } from "cytoscape";
-import { api, ApiError } from "../api/client.js";
+import { api, ApiError, asApiError } from "../api/client.js";
 import type { DomainGraph } from "../api/types.js";
+import { ErrorNotice } from "../components/ErrorNotice.js";
 import { navigate } from "../router.js";
 import { describePolicy, styleFor, type RelationStyleMap } from "../relationStyle.js";
 
@@ -35,7 +36,7 @@ export function GraphMapView({ domain, styles }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<Core | null>(null);
   const [graph, setGraph] = useState<DomainGraph | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
@@ -49,12 +50,7 @@ export function GraphMapView({ domain, styles }: Props) {
         if (!cancelled) setGraph(data);
       })
       .catch((cause: unknown) => {
-        if (cancelled) return;
-        setError(
-          cause instanceof ApiError
-            ? cause.message
-            : "No se pudo cargar el grafo. Comprueba que la API responde.",
-        );
+        if (!cancelled) setError(asApiError(cause));
       });
 
     return () => {
@@ -265,12 +261,7 @@ export function GraphMapView({ domain, styles }: Props) {
   }
 
   if (error !== null) {
-    return (
-      <div className="notice is-error">
-        <h2>No se pudo dibujar el mapa</h2>
-        <p>{error}</p>
-      </div>
-    );
+    return <ErrorNotice title="No se pudo dibujar el mapa" cause={error} />;
   }
 
   return (

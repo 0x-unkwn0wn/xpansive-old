@@ -7,8 +7,9 @@
  * etiqueta escondería justo lo que el revisor necesita saber antes de abrirla.
  */
 import { useEffect, useState } from "react";
-import { api, ApiError } from "../api/client.js";
+import { api, ApiError, asApiError } from "../api/client.js";
 import type { Proposal, ProposalStatus } from "../api/types.js";
+import { ErrorNotice } from "../components/ErrorNotice.js";
 import { hrefFor } from "../router.js";
 import { KIND_LABEL, STATUS_LABEL, describeTarget } from "../proposalLabels.js";
 
@@ -28,7 +29,7 @@ const FILTERS: Array<{ value: ProposalStatus | "todas"; label: string }> = [
 export function ProposalsView({ domain }: Props) {
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [filter, setFilter] = useState<ProposalStatus | "todas">("todas");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,8 +42,7 @@ export function ProposalsView({ domain }: Props) {
         if (!cancelled) setProposals(result.items);
       })
       .catch((cause: unknown) => {
-        if (cancelled) return;
-        setError(cause instanceof ApiError ? cause.message : "No se pudieron cargar.");
+        if (!cancelled) setError(asApiError(cause));
       });
 
     return () => {
@@ -73,10 +73,7 @@ export function ProposalsView({ domain }: Props) {
       </div>
 
       {error !== null && (
-        <div className="notice is-error">
-          <h2>No se pudieron cargar las propuestas</h2>
-          <p>{error}</p>
-        </div>
+        <ErrorNotice title="No se pudieron cargar las propuestas" cause={error} />
       )}
 
       {proposals === null && error === null && <p className="loading">Cargando…</p>}

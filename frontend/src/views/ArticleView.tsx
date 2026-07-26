@@ -9,7 +9,8 @@
  * versionado y ocultarlo seria fingir que el contenido es definitivo.
  */
 import { useEffect, useState } from "react";
-import { api, ApiError } from "../api/client.js";
+import { api, ApiError, asApiError } from "../api/client.js";
+import { ErrorNotice } from "../components/ErrorNotice.js";
 import type { AdjacentRelation, ConceptDetail, ConceptVersionEntry } from "../api/types.js";
 import { Connection } from "../components/Connection.js";
 import { hrefFor } from "../router.js";
@@ -57,7 +58,7 @@ function groupConnections(relations: readonly AdjacentRelation[]): AdjacentRelat
 
 export function ArticleView({ domain, slug, styles }: Props) {
   const [data, setData] = useState<Loaded | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,12 +70,7 @@ export function ArticleView({ domain, slug, styles }: Props) {
         if (!cancelled) setData({ concept, versions });
       })
       .catch((cause: unknown) => {
-        if (cancelled) return;
-        setError(
-          cause instanceof ApiError
-            ? cause.message
-            : "No se pudo cargar el concepto. Comprueba que la API responde.",
-        );
+        if (!cancelled) setError(asApiError(cause));
       });
 
     return () => {
@@ -83,12 +79,7 @@ export function ArticleView({ domain, slug, styles }: Props) {
   }, [domain, slug]);
 
   if (error !== null) {
-    return (
-      <div className="notice is-error">
-        <h2>No se pudo abrir /{domain}/{slug}</h2>
-        <p>{error}</p>
-      </div>
-    );
+    return <ErrorNotice title={`No se pudo abrir /${domain}/${slug}`} cause={error} />;
   }
 
   if (data === null) return <p className="loading">Cargando…</p>;

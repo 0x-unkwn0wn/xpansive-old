@@ -12,7 +12,8 @@
  * propia propuesta, son reglas del modelo y merecen explicarse.
  */
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api/client.js";
+import { api, ApiError, asApiError } from "../api/client.js";
+import { ErrorNotice } from "../components/ErrorNotice.js";
 import type { MergeOutcome, Proposal, ReviewDecision, User } from "../api/types.js";
 import { ValidationReportPanel } from "../components/ValidationReportPanel.js";
 import { hrefFor, navigate } from "../router.js";
@@ -32,7 +33,7 @@ const DECISION_LABEL: Record<ReviewDecision, string> = {
 
 export function ProposalView({ domain, id, actingUser }: Props) {
   const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<ApiError | null>(null);
@@ -43,7 +44,7 @@ export function ProposalView({ domain, id, actingUser }: Props) {
       .proposal(id)
       .then(setProposal)
       .catch((cause: unknown) => {
-        setError(cause instanceof ApiError ? cause.message : "No se pudo cargar.");
+        setError(asApiError(cause));
       });
   }, [id]);
 
@@ -61,8 +62,10 @@ export function ProposalView({ domain, id, actingUser }: Props) {
     try {
       await action();
     } catch (cause: unknown) {
-      if (cause instanceof ApiError) setActionError(cause);
-      else throw cause;
+      // Nada se relanza: dentro de un async no lo recogeria ningun boundary y
+      // acabaria como una promesa rechazada en la consola, con el usuario
+      // mirando un boton que no hizo nada.
+      setActionError(asApiError(cause));
     } finally {
       setBusy(false);
     }
@@ -89,12 +92,7 @@ export function ProposalView({ domain, id, actingUser }: Props) {
     });
 
   if (error !== null) {
-    return (
-      <div className="notice is-error">
-        <h2>No se pudo abrir la propuesta</h2>
-        <p>{error}</p>
-      </div>
-    );
+    return <ErrorNotice title="No se pudo abrir la propuesta" cause={error} />;
   }
 
   if (proposal === null) return <p className="loading">Cargando…</p>;
