@@ -13,13 +13,16 @@
     "db:reset": "docker compose down -v && docker compose up -d --wait && npm run migrate && npm run seed",
     "dev": "npm run dev --workspace backend --",
     "web": "npm run dev --workspace frontend --",
-    "build": "npm run build --workspace frontend --",
+    "build": "npm run build --workspace backend -- && npm run build --workspace frontend --",
+    "typecheck": "npm run typecheck --workspace backend -- && npm run typecheck --workspace frontend --",
     "migrate": "npm run migrate --workspace backend --",
     "seed": "npm run seed --workspace backend --",
     "db:check": "npm run db:check --workspace backend --",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test": "npm run test --workspace backend --"
+    "test": "npm run test --workspace backend -- && npm run test --workspace frontend --",
+    "test:web": "npm run test --workspace frontend --",
+    "check": "npm run lint && npm run typecheck && npm test"
   },
   "devDependencies": {
     "eslint": "^9.39.5",
