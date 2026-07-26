@@ -68,6 +68,17 @@ instalado localmente.
 Los tests del backend usan su propia base, `phoenix_knowledge_test`, que se crea
 y migra sola. No tocan los datos de desarrollo.
 
+### Integracion continua
+
+[`.github/workflows/check.yml`](.github/workflows/check.yml) corre en cada push
+y cada pull request lo mismo que `npm run check`, mas lo que necesita base de
+datos: migraciones, garantias del esquema y el seed. Levanta Postgres 16 como
+servicio en el mismo puerto 5433 que `docker-compose`, para que las URLs por
+defecto del proyecto valgan sin configurar nada.
+
+El seed no es un paso decorativo: es la unica prueba de que el dominio sembrado
+sigue pasando las reglas de validacion del motor.
+
 ## Estructura
 
 ```

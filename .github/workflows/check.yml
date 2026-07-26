@@ -1,0 +1,91 @@
+# Lo mismo que `npm run check` en local, mas las comprobaciones que necesitan
+# base de datos.
+#
+# Existe por una razon concreta: el contrato del OpenAPI y varios comentarios del
+# motor llegaron a describir cosas que el codigo ya no hacia, y entraron porque
+# nada los miraba. Un check que no corre solo acaba siendo un check que no corre.
+name: check
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# Solo lee el repo: no publica nada ni necesita escribir.
+permissions:
+  contents: read
+
+# Empujar dos veces seguidas cancela la ejecucion anterior: interesa el estado
+# de la ultima, no el de una rama que ya cambio.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: phoenix
+          POSTGRES_PASSWORD: phoenix
+          POSTGRES_DB: phoenix_knowledge
+        # 5433 en el host, igual que docker-compose, para que las URLs por
+        # defecto del proyecto valgan aqui sin tocar nada.
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U phoenix -d phoenix_knowledge"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgres://phoenix:phoenix@localhost:5433/phoenix_knowledge
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Instalar
+        run: npm ci
+
+      # Lo que no necesita base de datos va primero: si falla el tipado, no
+      # tiene sentido esperar a que arranque Postgres.
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Migraciones
+        run: npm run migrate
+
+      # Intenta violar cada restriccion del DDL y verifica que salta. No es un
+      # test de la aplicacion: comprueba que la ultima linea de defensa sigue
+      # viva, que es justo lo que un refactor de aplicacion no toca y por eso
+      # nadie nota si se rompe.
+      #
+      # Va antes del seed a proposito: crea sus propios datos y termina en
+      # ROLLBACK, asi que no deja residuo, y asi se comprueba el esquema desnudo.
+      - name: Garantias del esquema
+        run: npm run db:check
+
+      # El seed no es un paso decorativo: es la unica prueba de que el dominio
+      # sembrado sigue pasando las reglas de validacion del motor.
+      - name: Seed
+        run: npm run seed
+
+      # Backend contra su propia base (phoenix_knowledge_test, que se crea sola)
+      # y frontend, que no necesita ninguna.
+      - name: Tests
+        run: npm test
