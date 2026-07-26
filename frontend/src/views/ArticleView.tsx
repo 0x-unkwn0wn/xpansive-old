@@ -11,7 +11,12 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, asApiError } from "../api/client.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
-import type { AdjacentRelation, ConceptDetail, ConceptVersionEntry } from "../api/types.js";
+import type {
+  AdjacentRelation,
+  ConceptDetail,
+  ConceptVersionEntry,
+  RelationSummary,
+} from "../api/types.js";
 import { Connection } from "../components/Connection.js";
 import { hrefFor, type RelationTriple } from "../router.js";
 import type { RelationStyleMap } from "../relationStyle.js";
@@ -25,6 +30,31 @@ interface Props {
 interface Loaded {
   concept: ConceptDetail;
   versions: ConceptVersionEntry[];
+  /** Aristas que estuvieron publicadas y ya no lo estan. */
+  retired: AdjacentRelation[];
+}
+
+/**
+ * Adapta una arista del listado general a la forma que ve el articulo.
+ *
+ * `/relations` habla en terminos absolutos (origen y destino); el articulo habla
+ * desde uno de los extremos. Convertirla aqui permite dibujarla con el MISMO
+ * componente y el mismo trazo que una vigente: una conexion retirada no es otra
+ * clase de cosa, es la misma que dejo de ser cierta.
+ */
+function asAdjacent(slug: string, relation: RelationSummary): AdjacentRelation {
+  const outgoing = relation.source.slug === slug;
+  const other = outgoing ? relation.target : relation.source;
+
+  return {
+    relationId: relation.id,
+    direction: outgoing ? "outgoing" : "incoming",
+    type: { code: relation.type.code, label: relation.type.label, inverseLabel: null },
+    // El estado que importa aqui es el de la ARISTA, no el del otro concepto:
+    // SHA-1 sigue vigente, lo que se retiro es que Git lo use.
+    other: { ...other, status: "published" },
+    status: relation.status,
+  };
 }
 
 const STATE_LABEL: Record<string, string> = {
@@ -86,9 +116,21 @@ export function ArticleView({ domain, slug, styles }: Props) {
     setData(null);
     setError(null);
 
-    Promise.all([api.concept(domain, slug), api.conceptVersions(domain, slug)])
-      .then(([concept, versions]) => {
-        if (!cancelled) setData({ concept, versions });
+    Promise.all([
+      api.concept(domain, slug),
+      api.conceptVersions(domain, slug),
+      // El detalle del concepto solo trae las aristas vigentes. Las retiradas se
+      // piden aparte, y no hizo falta tocar el backend: /relations ya filtra por
+      // concepto y por estado.
+      api.relations(domain, { concept: slug, status: "deprecated" }),
+    ])
+      .then(([concept, versions, retired]) => {
+        if (cancelled) return;
+        setData({
+          concept,
+          versions,
+          retired: retired.items.map((relation) => asAdjacent(slug, relation)),
+        });
       })
       .catch((cause: unknown) => {
         if (!cancelled) setError(asApiError(cause));
@@ -105,8 +147,9 @@ export function ArticleView({ domain, slug, styles }: Props) {
 
   if (data === null) return <p className="loading">Cargando…</p>;
 
-  const { concept, versions } = data;
+  const { concept, versions, retired } = data;
   const connections = groupConnections(concept.relations);
+  const retiredConnections = groupConnections(retired);
 
   return (
     <article className="article">
@@ -180,6 +223,39 @@ export function ArticleView({ domain, slug, styles }: Props) {
           </div>
         )}
       </section>
+
+      {/*
+        Seccion aparte, no mezcladas con las vigentes. "Conexiones" afirma lo que
+        es cierto AHORA, y meter ahi lo retirado obligaria a leer el estado antes
+        de entender la frase — ademas de que el articulo dejaria de coincidir con
+        el mapa, que solo dibuja aristas publicadas.
+
+        Pero tampoco solo en la historia: un articulo sin rastro de sus aristas
+        retiradas sugiere que nunca las tuvo. "Esto dejo de ser cierto" es una
+        afirmacion por derecho propio, y a veces la mas informativa de la pagina.
+      */}
+      {retiredConnections.length > 0 && (
+        <section className="section">
+          <h2 className="section-heading">
+            Conexiones retiradas · {retiredConnections.length}
+          </h2>
+          <p className="section-note">
+            Fueron ciertas y dejaron de serlo. No se borran: la arista sigue en el
+            grafo con su version deprecada, y el log de eventos guarda cuando y
+            por que propuesta se retiro.
+          </p>
+          <div className="connections is-retired">
+            {retiredConnections.map((relation) => (
+              <Connection
+                key={relation.relationId}
+                domain={domain}
+                relation={relation}
+                styles={styles}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {concept.body !== null && concept.body.trim() !== "" && (
         <section className="section">
