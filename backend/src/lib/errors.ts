@@ -88,6 +88,17 @@ const HTTP_ERROR_CODES: Record<number, string> = {
 };
 
 /**
+ * Mensajes propios para los fallos que reconoce body-parser por su `type`. El
+ * suyo es tecnico y viene en ingles: sirve para depurar, no para ensenarlo junto
+ * al resto de mensajes de la API.
+ */
+const BODY_PARSER_MESSAGES: Record<string, string> = {
+  "entity.parse.failed": "El cuerpo de la peticion no es JSON valido.",
+  "entity.too.large": "El cuerpo de la peticion supera el limite admitido.",
+  "encoding.unsupported": "La codificacion del cuerpo no esta soportada.",
+};
+
+/**
  * Traduce los errores de `http-errors` que produce `express.json()`: cuerpo que
  * no es JSON valido, cuerpo mayor que el limite, tipo de contenido que no toca.
  *
@@ -102,6 +113,7 @@ export function translateHttpError(error: unknown): AppError | null {
     status?: unknown;
     statusCode?: unknown;
     expose?: unknown;
+    type?: unknown;
     message?: unknown;
   };
   const status = typeof httpError.status === "number"
@@ -113,11 +125,22 @@ export function translateHttpError(error: unknown): AppError | null {
   if (status === null || status < 400 || status >= 500) return null;
   if (httpError.expose !== true) return null;
 
-  const message = typeof httpError.message === "string" && httpError.message !== ""
+  const type = typeof httpError.type === "string" ? httpError.type : undefined;
+  const raw = typeof httpError.message === "string" && httpError.message !== ""
     ? httpError.message
-    : "La peticion no se pudo procesar.";
+    : undefined;
+  const known = type !== undefined ? BODY_PARSER_MESSAGES[type] : undefined;
 
-  return new AppError(status, HTTP_ERROR_CODES[status] ?? "bad_request", message);
+  // El mensaje original queda en details: sirve para depurar y no estorba a
+  // quien solo lee `message`.
+  const details = known !== undefined && raw !== undefined ? { reason: raw } : undefined;
+
+  return new AppError(
+    status,
+    HTTP_ERROR_CODES[status] ?? "bad_request",
+    known ?? raw ?? "La peticion no se pudo procesar.",
+    details,
+  );
 }
 
 /**
