@@ -138,7 +138,7 @@ export function ProposalView({ domain, id, actingUser }: Props) {
 
       <section className="section">
         <h2 className="section-heading">Validacion automatica</h2>
-        <ValidationReportPanel report={proposal.validationReport} />
+        <ValidationReportPanel report={proposal.validationReport} domain={domain} />
         {!isTerminal && (
           <button
             type="button"
@@ -192,7 +192,7 @@ export function ProposalView({ domain, id, actingUser }: Props) {
             <p>{actionError.message}</p>
             {actionError.report !== null && (
               <div style={{ marginTop: "1rem" }}>
-                <ValidationReportPanel report={actionError.report} />
+                <ValidationReportPanel report={actionError.report} domain={domain} />
               </div>
             )}
           </div>
