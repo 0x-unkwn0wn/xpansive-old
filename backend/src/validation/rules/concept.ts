@@ -6,8 +6,10 @@
  * TCP.
  *
  * Las seis reglas core de la seccion 5 (duplicado, auto-relacion, ciclo ilegal,
- * cardinalidad, huerfano, coherencia de dominio) son sobre relaciones y entran
- * en la fase 4.
+ * cardinalidad, huerfano, coherencia de dominio) son sobre relaciones y viven en
+ * `relationCore.ts`. La unica de este fichero que mira aristas es
+ * `concept_deprecate_has_no_relations`, y lo hace para no retirar un concepto
+ * dejando aristas colgando.
  */
 import { sql } from "kysely";
 import {

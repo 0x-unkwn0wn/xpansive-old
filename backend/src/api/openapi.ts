@@ -176,7 +176,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     openapi: "3.1.0",
     info: {
       title: "Phoenix-Knowledge API",
-      version: "0.5.0",
+      version: "0.6.0",
       description:
         "Motor de conocimiento: conceptos con identidad estable, versionado " +
         "inmutable y flujo propuesta -> validacion -> revision -> merge.\n\n" +
@@ -185,8 +185,13 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         "lo cree, asi que esta API no debe exponerse fuera de local.\n\n" +
         "**El estado vigente se lee siempre por `*_head`.** `proposal.payload` es " +
         "entrada efimera y no debe usarse como estado.\n\n" +
-        "**Fase 4**: conceptos y relaciones, con el motor de validacion completo. " +
+        "**Alcance**: conceptos y relaciones, con el motor de validacion completo. " +
         "Las rutas de aprendizaje estan en el esquema pero fuera del alcance del MVP.\n\n" +
+        "**Los errores tienen un solo sobre**: `{ error: { code, message, details? } }`, " +
+        "con `code` estable (bad_request, unauthorized, forbidden, not_found, conflict, " +
+        "validation_blocked, internal_error). Vale para todos, vengan de una regla del " +
+        "motor, del enrutador o del parser del cuerpo. Solo el 422 lleva carga util: " +
+        "`details.report` con el informe que bloqueo el paso.\n\n" +
         "**Las seis reglas core** (duplicado, auto-relacion, ciclo ilegal, cardinalidad " +
         "one-to-one, huerfano y coherencia de dominio) se ejecutan al proponer y otra vez " +
         "al fusionar. Las de ciclo y cardinalidad no tienen ninguna red en la base de " +
@@ -272,7 +277,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           summary: "Tipos de relacion visibles en el dominio y su politica.",
           description:
             "Incluye cardinalidad, simetria, transitividad y si admite ciclos. " +
-            "Las relaciones no se pueden proponer todavia (fase 3).",
+            "Esa politica no es decorativa: la aplican las reglas de validacion " +
+            "al proponer una relacion de ese tipo, y el frontend la usa para " +
+            "dibujar cada arista con un trazo distinto.",
           parameters: [domainParam],
           responses: responses({
             "200": jsonResponse("Tipos de relacion.", { type: "object" }),

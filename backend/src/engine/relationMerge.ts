@@ -74,8 +74,10 @@ export async function resolveRelationProposalDomain(
  * solo ve las versiones VIGENTES, asi que aqui solo puede aparecer un duplicado
  * de verdad: otra relacion que afirma lo mismo ahora mismo.
  *
- * La regla de duplicado de la seccion 5 (fase 4) hara esta misma comprobacion al
- * proponer, para que el autor lo sepa antes de llegar al merge.
+ * En la practica es inalcanzable por el camino normal: `relation_not_duplicated`
+ * hace esta misma comprobacion al proponer y la revalidacion del merge corta
+ * antes, con un 422 que ademas lleva el informe. Se conserva como ultima linea
+ * del motor, por si alguien llega hasta aqui sin pasar por las reglas.
  */
 async function assertTripleAvailable(
   trx: Transaction<Database>,
