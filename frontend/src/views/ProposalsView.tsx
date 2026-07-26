@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, asApiError } from "../api/client.js";
 import type { Proposal, ProposalStatus } from "../api/types.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
+import { normalizeReport } from "../validationReport.js";
 import { hrefFor } from "../router.js";
 import { KIND_LABEL, STATUS_LABEL, describeTarget } from "../proposalLabels.js";
 
@@ -88,7 +89,9 @@ export function ProposalsView({ domain }: Props) {
       {proposals !== null && proposals.length > 0 && (
         <ul className="proposal-list">
           {proposals.map((proposal) => {
-            const report = proposal.validationReport;
+            // Normalizado, no crudo: un informe a medias no puede acabar
+            // etiquetado como "limpia", que es lo contrario de lo que pasa.
+            const report = normalizeReport(proposal.validationReport);
             return (
               <li key={proposal.id}>
                 <a

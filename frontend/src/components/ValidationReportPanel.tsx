@@ -12,8 +12,10 @@
  * primero. Se rinde aparte para que se pueda leer de un vistazo.
  */
 import type { ValidationReport, Violation } from "../api/types.js";
+import { normalizeReport } from "../validationReport.js";
 
 interface Props {
+  /** Tal como llega de la API; se normaliza aqui, no en quien llama. */
   report: ValidationReport | null;
   /** Se muestra cuando aun no ha corrido ninguna validacion. */
   emptyLabel?: string;
@@ -75,26 +77,28 @@ function ViolationDetail({ violation }: { violation: Violation }) {
 }
 
 export function ValidationReportPanel({ report, emptyLabel }: Props) {
-  if (report === null) {
+  const normalized = normalizeReport(report);
+
+  if (normalized === null) {
     return (
       <p className="empty">{emptyLabel ?? "Todavia no se ha validado."}</p>
     );
   }
 
-  const errors = report.violations.filter((v) => v.severity === "error");
-  const warnings = report.violations.filter((v) => v.severity === "warning");
+  const errors = normalized.violations.filter((v) => v.severity === "error");
+  const warnings = normalized.violations.filter((v) => v.severity === "warning");
 
   return (
     <div className="report">
-      <p className={`report-verdict ${report.ok ? "is-ok" : "is-blocked"}`}>
-        {report.ok
+      <p className={`report-verdict ${normalized.ok ? "is-ok" : "is-blocked"}`}>
+        {normalized.ok
           ? warnings.length === 0
             ? "Sin problemas. La propuesta puede revisarse."
             : `Puede revisarse, con ${warnings.length} aviso(s) para el revisor.`
           : `${errors.length} error(es) bloquean la revision y el merge.`}
       </p>
 
-      {report.violations.length > 0 && (
+      {normalized.violations.length > 0 && (
         <ul className="violations">
           {[...errors, ...warnings].map((violation, index) => (
             <li className={`violation is-${violation.severity}`} key={index}>
@@ -112,8 +116,8 @@ export function ValidationReportPanel({ report, emptyLabel }: Props) {
       )}
 
       <p className="report-meta">
-        {report.rulesRun.length} reglas ejecutadas ·{" "}
-        {new Date(report.checkedAt).toLocaleString("es-ES")}
+        {normalized.rulesRun.length} reglas ejecutadas ·{" "}
+        {new Date(normalized.checkedAt).toLocaleString("es-ES")}
       </p>
     </div>
   );

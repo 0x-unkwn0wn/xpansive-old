@@ -216,10 +216,12 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
           }),
           target_concept_id: concept.id,
           status: "merged",
-          validation_report: JSON.stringify({
-            violations: [],
-            note: "Contenido de bootstrap: sembrado sin pasar por validacion automatica.",
-          }),
+          // null, no un informe a medias: este contenido NO paso por el motor de
+          // validacion, y eso es exactamente lo que significa null. Un objeto con
+          // forma propia obligaba a la interfaz a adivinar, y acababa diciendo
+          // "limpia" de algo que nadie comprobo. La procedencia ya la marca
+          // payload.origin = "seed".
+          validation_report: null,
         })
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -316,10 +318,12 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
           }),
           target_relation_id: relation.id,
           status: "merged",
-          validation_report: JSON.stringify({
-            violations: [],
-            note: "Contenido de bootstrap: sembrado sin pasar por validacion automatica.",
-          }),
+          // null, no un informe a medias: este contenido NO paso por el motor de
+          // validacion, y eso es exactamente lo que significa null. Un objeto con
+          // forma propia obligaba a la interfaz a adivinar, y acababa diciendo
+          // "limpia" de algo que nadie comprobo. La procedencia ya la marca
+          // payload.origin = "seed".
+          validation_report: null,
         })
         .returning("id")
         .executeTakeFirstOrThrow();
