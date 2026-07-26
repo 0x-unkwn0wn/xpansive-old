@@ -24,7 +24,7 @@ import {
   findRelationTypeByCode,
   getCurrentRelationVersion,
 } from "../../engine/relations.js";
-import type { Rule, RuleContext, Violation } from "../types.js";
+import type { Rule, Violation } from "../types.js";
 
 /**
  * Los dos extremos deben existir y estar vigentes. Una relacion hacia un
