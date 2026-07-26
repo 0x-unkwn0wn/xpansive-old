@@ -1,25 +1,18 @@
 /**
- * Reglas de validacion para propuestas de relacion.
+ * Reglas de validacion para propuestas de relacion: las de *resolubilidad*.
  *
- * ALCANCE (fase 3): aqui estan solo las reglas de *resolubilidad* — que los
- * extremos existan y esten vigentes, que el tipo exista, que las fuentes
- * referenciadas existan. Son las analogas de las de concepto y sin ellas el
- * flujo no podria dar feedback util al autor.
+ * Que los extremos existan y esten vigentes, que el tipo exista, que las fuentes
+ * referenciadas existan. Sin ellas el flujo no podria dar feedback util al autor.
  *
- * Las SEIS reglas core de la seccion 5 (duplicado, auto-relacion, ciclo ilegal,
- * cardinalidad one-to-one, huerfano, coherencia de dominio) son de la FASE 4.
- * Hasta entonces, y para que quede claro que se cubre y que no:
+ * Se ejecutan ANTES que las de grafo a proposito: si un extremo no existe, el
+ * autor debe ver ese error arriba y no una cascada de reglas que no pudieron
+ * comprobarse.
  *
- *  - duplicado y coherencia de dominio: el esquema los impide (indice
- *    uniq_published_relation y trigger check_relation_domain). Al fusionar salen
- *    como 409 legible, no como un 500, pero no se avisa antes de tiempo.
- *  - auto-relacion: se corta al parsear el payload (400) y el CHECK del DDL lo
- *    vuelve a impedir.
- *  - huerfano: cubierto parcialmente aqui (extremos inexistentes o deprecados).
- *  - ciclo ilegal y cardinalidad one-to-one: NO se comprueban todavia. Nada en
- *    la base los impide, asi que hasta la fase 4 se pueden fusionar relaciones
- *    que creen un ciclo en un tipo con allow_cycles = false o que rompan un
- *    one-to-one. Es la deuda conocida de esta fase.
+ * Las seis reglas core de la seccion 5 (duplicado, auto-relacion, ciclo ilegal,
+ * cardinalidad one-to-one, huerfano, coherencia de dominio) NO estan aqui: viven
+ * en `relationCore.ts`, porque razonan sobre el grafo publicado y no sobre si la
+ * propuesta se puede resolver. La unica que se reparte entre los dos ficheros es
+ * la de huerfano: los extremos inexistentes o deprecados se cortan aqui.
  */
 import { getCurrentVersion, getDomainByCode } from "../../engine/concepts.js";
 import { referencedSourceIds, type EvidenceInput } from "../../engine/evidence.js";

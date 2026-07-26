@@ -2,7 +2,7 @@
  * Siembra el dominio "cs" con conceptos y relaciones reales de informatica.
  *
  * El contenido no se escribe "a pelo" sobre el grafo: cada concepto y cada
- * relacion entra por el mismo camino que usara la API en la fase 2, es decir
+ * relacion entra por el mismo camino que usa la API, es decir
  * propuesta -> version -> head -> graph_event, con la propuesta ya marcada como
  * `merged`. Asi el estado sembrado es indistinguible del que produciria el flujo
  * normal, y la historia del dominio queda completa desde el evento 1.
@@ -256,7 +256,9 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
       events += 1;
 
       // La evidencia respalda UNA version concreta: al crear una version nueva
-      // habra que volver a vincularla (eso lo hara el merge en la fase 2).
+      // hay que volver a vincularla. Lo hace el merge, arrastrandola desde la
+      // version vigente (engine/evidence.ts); sin eso cada edicion perderia las
+      // fuentes.
       for (const key of c.sources ?? []) {
         const sourceId = sourceIdByKey.get(key);
         if (sourceId === undefined) {

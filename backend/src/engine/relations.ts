@@ -585,7 +585,14 @@ export async function getDomainGraph(
   };
 }
 
-/** Aristas publicadas de un tipo, como lista de adyacencia. Base para la fase 4. */
+/**
+ * Aristas publicadas de un tipo, como lista de adyacencia.
+ *
+ * La deteccion de ciclos NO la usa: `relation_no_illegal_cycle` resuelve la
+ * alcanzabilidad con un CTE recursivo, que no se trae el subgrafo entero a
+ * memoria y ademas devuelve el camino concreto que se le ensena al revisor.
+ * Esto queda para quien necesite recorrer el subgrafo en cliente.
+ */
 export async function publishedAdjacency(
   db: Kysely<Database>,
   domainId: string,

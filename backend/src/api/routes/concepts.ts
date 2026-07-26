@@ -2,7 +2,8 @@
  * Lectura del grafo de conceptos. Publico: explorar no exige identidad.
  *
  * Todo sale del estado vigente (concept_head -> concept_version). Las relaciones
- * de un concepto se anaden en la fase 3, con su propio flujo.
+ * incidentes de un concepto las sirve `getConceptDetail`, que las resuelve con
+ * la etiqueta del tipo inverso cuando la arista entra.
  */
 import { Router } from "express";
 import { db } from "../../db/client.js";
