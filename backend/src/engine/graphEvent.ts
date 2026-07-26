@@ -6,6 +6,7 @@
  */
 import { sql, type Transaction } from "kysely";
 import type { Database, EntityType } from "../db/schema.js";
+import { NotFoundError } from "../lib/errors.js";
 
 export interface GraphEventInput {
   domainId: string;
@@ -39,8 +40,10 @@ export async function nextEventSeq(
     .forUpdate()
     .executeTakeFirst();
 
+  // AppError y no Error a secas: esto corre dentro del merge, y un Error crudo
+  // saldria por la API como un 500 sin explicacion.
   if (domain === undefined) {
-    throw new Error(`Dominio inexistente: ${domainId}`);
+    throw new NotFoundError(`Dominio inexistente: ${domainId}`);
   }
 
   const { next } = await trx

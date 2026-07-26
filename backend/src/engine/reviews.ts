@@ -8,7 +8,7 @@
 import type { Kysely } from "kysely";
 import { db as defaultDb } from "../db/client.js";
 import type { Database, ProposalStatus, ReviewDecision } from "../db/schema.js";
-import { ConflictError } from "../lib/errors.js";
+import { ConflictError, NotFoundError } from "../lib/errors.js";
 import type { ValidationReport } from "../validation/types.js";
 import {
   getProposalDetail,
@@ -47,8 +47,11 @@ export async function submitReview(
       .forUpdate()
       .executeTakeFirst();
 
+    // 404 y no 409: que la propuesta no exista no es un choque con el estado,
+    // es que el recurso no esta. Es la misma condicion que en getProposalDetail
+    // y validateProposal, y debe dar el mismo codigo.
     if (proposal === undefined) {
-      throw new ConflictError(`No existe la propuesta ${proposalId}.`);
+      throw new NotFoundError(`No existe la propuesta ${proposalId}.`);
     }
 
     assertNotSelfReview(actor, proposal.author_id);

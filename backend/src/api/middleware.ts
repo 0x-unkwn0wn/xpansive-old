@@ -8,8 +8,10 @@ import type { CurrentUser } from "../engine/users.js";
 import {
   AppError,
   BadRequestError,
+  NotFoundError,
   UnauthorizedError,
   translateDatabaseError,
+  translateHttpError,
 } from "../lib/errors.js";
 import { isUuid } from "../lib/parse.js";
 
@@ -107,13 +109,13 @@ export function handler(
   };
 }
 
-export const notFoundHandler: RequestHandler = (req, res) => {
-  res.status(404).json({
-    error: {
-      code: "not_found",
-      message: `No existe la ruta ${req.method} ${req.path}.`,
-    },
-  });
+/**
+ * Ruta inexistente. No serializa el sobre por su cuenta: delega en
+ * `errorHandler` para que exista un unico sitio en el backend que decida como
+ * se ve un error. Coincidir por disciplina es como acaban divergiendo.
+ */
+export const notFoundHandler: RequestHandler = (req, _res, next) => {
+  next(new NotFoundError(`No existe la ruta ${req.method} ${req.path}.`));
 };
 
 /**
@@ -132,7 +134,10 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
-  const appError = error instanceof AppError ? error : translateDatabaseError(error);
+  const appError =
+    error instanceof AppError
+      ? error
+      : (translateHttpError(error) ?? translateDatabaseError(error));
 
   if (appError !== null) {
     res.status(appError.status).json({

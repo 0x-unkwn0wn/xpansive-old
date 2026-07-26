@@ -78,6 +78,49 @@ export class ValidationBlockedError extends AppError {
 }
 
 /**
+ * Codigos estables para los errores que lanza el propio Express antes de que la
+ * peticion llegue a una ruta.
+ */
+const HTTP_ERROR_CODES: Record<number, string> = {
+  400: "bad_request",
+  413: "payload_too_large",
+  415: "unsupported_media_type",
+};
+
+/**
+ * Traduce los errores de `http-errors` que produce `express.json()`: cuerpo que
+ * no es JSON valido, cuerpo mayor que el limite, tipo de contenido que no toca.
+ *
+ * Sin esto salen como 500, que es mentir sobre de quien es la culpa: el cliente
+ * mando algo mal y merece saberlo. Traen `status` y `expose: true`, que es la
+ * senal de que el mensaje se puede ensenar sin filtrar nada interno.
+ */
+export function translateHttpError(error: unknown): AppError | null {
+  if (typeof error !== "object" || error === null) return null;
+
+  const httpError = error as {
+    status?: unknown;
+    statusCode?: unknown;
+    expose?: unknown;
+    message?: unknown;
+  };
+  const status = typeof httpError.status === "number"
+    ? httpError.status
+    : typeof httpError.statusCode === "number"
+      ? httpError.statusCode
+      : null;
+
+  if (status === null || status < 400 || status >= 500) return null;
+  if (httpError.expose !== true) return null;
+
+  const message = typeof httpError.message === "string" && httpError.message !== ""
+    ? httpError.message
+    : "La peticion no se pudo procesar.";
+
+  return new AppError(status, HTTP_ERROR_CODES[status] ?? "bad_request", message);
+}
+
+/**
  * Traduce los errores de integridad de Postgres que el usuario puede provocar
  * en errores legibles. El esquema es la ultima linea de defensa: si un trigger o
  * un indice unico salta, el cliente merece un 409 con contexto, no un 500 crudo
