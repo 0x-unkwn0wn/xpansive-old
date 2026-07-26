@@ -1,10 +1,11 @@
 /*
  * Phoenix-Knowledge — sistema visual.
  *
- * Direccion: plano tecnico. El fondo es papel de calco marino con una retícula
- * fina, y el contenido se posa encima como anotaciones sobre un esquema. Encaja
- * con lo que es la aplicacion: un diagrama de sistemas tecnicos con lineas
- * tipadas, no una wiki.
+ * Direccion: plano tecnico. El fondo es un fondo marino profundo con una sola
+ * luz difusa cayendo desde arriba, como la de un flexo sobre una mesa de dibujo.
+ * Sin trama: la estructura la aportan las lineas tipadas de las relaciones, que
+ * son informacion, y competir con ellas repartiendo cuadros por la pantalla solo
+ * restaba legibilidad al texto.
  *
  * Decision tipografica: la monoespaciada es la voz PRINCIPAL, no la de apoyo.
  * En este modelo cada concepto tiene un `slug` que es su identidad real y
@@ -21,8 +22,8 @@
   --panel-raised: #16223a;
   --rule: #1e2c44;
   --rule-bright: #2b3d5c;
-  /* La retícula del plano vive muy por debajo del texto: se intuye, no se lee. */
-  --grid: #111a29;
+  /* Tono de la luz difusa del fondo. */
+  --glow: #16233c;
 
   /* Tinta */
   --ink: #dde5f2;
@@ -58,12 +59,15 @@ body,
 body {
   margin: 0;
   background-color: var(--ground);
-  /* La retícula del plano. Dos capas: milimetrada fina y cuadricula mayor. */
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 112px 112px, 112px 112px;
-  background-position: -1px -1px;
+  /* Una sola luz difusa desde arriba. Fija, para que no se mueva al hacer
+     scroll y siga leyendose como iluminacion y no como elemento de la pagina. */
+  background-image: radial-gradient(
+    130% 70% at 50% -8%,
+    var(--glow) 0%,
+    transparent 62%
+  );
+  background-repeat: no-repeat;
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--sans);
   font-size: 15px;
@@ -241,7 +245,7 @@ button {
 
 .sidebar {
   border-right: 1px solid var(--rule-bright);
-  background: rgba(17, 26, 43, 0.72);
+  background: rgba(17, 26, 43, 0.55);
   overflow-y: auto;
   padding: 1rem 0 3rem;
 }
@@ -311,21 +315,6 @@ button {
   min-width: 0;
   /* La prosa del seed lleva URLs y terminos largos sin puntos de corte. */
   overflow-wrap: anywhere;
-}
-
-/*
- * El articulo se posa sobre el plano como una anotacion: un velo tenue separa la
- * prosa de la retícula sin taparla del todo.
- */
-.article,
-.overview {
-  background: linear-gradient(
-    to right,
-    transparent,
-    rgba(11, 18, 32, 0.82) 6%,
-    rgba(11, 18, 32, 0.82) 94%,
-    transparent
-  );
 }
 
 /* ============================================================
@@ -604,13 +593,11 @@ button {
 .map-canvas {
   min-width: 0;
   position: relative;
-  /* El lienzo tapa la retícula: el grafo ya aporta suficiente estructura. */
-  background: rgba(11, 18, 32, 0.86);
 }
 
 .map-legend {
   border-left: 1px solid var(--rule-bright);
-  background: rgba(17, 26, 43, 0.72);
+  background: rgba(17, 26, 43, 0.55);
   overflow-y: auto;
   padding: 1.25rem 1rem 3rem;
 }
