@@ -21,13 +21,21 @@ import type {
 } from "../api/types.js";
 import { EvidenceEditor, type EvidenceDraft } from "../components/EvidenceEditor.js";
 import { ValidationReportPanel } from "../components/ValidationReportPanel.js";
-import { hrefFor, navigate, type ProposeKind } from "../router.js";
+import {
+  hrefFor,
+  navigate,
+  type ProposeKind,
+  type RelationTriple,
+} from "../router.js";
 import { KIND_LABEL } from "../proposalLabels.js";
 
 interface Props {
   domain: string;
   kind: ProposeKind;
+  /** Concepto sobre el que se actua. null en las propuestas de arista. */
   slug: string | null;
+  /** La arista sobre la que se actua, cuando la propuesta es de arista. */
+  triple?: RelationTriple;
   actingUser: User | null;
 }
 
@@ -62,9 +70,11 @@ const TITLE: Record<ProposeKind, string> = {
   edit_concept: "Proponer una edicion",
   deprecate_concept: "Proponer deprecar el concepto",
   create_relation: "Conectar con otro concepto",
+  edit_relation: "Reclasificar la conexion",
+  deprecate_relation: "Proponer retirar la conexion",
 };
 
-export function ProposeView({ domain, kind, slug, actingUser }: Props) {
+export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [kinds, setKinds] = useState<ConceptKind[]>([]);
   const [types, setTypes] = useState<RelationType[]>([]);
@@ -102,6 +112,14 @@ export function ProposeView({ domain, kind, slug, actingUser }: Props) {
       }
     });
   }, [domain, slug, kind]);
+
+  // En una reclasificacion el selector arranca en el tipo que la arista tiene
+  // hoy: se ve de que se parte, y el motor rechaza una edicion que no cambie
+  // nada, asi que dejarlo vacio solo escondia esa regla.
+  useEffect(() => {
+    if (triple === undefined) return;
+    setForm((state) => ({ ...state, relationType: triple.relationType }));
+  }, [triple]);
 
   function update<K extends keyof FormState>(field: K, value: FormState[K]): void {
     setForm((state) => ({ ...state, [field]: value }));
@@ -159,6 +177,31 @@ export function ProposeView({ domain, kind, slug, actingUser }: Props) {
       };
     }
 
+    // Las dos de arista se identifican por el trio, no por un slug: una relacion
+    // no tiene. El motor acepta tambien targetRelationId, pero el trio es lo que
+    // se puede leer en la URL y en el propio formulario.
+    if (kind === "deprecate_relation" || kind === "edit_relation") {
+      const target = triple ?? { sourceSlug: "", relationType: "", targetSlug: "" };
+      return kind === "deprecate_relation"
+        ? {
+            kind: "deprecate_relation",
+            domain,
+            target,
+            payload: { reason: form.reason.trim() },
+          }
+        : {
+            kind: "edit_relation",
+            domain,
+            target,
+            // Solo el tipo. Cambiar los extremos no corrige esta afirmacion,
+            // hace otra: para eso se depreca esta y se crea la nueva.
+            payload: {
+              relationType: form.relationType,
+              ...(evidence.length > 0 ? { evidence } : {}),
+            },
+          };
+    }
+
     // Edicion: solo lo que difiere de la version vigente. Mandar campos sin
     // cambios haria que el motor rechazara la propuesta por no cambiar nada.
     const payload: Record<string, unknown> = {};
@@ -210,13 +253,19 @@ export function ProposeView({ domain, kind, slug, actingUser }: Props) {
   }
 
   const others = concepts.filter((concept) => concept.slug !== slug);
+  // Desde una accion sobre arista se vuelve al articulo de su origen, que es
+  // desde donde se abre casi siempre y siempre existe.
+  const backSlug = slug ?? triple?.sourceSlug ?? null;
 
   return (
     <form className="article" onSubmit={submit}>
       <div className="article-meta">
-        {slug !== null ? (
-          <a className="article-slug" href={hrefFor({ view: "article", domain, slug })}>
-            ← /{domain}/{slug}
+        {backSlug !== null ? (
+          <a
+            className="article-slug"
+            href={hrefFor({ view: "article", domain, slug: backSlug })}
+          >
+            ← /{domain}/{backSlug}
           </a>
         ) : (
           <a className="article-slug" href={hrefFor({ view: "index", domain })}>
@@ -355,7 +404,55 @@ export function ProposeView({ domain, kind, slug, actingUser }: Props) {
         </Field>
       )}
 
-      {kind !== "deprecate_concept" && (
+      {(kind === "edit_relation" || kind === "deprecate_relation") &&
+        triple !== undefined && (
+          <Field
+            label="La conexion"
+            hint="Los extremos no se editan: son el sujeto de la afirmacion. Cambiarlos no la corrige, hace otra distinta — para eso se retira esta y se crea la nueva."
+          >
+            <input
+              value={`${triple.sourceSlug} ${triple.relationType} ${triple.targetSlug}`}
+              readOnly
+            />
+          </Field>
+        )}
+
+      {kind === "edit_relation" && (
+        <Field
+          label="Tipo nuevo"
+          hint="Reclasificar corrige la misma afirmacion sobre los mismos conceptos. Tiene que ser distinto del actual."
+        >
+          <select
+            value={form.relationType}
+            onChange={(e) => update("relationType", e.target.value)}
+            required
+          >
+            <option value="">—</option>
+            {types.map((type) => (
+              <option key={type.code} value={type.code}>
+                {type.label} ({type.code})
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
+      {kind === "deprecate_relation" && (
+        <Field
+          label="Motivo"
+          hint="La arista no se borra: pasa a deprecada y queda en la historia del grafo. Minimo 10 caracteres."
+        >
+          <textarea
+            rows={3}
+            value={form.reason}
+            onChange={(e) => update("reason", e.target.value)}
+            minLength={10}
+            required
+          />
+        </Field>
+      )}
+
+      {kind !== "deprecate_concept" && kind !== "deprecate_relation" && (
         <section className="section">
           <h2 className="section-heading">Fuentes</h2>
           <p className="field-hint" style={{ marginTop: 0 }}>
@@ -377,7 +474,7 @@ export function ProposeView({ domain, kind, slug, actingUser }: Props) {
           <p>{failure.message}</p>
           {failure.report !== null && (
             <div style={{ marginTop: "1rem" }}>
-              <ValidationReportPanel report={failure.report} />
+              <ValidationReportPanel report={failure.report} domain={domain} />
             </div>
           )}
         </div>

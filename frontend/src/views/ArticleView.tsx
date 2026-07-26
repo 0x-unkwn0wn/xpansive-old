@@ -13,7 +13,7 @@ import { api, ApiError, asApiError } from "../api/client.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import type { AdjacentRelation, ConceptDetail, ConceptVersionEntry } from "../api/types.js";
 import { Connection } from "../components/Connection.js";
-import { hrefFor } from "../router.js";
+import { hrefFor, type RelationTriple } from "../router.js";
 import type { RelationStyleMap } from "../relationStyle.js";
 
 interface Props {
@@ -35,6 +35,27 @@ const STATE_LABEL: Record<string, string> = {
   in_review: "en revision",
   rejected: "rechazada",
 };
+
+/**
+ * El trio que nombra la arista, visto desde el concepto que se esta leyendo.
+ *
+ * En una arista entrante los extremos van al reves que en la lectura: el otro
+ * concepto es el origen. `type.code` es siempre el tipo REAL del borde (el verbo
+ * inverso es solo como se lee), asi que no hay que invertirlo.
+ */
+function tripleFor(slug: string, relation: AdjacentRelation): RelationTriple {
+  return relation.direction === "outgoing"
+    ? {
+        sourceSlug: slug,
+        relationType: relation.type.code,
+        targetSlug: relation.other.slug,
+      }
+    : {
+        sourceSlug: relation.other.slug,
+        relationType: relation.type.code,
+        targetSlug: slug,
+      };
+}
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("es-ES", {
@@ -122,14 +143,40 @@ export function ArticleView({ domain, slug, styles }: Props) {
           </p>
         ) : (
           <div className="connections">
-            {connections.map((relation) => (
-              <Connection
-                key={relation.relationId}
-                domain={domain}
-                relation={relation}
-                styles={styles}
-              />
-            ))}
+            {connections.map((relation) => {
+              const triple = tripleFor(slug, relation);
+              return (
+                <div className="connection-row" key={relation.relationId}>
+                  <Connection domain={domain} relation={relation} styles={styles} />
+                  <span className="connection-actions">
+                    <a
+                      className="connection-action"
+                      href={hrefFor({
+                        view: "propose-relation",
+                        domain,
+                        kind: "edit_relation",
+                        triple,
+                      })}
+                      title={`Reclasificar: ${triple.sourceSlug} ${triple.relationType} ${triple.targetSlug}`}
+                    >
+                      reclasificar
+                    </a>
+                    <a
+                      className="connection-action is-danger"
+                      href={hrefFor({
+                        view: "propose-relation",
+                        domain,
+                        kind: "deprecate_relation",
+                        triple,
+                      })}
+                      title={`Retirar: ${triple.sourceSlug} ${triple.relationType} ${triple.targetSlug}`}
+                    >
+                      retirar
+                    </a>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

@@ -12,11 +12,18 @@
  * primero. Se rinde aparte para que se pueda leer de un vistazo.
  */
 import type { ValidationReport, Violation } from "../api/types.js";
+import { hrefFor } from "../router.js";
 import { normalizeReport } from "../validationReport.js";
 
 interface Props {
   /** Tal como llega de la API; se normaliza aqui, no en quien llama. */
   report: ValidationReport | null;
+  /**
+   * Con dominio, las aristas que hay que deprecar primero se rinden como
+   * enlaces a la accion. Sin el, como texto: el panel se usa tambien donde no
+   * hay a donde ir.
+   */
+  domain?: string;
   /** Se muestra cuando aun no ha corrido ninguna validacion. */
   emptyLabel?: string;
 }
@@ -34,26 +41,63 @@ function CycleTrail({ cycle }: { cycle: readonly string[] }) {
   );
 }
 
+/**
+ * Las aristas que bloquean una deprecacion.
+ *
+ * El motor no las lista para informar, las lista para que se pueda actuar: por
+ * eso `concept_deprecate_has_no_relations` devuelve `context.relations`
+ * estructurado y no solo el texto del mensaje. Decirle a alguien "depreca primero
+ * estas aristas" y dejarle buscarlas a mano era quedarse a medias.
+ */
 function RelationList({
   relations,
+  domain,
 }: {
   relations: ReadonlyArray<Record<string, unknown>>;
+  domain: string | undefined;
 }) {
   return (
     <ul className="violation-list">
-      {relations.map((relation, index) => (
-        <li key={index}>
-          <code>
-            {String(relation["sourceSlug"])} {String(relation["relationType"])}{" "}
-            {String(relation["targetSlug"])}
-          </code>
-        </li>
-      ))}
+      {relations.map((relation, index) => {
+        const triple = {
+          sourceSlug: String(relation["sourceSlug"]),
+          relationType: String(relation["relationType"]),
+          targetSlug: String(relation["targetSlug"]),
+        };
+        const label = `${triple.sourceSlug} ${triple.relationType} ${triple.targetSlug}`;
+
+        return (
+          <li key={index}>
+            {domain === undefined ? (
+              <code>{label}</code>
+            ) : (
+              <a
+                className="violation-action"
+                href={hrefFor({
+                  view: "propose-relation",
+                  domain,
+                  kind: "deprecate_relation",
+                  triple,
+                })}
+              >
+                <code>{label}</code>
+                <span className="violation-action-verb">retirar →</span>
+              </a>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-function ViolationDetail({ violation }: { violation: Violation }) {
+function ViolationDetail({
+  violation,
+  domain,
+}: {
+  violation: Violation;
+  domain: string | undefined;
+}) {
   const context = violation.context ?? {};
 
   const cycle = context["cycle"];
@@ -61,7 +105,12 @@ function ViolationDetail({ violation }: { violation: Violation }) {
 
   const relations = context["relations"];
   if (Array.isArray(relations)) {
-    return <RelationList relations={relations as Array<Record<string, unknown>>} />;
+    return (
+      <RelationList
+        relations={relations as Array<Record<string, unknown>>}
+        domain={domain}
+      />
+    );
   }
 
   const available = context["available"];
@@ -76,7 +125,7 @@ function ViolationDetail({ violation }: { violation: Violation }) {
   return null;
 }
 
-export function ValidationReportPanel({ report, emptyLabel }: Props) {
+export function ValidationReportPanel({ report, domain, emptyLabel }: Props) {
   const normalized = normalizeReport(report);
 
   if (normalized === null) {
@@ -109,7 +158,7 @@ export function ValidationReportPanel({ report, emptyLabel }: Props) {
                 <code className="violation-rule">{violation.rule}</code>
               </div>
               <p className="violation-message">{violation.message}</p>
-              <ViolationDetail violation={violation} />
+              <ViolationDetail violation={violation} domain={domain} />
             </li>
           ))}
         </ul>

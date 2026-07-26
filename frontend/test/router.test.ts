@@ -23,6 +23,18 @@ const ROUTES: Route[] = [
   { view: "propose", domain: "cs", kind: "edit_concept", slug: "tcp" },
   { view: "propose", domain: "cs", kind: "deprecate_concept", slug: "tcp" },
   { view: "propose", domain: "cs", kind: "create_relation", slug: "tcp" },
+  {
+    view: "propose-relation",
+    domain: "cs",
+    kind: "edit_relation",
+    triple: { sourceSlug: "git", relationType: "uses", targetSlug: "sha-1" },
+  },
+  {
+    view: "propose-relation",
+    domain: "cs",
+    kind: "deprecate_relation",
+    triple: { sourceSlug: "git", relationType: "uses", targetSlug: "sha-1" },
+  },
 ];
 
 describe("router", () => {
@@ -59,6 +71,35 @@ describe("router", () => {
       domain: "cs",
       slug: "tcp",
     });
+  });
+
+  it("nombra una arista por su trio, que se lee como la afirmacion", () => {
+    // Una relacion no tiene slug. El trio es como se nombra en la API, y en la
+    // URL se lee justo lo que se va a retirar.
+    expect(parseHash("#/cs/git/uses/sha-1/deprecar")).toEqual({
+      view: "propose-relation",
+      domain: "cs",
+      kind: "deprecate_relation",
+      triple: { sourceSlug: "git", relationType: "uses", targetSlug: "sha-1" },
+    });
+  });
+
+  it("no confunde una accion sobre concepto con una sobre arista", () => {
+    // `deprecar` es el ultimo segmento en las dos, y solo las distingue la
+    // longitud. Si eso se rompe, deprecar un concepto abriria el formulario
+    // equivocado.
+    expect(parseHash("#/cs/sha-1/deprecar")).toEqual({
+      view: "propose",
+      domain: "cs",
+      kind: "deprecate_concept",
+      slug: "sha-1",
+    });
+  });
+
+  it("una accion de arista desconocida no se cuela como ruta de arista", () => {
+    // Cinco segmentos con un verbo que no existe: mejor caer en el articulo que
+    // abrir un formulario que no sabemos cual es.
+    expect(parseHash("#/cs/git/uses/sha-1/inventado").view).toBe("article");
   });
 
   it("declara reservados los segmentos que no son slugs", () => {

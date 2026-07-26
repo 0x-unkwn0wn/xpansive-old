@@ -62,7 +62,9 @@ export function App() {
       ? route.slug
       : route.view === "propose"
         ? route.slug
-        : null;
+        : route.view === "propose-relation"
+          ? route.triple.sourceSlug
+          : null;
   const actingUser = users.find((user) => user.id === actingUserId) ?? null;
 
   return (
@@ -133,6 +135,14 @@ export function App() {
                 domain={route.domain}
                 kind={route.kind}
                 slug={route.slug}
+                actingUser={actingUser}
+              />
+            ) : route.view === "propose-relation" ? (
+              <ProposeView
+                domain={route.domain}
+                kind={route.kind}
+                slug={null}
+                triple={route.triple}
                 actingUser={actingUser}
               />
             ) : (

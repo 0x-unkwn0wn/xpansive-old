@@ -5,8 +5,9 @@
  * proyecto es no meter dependencias que no se paguen. Sobre el hash y no sobre
  * history para que recargar en /cs/tcp funcione sin configurar el servidor.
  *
- * Las rutas de concepto siguen la identidad publica del modelo: /cs/tcp es el
- * slug estable, que es fijo de por vida.
+ * Las rutas siguen la identidad publica del modelo: /cs/tcp es el slug estable
+ * de un concepto, fijo de por vida, y una arista se nombra por su trio
+ * (/cs/git/uses/sha-1), que es como se nombra tambien en la API.
  *
  * Limitacion conocida: `mapa`, `propuestas` y `nuevo` son segmentos reservados,
  * asi que un concepto con uno de esos slugs no seria alcanzable. Con un dominio
@@ -21,24 +22,76 @@ export type Route =
   | { view: "proposals"; domain: string }
   | { view: "proposal"; domain: string; id: string }
   | { view: "article"; domain: string; slug: string }
-  | { view: "propose"; domain: string; kind: ProposeKind; slug: string | null };
+  | { view: "propose"; domain: string; kind: ConceptProposeKind; slug: string | null }
+  | {
+      view: "propose-relation";
+      domain: string;
+      kind: RelationProposeKind;
+      triple: RelationTriple;
+    };
 
-/** Formularios de propuesta que la interfaz sabe abrir. */
-export type ProposeKind =
+/** Propuestas que actuan sobre un concepto, identificado por su slug. */
+export type ConceptProposeKind =
   | "create_concept"
   | "edit_concept"
   | "deprecate_concept"
   | "create_relation";
 
+/**
+ * Propuestas que actuan sobre una arista. Van en una ruta aparte porque se
+ * nombran de otra manera, no por capricho: una relacion NO tiene slug.
+ *
+ * Los extremos no se editan (son el sujeto de la afirmacion; cambiarlos hace
+ * otra afirmacion distinta), asi que sobre una arista solo caben estas dos.
+ */
+export type RelationProposeKind = "edit_relation" | "deprecate_relation";
+
+export type ProposeKind = ConceptProposeKind | RelationProposeKind;
+
+/**
+ * Como se nombra una arista: por su trio, igual que en la API. Copiar un UUID a
+ * la barra de direcciones es incomodo, y `#/cs/git/uses/sha-1/deprecar` se lee
+ * como lo que es — la afirmacion que se quiere retirar.
+ */
+export interface RelationTriple {
+  sourceSlug: string;
+  relationType: string;
+  targetSlug: string;
+}
+
 const DEFAULT_DOMAIN = "cs";
 
 const RESERVED = new Set(["mapa", "propuestas", "nuevo"]);
+
+/** Ultimo segmento de una ruta de arista -> tipo de propuesta. */
+const RELATION_ACTIONS: Record<string, RelationProposeKind> = {
+  deprecar: "deprecate_relation",
+  reclasificar: "edit_relation",
+};
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const domain = parts[0] ?? DEFAULT_DOMAIN;
 
   if (parts.length <= 1) return { view: "index", domain };
+
+  // Arista: #/cs/git/uses/sha-1/deprecar. Se distingue por la longitud, asi que
+  // no hace falta reservar otro segmento ni robarle un slug a los conceptos.
+  if (parts.length === 5) {
+    const kind = RELATION_ACTIONS[parts[4]!];
+    if (kind !== undefined) {
+      return {
+        view: "propose-relation",
+        domain,
+        kind,
+        triple: {
+          sourceSlug: parts[1]!,
+          relationType: parts[2]!,
+          targetSlug: parts[3]!,
+        },
+      };
+    }
+  }
 
   const second = parts[1]!;
 
@@ -85,6 +138,11 @@ export function hrefFor(route: Route): string {
         return `#/${route.domain}/${route.slug}/deprecar`;
       }
       return `#/${route.domain}/${route.slug}/conectar`;
+    case "propose-relation": {
+      const { sourceSlug, relationType, targetSlug } = route.triple;
+      const action = route.kind === "edit_relation" ? "reclasificar" : "deprecar";
+      return `#/${route.domain}/${sourceSlug}/${relationType}/${targetSlug}/${action}`;
+    }
   }
 }
 
