@@ -482,7 +482,7 @@ Manda `X-User-Id` en cada peticion, y de el depende lo que se puede hacer:
 | --- | --- |
 | `ana`, `bruno` (contribuyen) | Abrir propuestas |
 | `carla` (revisa) | Ademas revisar y fusionar |
-| `diego` (admin) | Todo, salvo revisar lo suyo |
+| `0x-unkwn0wn` (admin) | Todo, salvo revisar lo suyo |
 
 **Los permisos no se calculan en el cliente.** El servidor devuelve `canReview`,
 `canMerge` y `canEditPayload` ya resueltos, y la interfaz obedece. Replicar las
@@ -517,6 +517,11 @@ El seed no escribe directamente sobre el grafo publicado: crea la propuesta
 (ya `merged`), la version, el head y el evento, igual que hara la API. Asi el
 estado inicial es indistinguible del que produce el flujo normal.
 
+Todo el contenido sembrado se atribuye a **`0x-unkwn0wn`**, y sus propuestas
+llevan `payload.origin = "seed"`. Es la unica forma de distinguir el punto de
+partida de lo que se anada despues, porque ambos viven en las mismas tablas:
+el grafo evoluciona **desde** el seed, no junto a el.
+
 Usuarios de prueba (no hay login real en el MVP; el frontend elegira "actuar
 como" uno de ellos y lo enviara en la cabecera `X-User-Id`):
 
@@ -525,4 +530,4 @@ como" uno de ellos y lo enviara en la cabecera `X-User-Id`):
 | `ana` | contributor |
 | `bruno` | contributor |
 | `carla` | reviewer |
-| `diego` | admin |
+| `0x-unkwn0wn` | admin |

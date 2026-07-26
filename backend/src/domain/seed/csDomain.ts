@@ -69,11 +69,11 @@ export const users: SeedUser[] = [
   { username: "ana", email: "ana@phoenix.local", role: "contributor" },
   { username: "bruno", email: "bruno@phoenix.local", role: "contributor" },
   { username: "carla", email: "carla@phoenix.local", role: "reviewer" },
-  { username: "diego", email: "diego@phoenix.local", role: "admin" },
+  { username: "0x-unkwn0wn", email: "0x-unkwn0wn@phoenix.local", role: "admin" },
 ];
 
 /** Autor al que se atribuye el contenido sembrado (el bootstrap del grafo). */
-export const seedAuthorUsername = "diego";
+export const seedAuthorUsername = "0x-unkwn0wn";
 
 /**
  * Clasificaciones. Las cuatro especificas de informatica viven en el dominio;
