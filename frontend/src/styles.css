@@ -1393,3 +1393,78 @@ button {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Acciones sobre una arista ---------- */
+
+/*
+ * Van visibles, no ocultas tras un hover: la accion de retirar una conexion
+ * existia en el motor mucho antes que aqui, y esconderla otra vez detras de un
+ * gesto seria repetir el mismo problema. Se quedan en voz baja y suben al pasar.
+ */
+.connection-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/*
+ * `flex: 1` no basta: un item flex no baja de su min-content y la fila
+ * desbordaria con un nombre largo. Hacen falta las dos cosas.
+ */
+.connection-row .connection {
+  flex: 1;
+  min-width: 0;
+}
+
+.connection-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-shrink: 0;
+  padding-right: 0.25rem;
+}
+
+.connection-action {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  color: var(--ink-faint);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.connection-action:hover,
+.connection-action:focus-visible {
+  color: var(--ink);
+  border-bottom-color: currentColor;
+}
+
+.connection-action.is-danger:hover,
+.connection-action.is-danger:focus-visible {
+  color: var(--danger, #c96f68);
+}
+
+/*
+ * La lista de aristas que bloquean una deprecacion. El motor las devuelve
+ * estructuradas justamente para poder ofrecer la accion, asi que cada una es un
+ * enlace a retirarla, no una linea de texto que haya que ir a buscar a mano.
+ */
+.violation-action {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-decoration: none;
+  padding: 0.2rem 0;
+}
+
+.violation-action-verb {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.violation-action:hover .violation-action-verb,
+.violation-action:focus-visible .violation-action-verb {
+  color: var(--ink);
+}
