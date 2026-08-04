@@ -3,32 +3,63 @@
  *
  * A mano y no con react-router porque el MVP tiene pocas rutas y la regla del
  * proyecto es no meter dependencias que no se paguen. Sobre el hash y no sobre
- * history para que recargar en /cs/tcp funcione sin configurar el servidor.
+ * history para que recargar en /conceptos/tcp funcione sin configurar el
+ * servidor.
  *
- * Las rutas siguen la identidad publica del modelo: /cs/tcp es el slug estable
- * de un concepto, fijo de por vida, y una arista se nombra por su trio
- * (/cs/git/uses/sha-1), que es como se nombra tambien en la API.
+ * **El espacio de URLs cambio con la 0014, y el cambio dice lo mismo que el
+ * refactor.** Antes todo colgaba de un dominio (`#/cs/tcp`, `#/cs/mapa`), lo que
+ * afirmaba que TCP era de informatica. Ahora hay dos familias:
  *
- * Limitacion conocida: `mapa`, `propuestas` y `nuevo` son segmentos reservados,
- * asi que un concepto con uno de esos slugs no seria alcanzable. Con un dominio
- * en castellano tecnico no ha pasado; si algun dia estorba, la salida es
- * prefijar las rutas que no son de concepto.
+ *   #/conceptos, #/conceptos/tcp, #/mapa, #/propuestas, #/admin, #/perfil
+ *       el conocimiento, que no es de nadie
+ *
+ *   #/cs/rutas, #/cs/rutas/fundamentos-redes
+ *       lo unico que sigue siendo de un dominio: sus rutas
+ *
+ * Las URLs viejas no se rompen: `legacyRedirect` las traduce (ver abajo). Es
+ * deuda temporal a proposito, y esta acotada a una funcion.
+ *
+ * Un bloque NO es una pagina: se lee dentro de la ruta. Por eso solo aparece en
+ * la query del hash (`?bloque=2`), que nunca elige pagina — lleva el hilo de
+ * navegacion hasta la ficha de un concepto y marca a que bloque volver.
  */
 import { useEffect, useState } from "react";
 
+/**
+ * De que bloque de que ruta se venia.
+ *
+ * Viaja como query del hash (`#/conceptos/tcp?ruta=fundamentos-redes&bloque=2`)
+ * y no como segmento, porque la URL canonica de un concepto tiene que seguir
+ * siendo `#/conceptos/tcp`: esto es de donde vienes, no lo que estas mirando.
+ * Quitarlo de la barra no cambia la pagina, solo pierde el hilo.
+ *
+ * Lleva `domain` porque una ruta si es de un dominio y la vuelta tiene que saber
+ * a cual: desde que un concepto se estudia en varias, el hilo es lo unico que
+ * dice por cual se llego.
+ */
+export interface BlockContext {
+  domain: string;
+  routeSlug: string;
+  position: number;
+}
+
 export type Route =
-  | { view: "index"; domain: string }
-  | { view: "map"; domain: string }
-  | { view: "proposals"; domain: string }
-  | { view: "proposal"; domain: string; id: string }
-  | { view: "article"; domain: string; slug: string }
-  | { view: "propose"; domain: string; kind: ConceptProposeKind; slug: string | null }
-  | {
-      view: "propose-relation";
-      domain: string;
-      kind: RelationProposeKind;
-      triple: RelationTriple;
-    };
+  /** El catalogo entero. Ya no hay un indice por dominio. */
+  | { view: "index" }
+  | { view: "map" }
+  | { view: "proposals" }
+  | { view: "proposal"; id: string }
+  | { view: "users" }
+  | { view: "domains" }
+  | { view: "profile" }
+  | { view: "article"; slug: string; from?: BlockContext }
+  | { view: "propose"; kind: ConceptProposeKind; slug: string | null }
+  | { view: "propose-relation"; kind: RelationProposeKind; triple: RelationTriple }
+  | { view: "area"; domain: string }
+  /** Las rutas siguen colgando de un dominio: son lo que un area organiza. */
+  | { view: "routes"; domain: string }
+  | { view: "route"; domain: string; slug: string; block?: number }
+  | { view: "route-editor"; domain: string; slug: string | null };
 
 /** Propuestas que actuan sobre un concepto, identificado por su slug. */
 export type ConceptProposeKind =
@@ -50,8 +81,8 @@ export type ProposeKind = ConceptProposeKind | RelationProposeKind;
 
 /**
  * Como se nombra una arista: por su trio, igual que en la API. Copiar un UUID a
- * la barra de direcciones es incomodo, y `#/cs/git/uses/sha-1/deprecar` se lee
- * como lo que es — la afirmacion que se quiere retirar.
+ * la barra de direcciones es incomodo, y `#/relaciones/git/uses/sha-1/deprecar`
+ * se lee como lo que es — la afirmacion que se quiere retirar.
  */
 export interface RelationTriple {
   sourceSlug: string;
@@ -59,9 +90,27 @@ export interface RelationTriple {
   targetSlug: string;
 }
 
-const DEFAULT_DOMAIN = "cs";
+/** Dominio al que se vuelve cuando una vista necesita uno y la URL no lo trae. */
+export const DEFAULT_DOMAIN = "cs";
 
-const RESERVED = new Set(["mapa", "propuestas", "nuevo"]);
+/**
+ * Segmentos que abren su propia seccion y por tanto no pueden ser el slug de un
+ * concepto. La lista se encogio con la 0014: `mapa`, `propuestas`, `admin` y
+ * `perfil` dejaron de competir con los slugs al subir a la raiz, y ahora lo
+ * unico que cuelga de `#/conceptos/` es `nuevo`.
+ */
+const RESERVED = new Set(["nuevo"]);
+
+/** Primeros segmentos que pertenecen al espacio nuevo, no a un dominio. */
+const TOP_LEVEL = new Set([
+  "conceptos",
+  "mapa",
+  "propuestas",
+  "relaciones",
+  "admin",
+  "perfil",
+  "areas",
+]);
 
 /** Ultimo segmento de una ruta de arista -> tipo de propuesta. */
 const RELATION_ACTIONS: Record<string, RelationProposeKind> = {
@@ -69,20 +118,101 @@ const RELATION_ACTIONS: Record<string, RelationProposeKind> = {
   reclasificar: "edit_relation",
 };
 
+/** Acciones que cuelgan del slug de un concepto. */
+const CONCEPT_ACTIONS: Record<string, ConceptProposeKind> = {
+  editar: "edit_concept",
+  deprecar: "deprecate_concept",
+  conectar: "create_relation",
+};
+
+function parsePosition(raw: string | null): number | undefined {
+  if (raw === null) return undefined;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 1 ? value : undefined;
+}
+
+function parseBlockContext(params: URLSearchParams): BlockContext | undefined {
+  const routeSlug = params.get("ruta");
+  const domain = params.get("dominio");
+  const position = parsePosition(params.get("bloque"));
+  if (routeSlug === null || routeSlug === "" || position === undefined) return undefined;
+  return { domain: domain !== null && domain !== "" ? domain : DEFAULT_DOMAIN, routeSlug, position };
+}
+
+/**
+ * Traduce una URL del espacio anterior al nuevo, o devuelve null si ya es del
+ * nuevo.
+ *
+ * Existe porque los enlaces a `#/cs/tcp` estan repartidos por fuera de la
+ * aplicacion y romperlos seria cobrarle al lector un refactor que no pidio. El
+ * criterio es estructural y no necesita conocer los codigos de dominio: si el
+ * primer segmento no es de la raiz nueva y el segundo no es `rutas`, la URL es
+ * vieja y lo que sobra es el prefijo.
+ *
+ * Deliberadamente NO se conserva el dominio al traducir: mandar `#/cs/tcp` a
+ * `#/conceptos/tcp` es exactamente lo que el refactor afirma — el concepto no
+ * era de "cs", solo estaba escrito asi.
+ */
+export function legacyRedirect(hash: string): string | null {
+  const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
+  const parts = path.split("/").filter(Boolean);
+  const suffix = query === "" ? "" : `?${query}`;
+
+  if (parts.length === 0) return null;
+  if (TOP_LEVEL.has(parts[0]!)) return null;
+
+  // `#/cs` a secas: era el indice del dominio, que ahora es el catalogo.
+  if (parts.length === 1) return "#/conceptos";
+
+  // `#/cs/rutas/...` sigue siendo valida tal cual: las rutas si son del dominio.
+  if (parts[1] === "rutas") return null;
+
+  const rest = parts.slice(1);
+
+  if (rest[0] === "mapa") return "#/mapa";
+  if (rest[0] === "perfil") return "#/perfil";
+  if (rest[0] === "nuevo") return "#/conceptos/nuevo";
+  if (rest[0] === "admin") return `#/${rest.join("/")}`;
+  if (rest[0] === "propuestas") return `#/${rest.join("/")}`;
+
+  // `#/cs/git/uses/sha-1/deprecar` -> `#/relaciones/git/uses/sha-1/deprecar`
+  if (rest.length === 4 && RELATION_ACTIONS[rest[3]!] !== undefined) {
+    return `#/relaciones/${rest.join("/")}${suffix}`;
+  }
+
+  // `#/cs/tcp`, `#/cs/tcp/editar`
+  return `#/conceptos/${rest.join("/")}${suffix}`;
+}
+
 export function parseHash(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  const domain = parts[0] ?? DEFAULT_DOMAIN;
+  const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
+  const params = new URLSearchParams(query);
+  const parts = path.split("/").filter(Boolean);
+  const head = parts[0];
 
-  if (parts.length <= 1) return { view: "index", domain };
+  if (head === undefined) return { view: "index" };
 
-  // Arista: #/cs/git/uses/sha-1/deprecar. Se distingue por la longitud, asi que
-  // no hace falta reservar otro segmento ni robarle un slug a los conceptos.
-  if (parts.length === 5) {
-    const kind = RELATION_ACTIONS[parts[4]!];
+  if (head === "mapa") return { view: "map" };
+  if (head === "perfil") return { view: "profile" };
+  if (head === "areas" && parts[1] !== undefined) return { view: "area", domain: parts[1] };
+
+  if (head === "propuestas") {
+    return parts[1] === undefined
+      ? { view: "proposals" }
+      : { view: "proposal", id: parts[1] };
+  }
+
+  // El area de admin tiene secciones. `#/admin` a secas cae en usuarios, que es
+  // la que ya existia; una seccion desconocida cae ahi tambien en vez de romper.
+  if (head === "admin") {
+    return parts[1] === "dominios" ? { view: "domains" } : { view: "users" };
+  }
+
+  if (head === "relaciones") {
+    const kind = parts.length === 5 ? RELATION_ACTIONS[parts[4]!] : undefined;
     if (kind !== undefined) {
       return {
         view: "propose-relation",
-        domain,
         kind,
         triple: {
           sourceSlug: parts[1]!,
@@ -91,58 +221,90 @@ export function parseHash(hash: string): Route {
         },
       };
     }
+    // Un trio sin accion valida no abre ningun formulario: se cae al catalogo.
+    return { view: "index" };
   }
 
-  const second = parts[1]!;
+  if (head === "conceptos") {
+    const slug = parts[1];
+    if (slug === undefined) return { view: "index" };
+    if (slug === "nuevo") {
+      return { view: "propose", kind: "create_concept", slug: null };
+    }
 
-  if (second === "mapa") return { view: "map", domain };
-  if (second === "nuevo") {
-    return { view: "propose", domain, kind: "create_concept", slug: null };
-  }
-  if (second === "propuestas") {
-    return parts[2] === undefined
-      ? { view: "proposals", domain }
-      : { view: "proposal", domain, id: parts[2] };
-  }
+    const action = parts[2] === undefined ? undefined : CONCEPT_ACTIONS[parts[2]];
+    if (action !== undefined) return { view: "propose", kind: action, slug };
 
-  const action = parts[2];
-  if (action === "editar") {
-    return { view: "propose", domain, kind: "edit_concept", slug: second };
-  }
-  if (action === "deprecar") {
-    return { view: "propose", domain, kind: "deprecate_concept", slug: second };
-  }
-  if (action === "conectar") {
-    return { view: "propose", domain, kind: "create_relation", slug: second };
+    const from = parseBlockContext(params);
+    return { view: "article", slug, ...(from !== undefined ? { from } : {}) };
   }
 
-  return { view: "article", domain, slug: second };
+  // Lo unico que queda colgando de un dominio.
+  if (parts[1] === "rutas") {
+    const domain = head;
+    if (parts[2] === "nueva") return { view: "route-editor", domain, slug: null };
+    if (parts[3] === "editar") {
+      return { view: "route-editor", domain, slug: parts[2] ?? null };
+    }
+    if (parts[2] === undefined) return { view: "routes", domain };
+    const block = parsePosition(params.get("bloque"));
+    return {
+      view: "route",
+      domain,
+      slug: parts[2]!,
+      ...(block !== undefined ? { block } : {}),
+    };
+  }
+
+  // Cualquier otra cosa es una URL del espacio anterior que nadie tradujo, o
+  // basura. El catalogo es el sitio menos malo para dejar a alguien.
+  return { view: "index" };
 }
 
 export function hrefFor(route: Route): string {
   switch (route.view) {
     case "index":
-      return `#/${route.domain}`;
+      return "#/conceptos";
     case "map":
-      return `#/${route.domain}/mapa`;
+      return "#/mapa";
     case "proposals":
-      return `#/${route.domain}/propuestas`;
+      return "#/propuestas";
     case "proposal":
-      return `#/${route.domain}/propuestas/${route.id}`;
+      return `#/propuestas/${route.id}`;
+    case "users":
+      return "#/admin/usuarios";
+    case "domains":
+      return "#/admin/dominios";
+    case "profile":
+      return "#/perfil";
     case "article":
-      return `#/${route.domain}/${route.slug}`;
+      return route.from === undefined
+        ? `#/conceptos/${route.slug}`
+        : `#/conceptos/${route.slug}` +
+            `?dominio=${route.from.domain}` +
+            `&ruta=${route.from.routeSlug}&bloque=${route.from.position}`;
     case "propose":
-      if (route.kind === "create_concept") return `#/${route.domain}/nuevo`;
-      if (route.kind === "edit_concept") return `#/${route.domain}/${route.slug}/editar`;
-      if (route.kind === "deprecate_concept") {
-        return `#/${route.domain}/${route.slug}/deprecar`;
-      }
-      return `#/${route.domain}/${route.slug}/conectar`;
+      if (route.kind === "create_concept") return "#/conceptos/nuevo";
+      if (route.kind === "edit_concept") return `#/conceptos/${route.slug}/editar`;
+      if (route.kind === "deprecate_concept") return `#/conceptos/${route.slug}/deprecar`;
+      return `#/conceptos/${route.slug}/conectar`;
     case "propose-relation": {
       const { sourceSlug, relationType, targetSlug } = route.triple;
       const action = route.kind === "edit_relation" ? "reclasificar" : "deprecar";
-      return `#/${route.domain}/${sourceSlug}/${relationType}/${targetSlug}/${action}`;
+      return `#/relaciones/${sourceSlug}/${relationType}/${targetSlug}/${action}`;
     }
+    case "routes":
+      return `#/${route.domain}/rutas`;
+    case "area":
+      return `#/areas/${route.domain}`;
+    case "route":
+      return route.block === undefined
+        ? `#/${route.domain}/rutas/${route.slug}`
+        : `#/${route.domain}/rutas/${route.slug}?bloque=${route.block}`;
+    case "route-editor":
+      return route.slug === null
+        ? `#/${route.domain}/rutas/nueva`
+        : `#/${route.domain}/rutas/${route.slug}/editar`;
   }
 }
 
@@ -158,9 +320,21 @@ export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
 
   useEffect(() => {
-    const onChange = (): void => setRoute(parseHash(window.location.hash));
-    window.addEventListener("hashchange", onChange);
-    return () => window.removeEventListener("hashchange", onChange);
+    const read = (): void => {
+      // La traduccion se hace aqui y no en parseHash porque tiene que CAMBIAR la
+      // barra: si solo se interpretara, la URL vieja seguiria en pantalla y se
+      // volveria a copiar y compartir indefinidamente.
+      const redirect = legacyRedirect(window.location.hash);
+      if (redirect !== null) {
+        window.location.replace(redirect);
+        return;
+      }
+      setRoute(parseHash(window.location.hash));
+    };
+
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
   }, []);
 
   return route;

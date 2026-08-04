@@ -1,0 +1,4760 @@
+export interface paths {
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Entra con usuario o email y contrasena.
+         * @description Devuelve el usuario y deja la cookie de sesion. El token NO viaja en el cuerpo: hacerlo anularia el httpOnly de la cookie.
+         *
+         *     El 401 es el mismo para una cuenta que no existe, una sin contrasena configurada y una contrasena equivocada. Distinguirlos convertiria el login en un buscador de cuentas validas.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Nombre de usuario o email.
+                         * @example carla
+                         */
+                        identifier: string;
+                        /** Format: password */
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Sesion abierta. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Se han superado los intentos de acceso permitidos. */
+                429: {
+                    headers: {
+                        /** @description Segundos que faltan para poder volver a intentarlo. */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cierra la sesion y borra su fila.
+         * @description 204 aunque no hubiera sesion: cerrar algo ya cerrado es el resultado que se pedia. Al borrarse la fila, la cookie deja de valer al instante — que es lo que un JWT no permitiria.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sesion cerrada. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quien eres, o null.
+         * @description 200 siempre. Sin sesion responde `{ user: null }`: no tener cuenta es el estado normal de un visitante, no un error.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Usuario o null. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambia tu propia contrasena.
+         * @description Exige la actual: una sesion robada no debe poder quedarse con la cuenta. Al terminar cierra TODAS las sesiones, incluida la que hizo el cambio.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: password */
+                        currentPassword: string;
+                        /** Format: password */
+                        newPassword: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Contrasena cambiada; hay que volver a entrar. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edita el perfil de la cuenta con sesion.
+         * @description Permite cambiar username, email y bio propios. El rol y el acceso quedan fuera de este endpoint y siguen bajo control admin.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        bio: string;
+                        email: string;
+                        username: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Perfil actualizado. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/concept-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clasificaciones de concepto. Unicas para todo el catalogo. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Clasificaciones. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Declara una clasificacion. Solo admin.
+         * @description Amplia el vocabulario de TODO el catalogo: desde que los conceptos no pertenecen a un dominio, una clasificacion propia de uno no tendria a que aplicarse. concept_version sigue exigiendo kind_id para publicar.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Codigo en minusculas con guion bajo: "vulnerability". */
+                        code: string;
+                        label: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Clasificacion creada. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/concepts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalogo de conceptos publicados. Global: no pertenecen a ningun dominio. */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Codigo de clasificacion. */
+                    kind?: string;
+                    limit?: number;
+                    offset?: number;
+                    /** @description Busca en nombre, slug y alias. */
+                    q?: string;
+                    status?: "published" | "deprecated" | "all";
+                    /** @description Lente, no pertenencia: acota a los conceptos que usa alguna ruta de ese dominio. El mismo concepto aparece bajo todos los que lo estudian. */
+                    usedByDomain?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Conceptos. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                aliases: string[];
+                                /** Format: uuid */
+                                id: string;
+                                kind: {
+                                    code: string;
+                                    label: string;
+                                } | null;
+                                name: string;
+                                /** @description Identidad publica, estable de por vida. */
+                                slug: string;
+                                /** @enum {string} */
+                                status: "published" | "deprecated";
+                                summary: string | null;
+                                versionNum: number;
+                            }[];
+                            total: number;
+                        };
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/concepts/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Version vigente de un concepto, con sus fuentes y sus usos.
+         * @description `usedIn` lista las rutas que lo estudian, con el contexto que cada una le da. Es lo que sustituye a la pertenencia a un dominio: de que area es un concepto se responde por las rutas que lo usan, que pueden ser varias.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Concepto. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            aliases: string[];
+                            /** Format: uuid */
+                            id: string;
+                            kind: {
+                                code: string;
+                                label: string;
+                            } | null;
+                            name: string;
+                            /** @description Identidad publica, estable de por vida. */
+                            slug: string;
+                            /** @enum {string} */
+                            status: "published" | "deprecated";
+                            summary: string | null;
+                            versionNum: number;
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/concepts/{slug}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historia completa del concepto, de la version mas nueva a la mas vieja. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Versiones. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dominios registrados. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Lista de áreas con métricas editoriales. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Domain"][];
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Crea un dominio vacio. Solo admin.
+         * @description Un dominio no pasa por el flujo de propuestas: una propuesta se valida contra un dominio, asi que el dominio tiene que existir antes. Nace sin conceptos y sin clasificaciones propias, pero hereda todos los tipos de relacion genericos del motor, que es lo que le permite conectarse con los dominios que ya existen. No se borra ni se renombra: el codigo es la primera mitad de la URL publica de todos sus conceptos.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Slug en minusculas con guiones. Es la URL: "#/sec/...". */
+                        code: string;
+                        description?: string;
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Dominio creado. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/domains/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Actualiza la descripción pública de un área. Solo admin. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Codigo del dominio, p. ej. "cs". Un dominio agrupa RUTAS; los conceptos no pertenecen a ninguno y se piden en /concepts. */
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        description: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Área actualizada. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/domains/{code}/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rutas publicadas del dominio.
+         * @description Lista solo rutas publicadas. Una ruta guia el orden de lectura de un tema en bloques editoriales cortos. Sin progreso de usuario ni recomendaciones.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Codigo del dominio, p. ej. "cs". Un dominio agrupa RUTAS; los conceptos no pertenecen a ninguno y se piden en /concepts. */
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rutas publicadas. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                blockCount: number;
+                                /** Format: date-time */
+                                createdAt: string;
+                                createdBy: {
+                                    id: string;
+                                    username: string;
+                                };
+                                description: string;
+                                /** @enum {string} */
+                                difficulty: "beginner" | "intermediate" | "advanced";
+                                domain: {
+                                    code: string;
+                                    name: string;
+                                };
+                                estimatedMinutes: number;
+                                /** Format: uuid */
+                                id: string;
+                                learningOutcome: string;
+                                prerequisites: string[];
+                                slug: string;
+                                /** @enum {string} */
+                                status: "draft" | "published";
+                                title: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Log de eventos del grafo, del mas reciente al mas antiguo.
+         * @description Cada fila es un merge: dice que entidad paso de que version a que version y por que propuesta. Es la historia reproducible del grafo, con una sola secuencia densa (event_seq) para todo el catalogo.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Eventos. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El grafo publicado completo: nodos y aristas en una respuesta.
+         * @description Pensado para la vista mapa, que necesita todo de golpe en vez de una peticion por concepto. Cada nodo trae su grado (aristas incidentes) para poder dimensionarlo.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Grafo. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            edges: {
+                                /** Format: uuid */
+                                id: string;
+                                label: string;
+                                /** @description slug del origen */
+                                source: string;
+                                /** @description slug del destino */
+                                target: string;
+                                type: string;
+                            }[];
+                            nodes: {
+                                /** @description Aristas publicadas incidentes. */
+                                degree: number;
+                                /** Format: uuid */
+                                id: string;
+                                kind: string | null;
+                                name: string;
+                                /** @description Identidad del nodo, y unica en todo el grafo. Antes habia que componer "dominio/slug" porque dos dominios podian tener cada uno su "tcp"; con unicidad global el slug basta. */
+                                slug: string;
+                                status: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Comprueba que la API y Postgres responden.
+         * @description Consulta Postgres de verdad, asi que un 500 aqui significa que la base no responde.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sana. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista propuestas con filtros. */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description username */
+                    author?: string;
+                    kind?: string;
+                    limit?: number;
+                    offset?: number;
+                    status?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Propuestas. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Abre una propuesta y la valida al instante.
+         * @description La respuesta ya incluye `validationReport`. Con `errorCount > 0` la propuesta no puede aprobarse hasta que el autor corrija el payload.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Obligatorio en edit/deprecate. En create va dentro del payload. */
+                        domain?: string;
+                        /** @enum {string} */
+                        kind: "create_concept" | "edit_concept" | "deprecate_concept" | "create_relation" | "edit_relation" | "deprecate_relation" | "create_path" | "edit_path";
+                        payload: Record<string, never>;
+                        /** @description Alternativa a targetRelationId: el trio que nombra la relacion en lenguaje humano. Una relacion no tiene slug, asi que suele ser mas comodo que copiar un UUID. Requiere tambien el campo domain. */
+                        target?: {
+                            relationType: string;
+                            sourceSlug: string;
+                            targetSlug: string;
+                        };
+                        /**
+                         * Format: uuid
+                         * @description Identifica la relacion en edit/deprecate de relacion.
+                         */
+                        targetRelationId?: string;
+                        /** @description Obligatorio en edit/deprecate de concepto. */
+                        targetSlug?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Propuesta creada y validada. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            author: {
+                                id: string;
+                                username: string;
+                            };
+                            /** Format: uuid */
+                            baseVersionId: string | null;
+                            canEditPayload: boolean;
+                            canMerge: boolean;
+                            canRebase: boolean;
+                            canReview: boolean;
+                            /** Format: date-time */
+                            createdAt: string;
+                            diff: {
+                                changes: {
+                                    after: (string | string[]) | null;
+                                    before: (string | string[]) | null;
+                                    field: string;
+                                    label: string;
+                                }[];
+                                summary: string;
+                            };
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "create_concept" | "edit_concept" | "deprecate_concept" | "create_relation" | "edit_relation" | "deprecate_relation" | "create_path" | "edit_path";
+                            /** @description Entrada efimera: el diff que pidio el autor. No es fuente de verdad ni tras el merge; el estado vigente vive en concept_head -> concept_version. */
+                            payload: unknown;
+                            reviews: {
+                                comment: string | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** @enum {string} */
+                                decision: "approve" | "request_changes" | "reject";
+                                /** Format: uuid */
+                                id: string;
+                                reviewer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    username: string;
+                                };
+                            }[];
+                            /** @enum {string} */
+                            status: "open" | "validating" | "changes_requested" | "approved" | "rejected" | "merged";
+                            /** Format: uuid */
+                            targetConceptId: string | null;
+                            targetConceptSlug: string | null;
+                            /** Format: uuid */
+                            targetPathId: string | null;
+                            /** Format: uuid */
+                            targetRelationId: string | null;
+                            /** @description Resultado de la validacion automatica. errorCount > 0 bloquea la revision y el merge. */
+                            validationReport: {
+                                /** Format: date-time */
+                                checkedAt: string;
+                                errorCount: number;
+                                ok: boolean;
+                                rulesRun: string[];
+                                violations: {
+                                    context?: {
+                                        [key: string]: unknown;
+                                    };
+                                    message: string;
+                                    rule: string;
+                                    /** @enum {string} */
+                                    severity: "error" | "warning";
+                                }[];
+                                warningCount: number;
+                            } | null;
+                            versionState: {
+                                /** Format: uuid */
+                                baseVersionId: string | null;
+                                baseVersionNum: number | null;
+                                /** Format: uuid */
+                                currentVersionId: string | null;
+                                currentVersionNum: number | null;
+                                isStale: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/proposals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detalle de una propuesta, con revisiones e informe.
+         * @description Privada: la propuesta, su informe y sus revisiones exigen sesión. canReview / canMerge / canEditPayload los resuelve el servidor para el usuario de la sesión, para que el cliente no tenga que replicar las reglas.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Propuesta. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            author: {
+                                id: string;
+                                username: string;
+                            };
+                            /** Format: uuid */
+                            baseVersionId: string | null;
+                            canEditPayload: boolean;
+                            canMerge: boolean;
+                            canRebase: boolean;
+                            canReview: boolean;
+                            /** Format: date-time */
+                            createdAt: string;
+                            diff: {
+                                changes: {
+                                    after: (string | string[]) | null;
+                                    before: (string | string[]) | null;
+                                    field: string;
+                                    label: string;
+                                }[];
+                                summary: string;
+                            };
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "create_concept" | "edit_concept" | "deprecate_concept" | "create_relation" | "edit_relation" | "deprecate_relation" | "create_path" | "edit_path";
+                            /** @description Entrada efimera: el diff que pidio el autor. No es fuente de verdad ni tras el merge; el estado vigente vive en concept_head -> concept_version. */
+                            payload: unknown;
+                            reviews: {
+                                comment: string | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** @enum {string} */
+                                decision: "approve" | "request_changes" | "reject";
+                                /** Format: uuid */
+                                id: string;
+                                reviewer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    username: string;
+                                };
+                            }[];
+                            /** @enum {string} */
+                            status: "open" | "validating" | "changes_requested" | "approved" | "rejected" | "merged";
+                            /** Format: uuid */
+                            targetConceptId: string | null;
+                            targetConceptSlug: string | null;
+                            /** Format: uuid */
+                            targetPathId: string | null;
+                            /** Format: uuid */
+                            targetRelationId: string | null;
+                            /** @description Resultado de la validacion automatica. errorCount > 0 bloquea la revision y el merge. */
+                            validationReport: {
+                                /** Format: date-time */
+                                checkedAt: string;
+                                errorCount: number;
+                                ok: boolean;
+                                rulesRun: string[];
+                                violations: {
+                                    context?: {
+                                        [key: string]: unknown;
+                                    };
+                                    message: string;
+                                    rule: string;
+                                    /** @enum {string} */
+                                    severity: "error" | "warning";
+                                }[];
+                                warningCount: number;
+                            } | null;
+                            versionState: {
+                                /** Format: uuid */
+                                baseVersionId: string | null;
+                                baseVersionNum: number | null;
+                                /** Format: uuid */
+                                currentVersionId: string | null;
+                                currentVersionNum: number | null;
+                                isStale: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** El autor corrige el payload; la propuesta vuelve a open y se revalida. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        payload: Record<string, never>;
+                    };
+                };
+            };
+            responses: {
+                /** @description Propuesta actualizada. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            author: {
+                                id: string;
+                                username: string;
+                            };
+                            /** Format: uuid */
+                            baseVersionId: string | null;
+                            canEditPayload: boolean;
+                            canMerge: boolean;
+                            canRebase: boolean;
+                            canReview: boolean;
+                            /** Format: date-time */
+                            createdAt: string;
+                            diff: {
+                                changes: {
+                                    after: (string | string[]) | null;
+                                    before: (string | string[]) | null;
+                                    field: string;
+                                    label: string;
+                                }[];
+                                summary: string;
+                            };
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "create_concept" | "edit_concept" | "deprecate_concept" | "create_relation" | "edit_relation" | "deprecate_relation" | "create_path" | "edit_path";
+                            /** @description Entrada efimera: el diff que pidio el autor. No es fuente de verdad ni tras el merge; el estado vigente vive en concept_head -> concept_version. */
+                            payload: unknown;
+                            reviews: {
+                                comment: string | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** @enum {string} */
+                                decision: "approve" | "request_changes" | "reject";
+                                /** Format: uuid */
+                                id: string;
+                                reviewer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    username: string;
+                                };
+                            }[];
+                            /** @enum {string} */
+                            status: "open" | "validating" | "changes_requested" | "approved" | "rejected" | "merged";
+                            /** Format: uuid */
+                            targetConceptId: string | null;
+                            targetConceptSlug: string | null;
+                            /** Format: uuid */
+                            targetPathId: string | null;
+                            /** Format: uuid */
+                            targetRelationId: string | null;
+                            /** @description Resultado de la validacion automatica. errorCount > 0 bloquea la revision y el merge. */
+                            validationReport: {
+                                /** Format: date-time */
+                                checkedAt: string;
+                                errorCount: number;
+                                ok: boolean;
+                                rulesRun: string[];
+                                violations: {
+                                    context?: {
+                                        [key: string]: unknown;
+                                    };
+                                    message: string;
+                                    rule: string;
+                                    /** @enum {string} */
+                                    severity: "error" | "warning";
+                                }[];
+                                warningCount: number;
+                            } | null;
+                            versionState: {
+                                /** Format: uuid */
+                                baseVersionId: string | null;
+                                baseVersionNum: number | null;
+                                /** Format: uuid */
+                                currentVersionId: string | null;
+                                currentVersionNum: number | null;
+                                isStale: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/proposals/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fusiona una propuesta aprobada: crea la version, mueve el head y anota el evento.
+         * @description Revalida dentro de la transaccion: si el grafo cambio desde la aprobacion responde 422 con el informe. Nunca modifica una version existente.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Fusionada. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            merged: {
+                                /** Format: uuid */
+                                conceptId: string;
+                                eventSeq: number;
+                                /** Format: uuid */
+                                fromVersionId: string | null;
+                                slug: string;
+                                status: string;
+                                /** Format: uuid */
+                                toVersionId: string;
+                                versionNum: number;
+                            };
+                            proposal: {
+                                author: {
+                                    id: string;
+                                    username: string;
+                                };
+                                /** Format: uuid */
+                                baseVersionId: string | null;
+                                canEditPayload: boolean;
+                                canMerge: boolean;
+                                canRebase: boolean;
+                                canReview: boolean;
+                                /** Format: date-time */
+                                createdAt: string;
+                                diff: {
+                                    changes: {
+                                        after: (string | string[]) | null;
+                                        before: (string | string[]) | null;
+                                        field: string;
+                                        label: string;
+                                    }[];
+                                    summary: string;
+                                };
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "create_concept" | "edit_concept" | "deprecate_concept" | "create_relation" | "edit_relation" | "deprecate_relation" | "create_path" | "edit_path";
+                                /** @description Entrada efimera: el diff que pidio el autor. No es fuente de verdad ni tras el merge; el estado vigente vive en concept_head -> concept_version. */
+                                payload: unknown;
+                                reviews: {
+                                    comment: string | null;
+                                    /** Format: date-time */
+                                    createdAt: string;
+                                    /** @enum {string} */
+                                    decision: "approve" | "request_changes" | "reject";
+                                    /** Format: uuid */
+                                    id: string;
+                                    reviewer: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        username: string;
+                                    };
+                                }[];
+                                /** @enum {string} */
+                                status: "open" | "validating" | "changes_requested" | "approved" | "rejected" | "merged";
+                                /** Format: uuid */
+                                targetConceptId: string | null;
+                                targetConceptSlug: string | null;
+                                /** Format: uuid */
+                                targetPathId: string | null;
+                                /** Format: uuid */
+                                targetRelationId: string | null;
+                                /** @description Resultado de la validacion automatica. errorCount > 0 bloquea la revision y el merge. */
+                                validationReport: {
+                                    /** Format: date-time */
+                                    checkedAt: string;
+                                    errorCount: number;
+                                    ok: boolean;
+                                    rulesRun: string[];
+                                    violations: {
+                                        context?: {
+                                            [key: string]: unknown;
+                                        };
+                                        message: string;
+                                        rule: string;
+                                        /** @enum {string} */
+                                        severity: "error" | "warning";
+                                    }[];
+                                    warningCount: number;
+                                } | null;
+                                versionState: {
+                                    /** Format: uuid */
+                                    baseVersionId: string | null;
+                                    baseVersionNum: number | null;
+                                    /** Format: uuid */
+                                    currentVersionId: string | null;
+                                    currentVersionNum: number | null;
+                                    isStale: boolean;
+                                };
+                            };
+                        };
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description La validacion automatica bloquea el avance. Lleva el informe en details.report. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/proposals/{id}/rebase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Actualiza explicitamente la version base al head actual.
+         * @description Conserva el payload, vuelve a open y revalida. Solo el autor o un admin.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Propuesta rebasada. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            author: {
+                                id: string;
+                                username: string;
+                            };
+                            /** Format: uuid */
+                            baseVersionId: string | null;
+                            canEditPayload: boolean;
+                            canMerge: boolean;
+                            canRebase: boolean;
+                            canReview: boolean;
+                            /** Format: date-time */
+                            createdAt: string;
+                            diff: {
+                                changes: {
+                                    after: (string | string[]) | null;
+                                    before: (string | string[]) | null;
+                                    field: string;
+                                    label: string;
+                                }[];
+                                summary: string;
+                            };
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "create_concept" | "edit_concept" | "deprecate_concept" | "create_relation" | "edit_relation" | "deprecate_relation" | "create_path" | "edit_path";
+                            /** @description Entrada efimera: el diff que pidio el autor. No es fuente de verdad ni tras el merge; el estado vigente vive en concept_head -> concept_version. */
+                            payload: unknown;
+                            reviews: {
+                                comment: string | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** @enum {string} */
+                                decision: "approve" | "request_changes" | "reject";
+                                /** Format: uuid */
+                                id: string;
+                                reviewer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    username: string;
+                                };
+                            }[];
+                            /** @enum {string} */
+                            status: "open" | "validating" | "changes_requested" | "approved" | "rejected" | "merged";
+                            /** Format: uuid */
+                            targetConceptId: string | null;
+                            targetConceptSlug: string | null;
+                            /** Format: uuid */
+                            targetPathId: string | null;
+                            /** Format: uuid */
+                            targetRelationId: string | null;
+                            /** @description Resultado de la validacion automatica. errorCount > 0 bloquea la revision y el merge. */
+                            validationReport: {
+                                /** Format: date-time */
+                                checkedAt: string;
+                                errorCount: number;
+                                ok: boolean;
+                                rulesRun: string[];
+                                violations: {
+                                    context?: {
+                                        [key: string]: unknown;
+                                    };
+                                    message: string;
+                                    rule: string;
+                                    /** @enum {string} */
+                                    severity: "error" | "warning";
+                                }[];
+                                warningCount: number;
+                            } | null;
+                            versionState: {
+                                /** Format: uuid */
+                                baseVersionId: string | null;
+                                baseVersionNum: number | null;
+                                /** Format: uuid */
+                                currentVersionId: string | null;
+                                currentVersionNum: number | null;
+                                isStale: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/proposals/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registra una decision de revision.
+         * @description Exige rol reviewer o admin, y que no seas el autor. Aprobar exige un informe sin errores; rechazar no, porque no tiene sentido obligar a arreglar algo que se descarta. Un revisor que ya opino actualiza su decision.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        comment?: string;
+                        /** @enum {string} */
+                        decision: "approve" | "request_changes" | "reject";
+                    };
+                };
+            };
+            responses: {
+                /** @description Revision registrada. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            author: {
+                                id: string;
+                                username: string;
+                            };
+                            /** Format: uuid */
+                            baseVersionId: string | null;
+                            canEditPayload: boolean;
+                            canMerge: boolean;
+                            canRebase: boolean;
+                            canReview: boolean;
+                            /** Format: date-time */
+                            createdAt: string;
+                            diff: {
+                                changes: {
+                                    after: (string | string[]) | null;
+                                    before: (string | string[]) | null;
+                                    field: string;
+                                    label: string;
+                                }[];
+                                summary: string;
+                            };
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "create_concept" | "edit_concept" | "deprecate_concept" | "create_relation" | "edit_relation" | "deprecate_relation" | "create_path" | "edit_path";
+                            /** @description Entrada efimera: el diff que pidio el autor. No es fuente de verdad ni tras el merge; el estado vigente vive en concept_head -> concept_version. */
+                            payload: unknown;
+                            reviews: {
+                                comment: string | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** @enum {string} */
+                                decision: "approve" | "request_changes" | "reject";
+                                /** Format: uuid */
+                                id: string;
+                                reviewer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    username: string;
+                                };
+                            }[];
+                            /** @enum {string} */
+                            status: "open" | "validating" | "changes_requested" | "approved" | "rejected" | "merged";
+                            /** Format: uuid */
+                            targetConceptId: string | null;
+                            targetConceptSlug: string | null;
+                            /** Format: uuid */
+                            targetPathId: string | null;
+                            /** Format: uuid */
+                            targetRelationId: string | null;
+                            /** @description Resultado de la validacion automatica. errorCount > 0 bloquea la revision y el merge. */
+                            validationReport: {
+                                /** Format: date-time */
+                                checkedAt: string;
+                                errorCount: number;
+                                ok: boolean;
+                                rulesRun: string[];
+                                violations: {
+                                    context?: {
+                                        [key: string]: unknown;
+                                    };
+                                    message: string;
+                                    rule: string;
+                                    /** @enum {string} */
+                                    severity: "error" | "warning";
+                                }[];
+                                warningCount: number;
+                            } | null;
+                            versionState: {
+                                /** Format: uuid */
+                                baseVersionId: string | null;
+                                baseVersionNum: number | null;
+                                /** Format: uuid */
+                                currentVersionId: string | null;
+                                currentVersionNum: number | null;
+                                isStale: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/proposals/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vuelve a ejecutar las reglas contra el estado actual del grafo.
+         * @description Un informe se queda rancio en cuanto otra propuesta se fusiona. El merge revalida solo, asi que esto es sobre todo para que el revisor mire datos frescos.
+         *
+         *     Exige sesion aunque no cambie el grafo: reescribe el informe guardado. Leerlo tal cual esta si es publico, en `GET /proposals/{id}`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Informe nuevo. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/relation-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tipos de relacion y su politica.
+         * @description Incluye cardinalidad, simetria, transitividad y si admite ciclos. Esa politica no es decorativa: la aplican las reglas de validacion al proponer una relacion de ese tipo, y el frontend la usa para dibujar cada arista con un trazo distinto.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tipos de relacion. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Relaciones vigentes del grafo. */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Slug de un concepto: aristas donde participa, en cualquier direccion. */
+                    concept?: string;
+                    limit?: number;
+                    offset?: number;
+                    status?: "published" | "deprecated" | "all";
+                    /** @description Codigo del tipo de relacion. */
+                    type?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relaciones. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                source: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    slug: string;
+                                    /** @enum {string} */
+                                    status: "published" | "deprecated";
+                                };
+                                /** @enum {string} */
+                                status: "published" | "deprecated";
+                                target: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    slug: string;
+                                    /** @enum {string} */
+                                    status: "published" | "deprecated";
+                                };
+                                type: {
+                                    code: string;
+                                    label: string;
+                                };
+                                /** Format: uuid */
+                                versionId: string;
+                                versionNum: number;
+                            }[];
+                            total: number;
+                        };
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/relations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version vigente de una relacion, con sus fuentes. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relacion. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            source: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                slug: string;
+                                /** @enum {string} */
+                                status: "published" | "deprecated";
+                            };
+                            /** @enum {string} */
+                            status: "published" | "deprecated";
+                            target: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                slug: string;
+                                /** @enum {string} */
+                                status: "published" | "deprecated";
+                            };
+                            type: {
+                                code: string;
+                                label: string;
+                            };
+                            /** Format: uuid */
+                            versionId: string;
+                            versionNum: number;
+                        };
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/relations/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historia completa de la relacion. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Versiones. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Escritura directa retirada.
+         * @deprecated
+         * @description Devuelve 409. Crea una propuesta create_path con la ruta completa.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        description: string;
+                        domain: string;
+                        slug: string;
+                        /**
+                         * @default draft
+                         * @enum {string}
+                         */
+                        status?: "draft" | "published";
+                        title: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Escritura directa retirada.
+         * @deprecated
+         * @description Devuelve 409. Crea una propuesta edit_path con la ruta completa.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        description: string;
+                        /** @enum {string} */
+                        status: "draft" | "published";
+                        title: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/routes/{id}/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Escritura directa retirada.
+         * @deprecated
+         * @description Devuelve 409. Los bloques forman parte del payload de edit_path.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        blocks: {
+                            concepts: {
+                                /** Format: uuid */
+                                conceptId: string;
+                                /** @enum {string} */
+                                role: "primary" | "support";
+                            }[];
+                            intro?: string;
+                            position?: number;
+                            title: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routes/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalle de una ruta con sus bloques ordenados. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ruta. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LearningPathSummary"] & {
+                            blocks: {
+                                concepts: {
+                                    concept: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        slug: string;
+                                        type: {
+                                            code: string;
+                                            label: string;
+                                        } | null;
+                                    };
+                                    /** @description Por que ESTE concepto en ESTA ruta. Es lo unico del enlace que pertenece a la ruta: la ficha del concepto la comparten todas las que lo estudien, asi que aqui va el encuadre y no una segunda explicacion. */
+                                    context: string;
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @description Orden dentro del bloque. */
+                                    position: number;
+                                    /** @description false = se puede saltar sin perder el hilo de la ruta. */
+                                    required: boolean;
+                                    /** @enum {string} */
+                                    role: "primary" | "support";
+                                }[];
+                                /** Format: uuid */
+                                id: string;
+                                /** @description Introduccion editorial breve: por que toca abrir estos conceptos ahora. No explica el concepto ni sustituye su ficha. */
+                                intro: string;
+                                position: number;
+                                title: string;
+                            }[];
+                            totalBlocks: number;
+                            totalConcepts: number;
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cuentas existentes, con su rol. Solo admin.
+         * @description No es catalogo publico: saber quien tiene acceso y con que rol es informacion de la organizacion. Nunca devuelve el hash de la contrasena; en su lugar da `canSignIn`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Lista de cuentas. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Crea una cuenta con su contrasena inicial. Solo admin.
+         * @description Aqui no hay registro publico: el flujo de revision supone que detras de cada propuesta hay alguien conocido. El rol por defecto es `contributor`, el menos poderoso.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        email: string;
+                        /** Format: password */
+                        password: string;
+                        /**
+                         * @default contributor
+                         * @enum {string}
+                         */
+                        role?: "contributor" | "reviewer" | "admin";
+                        username: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Cuenta creada. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edita permisos, acceso o credenciales de una cuenta. Solo admin.
+         * @description Cambiar el rol o la contrasena, o desactivar el acceso, revoca todas las sesiones de esa cuenta. La ultima cuenta admin activa esta protegida.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        bio: string;
+                        canSignIn: boolean;
+                        email: string;
+                        /** Format: password */
+                        password: string;
+                        /** @enum {string} */
+                        role: "contributor" | "reviewer" | "admin";
+                        username: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Cuenta actualizada. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/validation-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reglas de validacion activas y a que tipos de propuesta aplican. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Catalogo de reglas. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        ConceptSummary: {
+            aliases: string[];
+            /** Format: uuid */
+            id: string;
+            kind: {
+                code: string;
+                label: string;
+            } | null;
+            name: string;
+            /** @description Identidad publica, estable de por vida. */
+            slug: string;
+            /** @enum {string} */
+            status: "published" | "deprecated";
+            summary: string | null;
+            versionNum: number;
+        };
+        Domain: {
+            code: string;
+            conceptCount: number;
+            description: string;
+            draftRouteCount: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastUpdatedAt: string | null;
+            name: string;
+            publishedRouteCount: number;
+        };
+        Error: {
+            error: {
+                /** @example conflict */
+                code: string;
+                details?: {
+                    [key: string]: unknown;
+                };
+                message: string;
+            };
+        };
+        LearningPathDetail: components["schemas"]["LearningPathSummary"] & {
+            blocks: {
+                concepts: {
+                    concept: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        slug: string;
+                        type: {
+                            code: string;
+                            label: string;
+                        } | null;
+                    };
+                    /** @description Por que ESTE concepto en ESTA ruta. Es lo unico del enlace que pertenece a la ruta: la ficha del concepto la comparten todas las que lo estudien, asi que aqui va el encuadre y no una segunda explicacion. */
+                    context: string;
+                    /** Format: uuid */
+                    id: string;
+                    /** @description Orden dentro del bloque. */
+                    position: number;
+                    /** @description false = se puede saltar sin perder el hilo de la ruta. */
+                    required: boolean;
+                    /** @enum {string} */
+                    role: "primary" | "support";
+                }[];
+                /** Format: uuid */
+                id: string;
+                /** @description Introduccion editorial breve: por que toca abrir estos conceptos ahora. No explica el concepto ni sustituye su ficha. */
+                intro: string;
+                position: number;
+                title: string;
+            }[];
+            totalBlocks: number;
+            totalConcepts: number;
+        };
+        LearningPathSummary: {
+            blockCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: {
+                id: string;
+                username: string;
+            };
+            description: string;
+            /** @enum {string} */
+            difficulty: "beginner" | "intermediate" | "advanced";
+            domain: {
+                code: string;
+                name: string;
+            };
+            estimatedMinutes: number;
+            /** Format: uuid */
+            id: string;
+            learningOutcome: string;
+            prerequisites: string[];
+            slug: string;
+            /** @enum {string} */
+            status: "draft" | "published";
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        Proposal: {
+            author: {
+                id: string;
+                username: string;
+            };
+            /** Format: uuid */
+            baseVersionId: string | null;
+            canEditPayload: boolean;
+            canMerge: boolean;
+            canRebase: boolean;
+            canReview: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            diff: {
+                changes: {
+                    after: (string | string[]) | null;
+                    before: (string | string[]) | null;
+                    field: string;
+                    label: string;
+                }[];
+                summary: string;
+            };
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "create_concept" | "edit_concept" | "deprecate_concept" | "create_relation" | "edit_relation" | "deprecate_relation" | "create_path" | "edit_path";
+            /** @description Entrada efimera: el diff que pidio el autor. No es fuente de verdad ni tras el merge; el estado vigente vive en concept_head -> concept_version. */
+            payload: unknown;
+            reviews: {
+                comment: string | null;
+                /** Format: date-time */
+                createdAt: string;
+                /** @enum {string} */
+                decision: "approve" | "request_changes" | "reject";
+                /** Format: uuid */
+                id: string;
+                reviewer: {
+                    /** Format: uuid */
+                    id: string;
+                    username: string;
+                };
+            }[];
+            /** @enum {string} */
+            status: "open" | "validating" | "changes_requested" | "approved" | "rejected" | "merged";
+            /** Format: uuid */
+            targetConceptId: string | null;
+            targetConceptSlug: string | null;
+            /** Format: uuid */
+            targetPathId: string | null;
+            /** Format: uuid */
+            targetRelationId: string | null;
+            /** @description Resultado de la validacion automatica. errorCount > 0 bloquea la revision y el merge. */
+            validationReport: {
+                /** Format: date-time */
+                checkedAt: string;
+                errorCount: number;
+                ok: boolean;
+                rulesRun: string[];
+                violations: {
+                    context?: {
+                        [key: string]: unknown;
+                    };
+                    message: string;
+                    rule: string;
+                    /** @enum {string} */
+                    severity: "error" | "warning";
+                }[];
+                warningCount: number;
+            } | null;
+            versionState: {
+                /** Format: uuid */
+                baseVersionId: string | null;
+                baseVersionNum: number | null;
+                /** Format: uuid */
+                currentVersionId: string | null;
+                currentVersionNum: number | null;
+                isStale: boolean;
+            };
+        };
+        RelationSummary: {
+            /** Format: uuid */
+            id: string;
+            source: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+                /** @enum {string} */
+                status: "published" | "deprecated";
+            };
+            /** @enum {string} */
+            status: "published" | "deprecated";
+            target: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+                /** @enum {string} */
+                status: "published" | "deprecated";
+            };
+            type: {
+                code: string;
+                label: string;
+            };
+            /** Format: uuid */
+            versionId: string;
+            versionNum: number;
+        };
+        /** @description Resultado de la validacion automatica. errorCount > 0 bloquea la revision y el merge. */
+        ValidationReport: {
+            /** Format: date-time */
+            checkedAt: string;
+            errorCount: number;
+            ok: boolean;
+            rulesRun: string[];
+            violations: {
+                context?: {
+                    [key: string]: unknown;
+                };
+                message: string;
+                rule: string;
+                /** @enum {string} */
+                severity: "error" | "warning";
+            }[];
+            warningCount: number;
+        };
+    };
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export type operations = Record<string, never>;

@@ -3,9 +3,13 @@
  * la mira.
  *
  * Los permisos NO se calculan aqui. El servidor devuelve canReview, canMerge y
- * canEditPayload ya resueltos para el usuario de la cabecera, y la interfaz se
+ * canEditPayload ya resueltos para el usuario de la sesion, y la interfaz se
  * limita a obedecerlos. Replicar las reglas en el cliente seria la forma segura
  * de que acabaran discrepando.
+ *
+ * Sin sesion la propuesta se lee entera — que pide, que dijo el motor, quien la
+ * reviso — y no aparece ninguna accion. Ver como se decide un cambio es parte de
+ * lo que esta plataforma afirma sobre si misma.
  *
  * Cuando una accion no esta disponible se dice POR QUE, en vez de esconder el
  * boton: que un contributor no pueda aprobar, o que nadie pueda aprobar su
@@ -16,11 +20,11 @@ import { api, ApiError, asApiError } from "../api/client.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import type { MergeOutcome, Proposal, ReviewDecision, User } from "../api/types.js";
 import { ValidationReportPanel } from "../components/ValidationReportPanel.js";
+import { ProposalDiff } from "../components/ProposalDiff.js";
 import { hrefFor, navigate } from "../router.js";
 import { KIND_LABEL, STATUS_LABEL, describeTarget } from "../proposalLabels.js";
 
 interface Props {
-  domain: string;
   id: string;
   actingUser: User | null;
 }
@@ -31,7 +35,7 @@ const DECISION_LABEL: Record<ReviewDecision, string> = {
   reject: "Rechazar",
 };
 
-export function ProposalView({ domain, id, actingUser }: Props) {
+export function ProposalView({ id, actingUser }: Props) {
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [comment, setComment] = useState("");
@@ -91,6 +95,8 @@ export function ProposalView({ domain, id, actingUser }: Props) {
       setProposal(result.proposal);
     });
 
+  const rebase = () => run(async () => { setProposal(await api.rebase(id)); });
+
   if (error !== null) {
     return <ErrorNotice title="No se pudo abrir la propuesta" cause={error} />;
   }
@@ -102,9 +108,9 @@ export function ProposalView({ domain, id, actingUser }: Props) {
   const blocked = (proposal.validationReport?.errorCount ?? 0) > 0;
 
   return (
-    <div className="article">
+    <div className="article proposal-detail">
       <div className="article-meta">
-        <a className="article-slug" href={hrefFor({ view: "proposals", domain })}>
+        <a className="article-slug" href={hrefFor({ view: "proposals" })}>
           ← propuestas
         </a>
         <span className={`state state-badge-${proposal.status}`}>
@@ -123,11 +129,11 @@ export function ProposalView({ domain, id, actingUser }: Props) {
         <div className="notice">
           <h2>Fusionada</h2>
           <p>
-            {merged.label} quedo en la version {merged.versionNum} ({merged.status}),
+            {merged.label} quedó en la versión {merged.versionNum} ({merged.status}),
             evento #{merged.eventSeq}.{" "}
             {merged.concept !== undefined && (
               <a
-                href={hrefFor({ view: "article", domain, slug: merged.concept.slug })}
+                href={hrefFor({ view: "article", slug: merged.concept.slug })}
               >
                 Ver el concepto
               </a>
@@ -136,10 +142,25 @@ export function ProposalView({ domain, id, actingUser }: Props) {
         </div>
       )}
 
+      {proposal.versionState.isStale && (
+        <div className="notice is-error" role="alert">
+          <h2>Propuesta obsoleta</h2>
+          <p>Se preparó sobre la versión {proposal.versionState.baseVersionNum ?? "—"}, pero la vigente es la {proposal.versionState.currentVersionNum ?? "—"}. No se puede aprobar ni fusionar hasta actualizar su base.</p>
+          {proposal.canRebase && <button className="button" type="button" disabled={busy} onClick={rebase}>Reaplicar sobre la versión vigente</button>}
+        </div>
+      )}
+
+      <ProposalDiff proposal={proposal} />
+
       <section className="section">
-        <h2 className="section-heading">Validacion automatica</h2>
-        <ValidationReportPanel report={proposal.validationReport} domain={domain} />
-        {!isTerminal && (
+        <h2 className="section-heading">Validación automática</h2>
+        <ValidationReportPanel report={proposal.validationReport} />
+        {/*
+          El informe se lee sin cuenta; volver a calcularlo, no. Reescribe el
+          informe guardado, asi que es una escritura y el backend la rechaza sin
+          sesion: ensenar el boton solo llevaria a un 401.
+        */}
+        {!isTerminal && actingUser !== null && (
           <button
             type="button"
             className="button is-quiet"
@@ -151,22 +172,15 @@ export function ProposalView({ domain, id, actingUser }: Props) {
         )}
       </section>
 
-      <section className="section">
-        <h2 className="section-heading">Lo que pide</h2>
-        <pre className="payload">{JSON.stringify(proposal.payload, null, 2)}</pre>
-        <p className="payload-note">
-          El payload es la entrada de la propuesta, no el estado del grafo. Al
-          fusionar genera una version nueva y deja de consultarse.
-        </p>
-      </section>
+      <details className="section payload-details"><summary>Ver payload técnico</summary><pre className="payload">{JSON.stringify(proposal.payload, null, 2)}</pre></details>
 
       <section className="section">
         <h2 className="section-heading">
-          Revision {proposal.reviews.length > 0 && `· ${proposal.reviews.length}`}
+          Revisión {proposal.reviews.length > 0 && `· ${proposal.reviews.length}`}
         </h2>
 
         {proposal.reviews.length === 0 ? (
-          <p className="empty">Nadie la ha revisado todavia.</p>
+          <p className="empty">Nadie la ha revisado todavía.</p>
         ) : (
           <ul className="reviews">
             {proposal.reviews.map((entry) => (
@@ -192,7 +206,7 @@ export function ProposalView({ domain, id, actingUser }: Props) {
             <p>{actionError.message}</p>
             {actionError.report !== null && (
               <div style={{ marginTop: "1rem" }}>
-                <ValidationReportPanel report={actionError.report} domain={domain} />
+                <ValidationReportPanel report={actionError.report} />
               </div>
             )}
           </div>
@@ -214,10 +228,10 @@ export function ProposalView({ domain, id, actingUser }: Props) {
           <p className="action-note">
             Eres el autor:{" "}
             <a
-              href={hrefFor({ view: "proposals", domain })}
+              href={hrefFor({ view: "proposals" })}
               onClick={(event) => {
                 event.preventDefault();
-                navigate({ view: "proposals", domain });
+                navigate({ view: "proposals" });
               }}
             >
               puedes corregir el payload
@@ -261,7 +275,8 @@ function ReviewActions({
   if (actingUser === null) {
     return (
       <p className="action-note">
-        Elige un usuario en «Actuando como» para revisar o fusionar.
+        Estás viendo la propuesta en solo lectura. Revisar y fusionar exige entrar
+        con una cuenta con rol de revisión.
       </p>
     );
   }
@@ -269,8 +284,7 @@ function ReviewActions({
   if (isAuthor) {
     return (
       <p className="action-note">
-        Es tu propuesta. La revision la hace otra persona: cambia de usuario para
-        probarlo.
+        Es tu propuesta. La revisión la hace otra persona.
       </p>
     );
   }
@@ -297,7 +311,7 @@ function ReviewActions({
           rows={2}
           value={comment}
           onChange={(event) => onComment(event.target.value)}
-          placeholder="Que has mirado, o que hay que corregir"
+          placeholder="Qué has mirado o qué hay que corregir"
         />
       </label>
 
@@ -307,7 +321,7 @@ function ReviewActions({
           className="button is-primary"
           disabled={busy || !proposal.canReview || blocked}
           onClick={() => onReview("approve")}
-          title={blocked ? "La validacion automatica encontro errores" : undefined}
+          title={blocked ? "La validación automática encontró errores" : undefined}
         >
           Aprobar
         </button>
@@ -345,13 +359,13 @@ function ReviewActions({
 
       {blocked ? (
         <p className="action-note">
-          La validacion automatica encontro errores, asi que la propuesta no puede
-          aprobarse. Rechazarla si se puede: no tiene sentido obligar a nadie a
+          La validación automática encontró errores, así que la propuesta no puede
+          aprobarse. Rechazarla sí se puede: no tiene sentido obligar a nadie a
           arreglar algo que se va a descartar.
         </p>
       ) : proposal.status !== "approved" ? (
         <p className="action-note">
-          Fusionar se habilita cuando la propuesta esta aprobada.
+          Fusionar se habilita cuando la propuesta está aprobada.
         </p>
       ) : null}
     </div>

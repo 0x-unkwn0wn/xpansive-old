@@ -14,30 +14,43 @@
 import type { AdjacentRelation } from "../api/types.js";
 import { hrefFor } from "../router.js";
 import { styleFor, type RelationStyleMap } from "../relationStyle.js";
+import { useI18n } from "../i18n.js";
+
+const ENGLISH_RELATIONS: Record<string, [string, string]> = {
+  alternative_to: ["is an alternative to", "is an alternative to"], compares_with: ["compares with", "compares with"], encapsulated_by: ["is encapsulated by", "encapsulates"], encapsulates: ["encapsulates", "is encapsulated by"], exposed_by: ["is exposed by", "exposes"], exposes: ["exposes", "is exposed by"], hosts: ["hosts", "is hosted by"], implements: ["implements", "is implemented by"], part_of: ["is part of", "contains"], preceded_by: ["is preceded by", "precedes"], produced_by: ["is produced by", "produces"], produces: ["produces", "is produced by"], required_by: ["is required by", "requires"], requires: ["requires", "is required by"], runs_on: ["runs on", "runs"], secured_by: ["is secured by", "secures"], secures: ["secures", "is secured by"], succeeds: ["succeeds", "is succeeded by"], uses: ["uses", "is used by"],
+};
 
 interface Props {
-  domain: string;
   relation: AdjacentRelation;
   styles: RelationStyleMap;
 }
 
-export function Connection({ domain, relation, styles }: Props) {
+export function Connection({ relation, styles }: Props) {
+  const { locale } = useI18n();
   const style = styleFor(styles, relation.type.code);
   const outgoing = relation.direction === "outgoing";
+
+  // Aqui habia que distinguir si la arista cruzaba de dominio, para cualificar
+  // el slug y componer bien el enlace. Con un solo catalogo no hay cruce que
+  // senalar: el slug identifica al otro extremo y punto.
 
   // Al mirar una arista entrante, el verbo correcto es el del tipo inverso.
   // Si el tipo no declara inversa, se marca la direccion con un prefijo en vez
   // de mentir con el verbo directo.
-  const verb = outgoing
-    ? style.label
-    : (style.inverseLabel ?? `← ${style.label}`);
+  const english = ENGLISH_RELATIONS[relation.type.code];
+  const verb = locale === "en" && english !== undefined
+    ? english[outgoing ? 0 : 1]
+    : outgoing ? style.label : (style.inverseLabel ?? `← ${style.label}`);
 
   const markerId = `arrow-${style.code}-${outgoing ? "out" : "in"}`;
 
   return (
     <a
-      className={`connection${relation.other.status === "deprecated" ? " is-deprecated" : ""}`}
-      href={hrefFor({ view: "article", domain, slug: relation.other.slug })}
+      className={
+        `connection` +
+        `${relation.other.status === "deprecated" ? " is-deprecated" : ""}`
+      }
+      href={hrefFor({ view: "article", slug: relation.other.slug })}
       title={`${relation.other.name} · ${style.code}`}
     >
       <span className="connection-verb" style={{ color: style.color }}>

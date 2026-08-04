@@ -48,6 +48,7 @@ export interface RuleContext {
     authorId: string;
     targetConceptId: string | null;
     targetRelationId: string | null;
+    targetPathId?: string | null;
     payload: unknown;
   };
 }

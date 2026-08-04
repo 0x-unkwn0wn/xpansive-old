@@ -1,5 +1,5 @@
 /**
- * LAS SEIS REGLAS CORE DE LA SECCION 5.
+ * LAS REGLAS CORE DE LA SECCION 5 QUE HABLAN DEL GRAFO.
  *
  * Mapeo con el enunciado, para que se pueda auditar de un vistazo:
  *
@@ -9,12 +9,20 @@
  *   4. Cardinalidad       -> relation_respects_cardinality
  *   5. Huerfano           -> relation_endpoints_usable (rules/relation.ts) +
  *                            concept_deprecate_has_no_relations (rules/concept.ts)
- *   6. Coherencia dominio -> relation_domain_coherent
+ *   6. Coherencia dominio -> RETIRADA en la 0014. Ver mas abajo.
+ *
+ * **Por que ya no hay regla 6.** Afirmaba que los extremos y el tipo de una
+ * arista vivian en el mismo dominio; la 0012 la reescribio para admitir el cruce
+ * a cambio de exigir vocabulario generico. Con conceptos globales no hay dos
+ * lados: toda arista une dos conceptos del mismo catalogo y todo tipo vale en
+ * cualquier parte. La regla no se relaja, se queda sin nada que comprobar, y
+ * dejarla como una funcion que siempre devuelve `[]` seria peor que retirarla —
+ * sugeriria una frontera que ya no existe.
  *
  * Las reglas 3 y 4 son las unicas que no tienen ninguna red en la base de datos:
  * nada en el DDL impide un ciclo ni una violacion de one-to-one. Las demas
- * tienen indice o trigger detras, pero se comprueban aqui igual para avisar al
- * autor al proponer, en vez de dejarle descubrirlo al fusionar.
+ * tienen indice detras, pero se comprueban aqui igual para avisar al autor al
+ * proponer, en vez de dejarle descubrirlo al fusionar.
  *
  * Todas son reglas del MOTOR: hablan de aristas, tipos y cardinalidades, nunca
  * de informatica.
@@ -22,7 +30,7 @@
 import { sql } from "kysely";
 import type { Kysely } from "kysely";
 import type { Database } from "../../db/schema.js";
-import { getDomainByCode, findConceptBySlug } from "../../engine/concepts.js";
+import { findConceptBySlug } from "../../engine/concepts.js";
 import {
   parseCreateRelationPayload,
   parseEditRelationPayload,
@@ -43,7 +51,6 @@ import type { Rule, RuleContext, Violation } from "../types.js";
  * razonan sobre esta arista efectiva, no sobre lo que el autor escribio.
  */
 interface ProposedEdge {
-  domainId: string;
   sourceConceptId: string;
   targetConceptId: string;
   type: RelationTypeRef;
@@ -58,17 +65,10 @@ async function resolveProposedEdge(
   if (proposal.kind === "create_relation") {
     const payload = parseCreateRelationPayload(proposal.payload);
 
-    let domainId: string;
-    try {
-      domainId = (await getDomainByCode(db, payload.domain)).id;
-    } catch {
-      return undefined;
-    }
-
     const [source, target, type] = await Promise.all([
-      findConceptBySlug(db, domainId, payload.sourceSlug),
-      findConceptBySlug(db, domainId, payload.targetSlug),
-      findRelationTypeByCode(db, domainId, payload.relationType),
+      findConceptBySlug(db, payload.sourceSlug),
+      findConceptBySlug(db, payload.targetSlug),
+      findRelationTypeByCode(db, payload.relationType),
     ]);
 
     // Lo reportan relation_endpoints_usable y relation_type_resolvable; aqui
@@ -78,7 +78,6 @@ async function resolveProposedEdge(
     }
 
     return {
-      domainId,
       sourceConceptId: source.id,
       targetConceptId: target.id,
       type,
@@ -97,12 +96,11 @@ async function resolveProposedEdge(
   const type =
     payload.relationType === undefined
       ? await getRelationTypeById(db, current.relationTypeId)
-      : await findRelationTypeByCode(db, current.domainId, payload.relationType);
+      : await findRelationTypeByCode(db, payload.relationType);
 
   if (type === undefined) return undefined;
 
   return {
-    domainId: current.domainId,
     sourceConceptId: current.sourceConceptId,
     targetConceptId: current.targetConceptId,
     type,
@@ -228,6 +226,11 @@ const notSelfRelation: Rule = {
     const target = raw["targetSlug"];
 
     if (typeof source !== "string" || typeof target !== "string") return [];
+
+    // El slug vuelve a bastar. La 0012 habia tenido que comparar tambien el
+    // dominio, porque "test/alfa" y "otro/alfa" eran conceptos distintos y
+    // conectarlos era legitimo; con unicidad global, dos slugs iguales son el
+    // mismo concepto y no hay caso que salvar.
     if (source !== target) return [];
 
     return [
@@ -392,98 +395,9 @@ const respectsCardinality: Rule = {
   },
 };
 
-// ============================================================
-// Regla 6 — Coherencia de dominio
-// ============================================================
-
-/**
- * Los dos extremos y el tipo tienen que vivir en el mismo dominio.
- *
- * El trigger `check_relation_domain` ya lo fuerza en base de datos; el enunciado
- * pide explicitamente que la API lo reporte como error legible y no como un 500
- * crudo de Postgres. Se comprueba aqui para avisar al proponer, y
- * `translateDatabaseError` cubre el caso de que el trigger salte igualmente.
- */
-const domainCoherent: Rule = {
-  name: "relation_domain_coherent",
-  appliesTo: GRAPH_KINDS,
-  description:
-    "Origen, destino y tipo de relacion deben pertenecer al mismo dominio " +
-    "(el tipo puede ser generico del motor).",
-  async run(context) {
-    const { db, proposal } = context;
-
-    // No se usa resolveProposedEdge: esta regla tiene que poder ver justo el caso
-    // que aquel descarta, el de un extremo que no pertenece al dominio.
-    if (proposal.kind !== "create_relation") return [];
-    const payload = parseCreateRelationPayload(proposal.payload);
-
-    let domainId: string;
-    try {
-      domainId = (await getDomainByCode(db, payload.domain)).id;
-    } catch {
-      return [];
-    }
-
-    const violations: Violation[] = [];
-
-    for (const [role, slug] of [
-      ["origen", payload.sourceSlug],
-      ["destino", payload.targetSlug],
-    ] as const) {
-      const elsewhere = await db
-        .selectFrom("concept as c")
-        .innerJoin("domain as d", "d.id", "c.domain_id")
-        .select(["d.code as domainCode"])
-        .where("c.slug", "=", slug)
-        .where("c.domain_id", "!=", domainId)
-        .executeTakeFirst();
-
-      const here = await findConceptBySlug(db, domainId, slug);
-      if (here !== undefined || elsewhere === undefined) continue;
-
-      violations.push({
-        rule: "relation_domain_coherent",
-        severity: "error",
-        message:
-          `El concepto ${role} "${slug}" pertenece al dominio "${elsewhere.domainCode}", ` +
-          `no a "${payload.domain}". Una relacion no puede cruzar dominios.`,
-        context: { role, slug, foundIn: elsewhere.domainCode, expected: payload.domain },
-      });
-    }
-
-    const type = await db
-      .selectFrom("relation_type as rt")
-      .innerJoin("domain as d", "d.id", "rt.domain_id")
-      .select("d.code as domainCode")
-      .where("rt.code", "=", payload.relationType)
-      .where("rt.domain_id", "!=", domainId)
-      .executeTakeFirst();
-
-    const typeHere = await findRelationTypeByCode(db, domainId, payload.relationType);
-    if (typeHere === undefined && type !== undefined) {
-      violations.push({
-        rule: "relation_domain_coherent",
-        severity: "error",
-        message:
-          `El tipo de relacion "${payload.relationType}" pertenece al dominio ` +
-          `"${type.domainCode}", no a "${payload.domain}".`,
-        context: {
-          relationType: payload.relationType,
-          foundIn: type.domainCode,
-          expected: payload.domain,
-        },
-      });
-    }
-
-    return violations;
-  },
-};
-
 export const relationCoreRules: readonly Rule[] = [
   notDuplicated,
   notSelfRelation,
   noIllegalCycle,
   respectsCardinality,
-  domainCoherent,
 ];

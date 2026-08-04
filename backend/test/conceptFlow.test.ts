@@ -78,7 +78,7 @@ describe("apertura de propuestas", () => {
     const failure = await failsWith(() =>
       createProposal(fx.users.author, {
         kind: "create_concept",
-        payload: { domain: fx.domainCode, slug: "MAYUSCULAS", name: "X", kind: "widget" },
+        payload: { slug: "MAYUSCULAS", name: "X", kind: "widget" },
       }),
     );
 
@@ -102,7 +102,6 @@ describe("apertura de propuestas", () => {
       createProposal(fx.users.author, {
         kind: "edit_concept",
         payload: { summary: "Un resumen cualquiera y suficientemente largo." },
-        domain: fx.domainCode,
         targetSlug: "no-existe",
       }),
     );
@@ -275,7 +274,7 @@ describe("merge de una creacion", () => {
     expect(result.merged.fromVersionId).toBeNull();
     expect(result.proposal.status).toBe("merged");
 
-    const detail = await getConceptDetail(db, fx.domainId, "publicado");
+    const detail = await getConceptDetail(db, "publicado");
     expect(detail.versionNum).toBe(1);
     expect(detail.sources).toHaveLength(1);
 
@@ -293,7 +292,7 @@ describe("merge de una creacion", () => {
     });
     await mergeProposal(proposal.id, fx.users.reviewer);
 
-    const detail = await getConceptDetail(db, fx.domainId, "credito");
+    const detail = await getConceptDetail(db, "credito");
     expect(detail.createdBy.username).toBe("autor");
   });
 
@@ -339,7 +338,7 @@ describe("merge de una creacion", () => {
     });
     await mergeProposal(proposal.id, fx.users.reviewer);
 
-    const detail = await getConceptDetail(db, fx.domainId, "con-fuente-nueva");
+    const detail = await getConceptDetail(db, "con-fuente-nueva");
     expect(detail.sources.map((s) => s.title)).toContain("Especificacion inventada");
   });
 });
@@ -356,7 +355,6 @@ describe("merge de una edicion", () => {
     const proposal = await createProposal(fx.users.otherAuthor, {
       kind: "edit_concept",
       payload,
-      domain: fx.domainCode,
       targetSlug: "evoluciona",
     });
     await submitReview(proposal.id, fx.users.reviewer, {
@@ -398,7 +396,7 @@ describe("merge de una edicion", () => {
 
   it("arrastra la evidencia a la version nueva", async () => {
     const result = await publishThenEdit({ name: "Nombre v2" });
-    const detail = await getConceptDetail(db, fx.domainId, "evoluciona");
+    const detail = await getConceptDetail(db, "evoluciona");
 
     expect(detail.versionNum).toBe(2);
     expect(detail.sources).toHaveLength(1);
@@ -443,7 +441,6 @@ describe("merge de una deprecacion", () => {
     const proposal = await createProposal(fx.users.author, {
       kind: "deprecate_concept",
       payload: { reason: "Sustituido por algo mejor y con mejor soporte." },
-      domain: fx.domainCode,
       targetSlug: "a-deprecar",
     });
     await submitReview(proposal.id, fx.users.reviewer, {
@@ -455,7 +452,7 @@ describe("merge de una deprecacion", () => {
     expect(result.merged.status).toBe("deprecated");
     expect(result.merged.versionNum).toBe(2);
 
-    const detail = await getConceptDetail(db, fx.domainId, "a-deprecar");
+    const detail = await getConceptDetail(db, "a-deprecar");
     expect(detail.status).toBe("deprecated");
     expect(detail.name).toBe("Se va");
     // Se conservan las fuentes: deprecar no borra la historia.
@@ -510,7 +507,7 @@ describe("revalidacion al fusionar", () => {
 });
 
 describe("log de eventos", () => {
-  it("numera los eventos de forma densa y creciente dentro del dominio", async () => {
+  it("numera los eventos de forma densa y creciente", async () => {
     for (const slug of ["uno", "dos", "tres"]) {
       const proposal = await openCreateProposal({ slug, name: slug });
       await submitReview(proposal.id, fx.users.reviewer, {
@@ -522,35 +519,39 @@ describe("log de eventos", () => {
 
     const events = await db
       .selectFrom("graph_event")
-      .select(["event_seq", "domain_id"])
-      .where("domain_id", "=", fx.domainId)
+      .select("event_seq")
       .orderBy("event_seq", "asc")
       .execute();
 
     expect(events.map((e) => Number(e.event_seq))).toEqual([1, 2, 3]);
   });
 
-  it("cada dominio lleva su propia numeracion", async () => {
-    const proposal = await openCreateProposal({ slug: "en-test" });
+  /**
+   * Sustituye a "cada dominio lleva su propia numeracion" (0012).
+   *
+   * Aquel test comprobaba que dos dominios arrancaban cada uno en 1, porque el
+   * log estaba particionado y cada grafo debia poder reconstruirse solo. Con un
+   * unico catalogo eso deja de tener sentido: hay una historia, y su numeracion
+   * es una. Que la secuencia siga siendo DENSA es lo que sigue importando, y es
+   * lo que se comprueba ahora al mezclar dos caminos de escritura.
+   */
+  it("la secuencia es unica para todo el grafo, venga de donde venga el merge", async () => {
+    const proposal = await openCreateProposal({ slug: "por-el-flujo" });
     await submitReview(proposal.id, fx.users.reviewer, {
       decision: "approve",
       comment: undefined,
     });
     await mergeProposal(proposal.id, fx.users.reviewer);
 
-    // El fixture del otro dominio arranca su propia secuencia en 1.
-    await publishConcept(fx, { slug: "en-otro", domainId: fx.otherDomainId });
+    await publishConcept(fx, { slug: "por-fixture" });
 
-    const perDomain = await db
+    const events = await db
       .selectFrom("graph_event")
-      .select(["domain_id", "event_seq"])
+      .select("event_seq")
       .orderBy("event_seq", "asc")
       .execute();
 
-    const test = perDomain.filter((e) => e.domain_id === fx.domainId);
-    const other = perDomain.filter((e) => e.domain_id === fx.otherDomainId);
-    expect(test.map((e) => Number(e.event_seq))).toEqual([1]);
-    expect(other.map((e) => Number(e.event_seq))).toEqual([1]);
+    expect(events.map((e) => Number(e.event_seq))).toEqual([1, 2]);
   });
 });
 
@@ -564,7 +565,6 @@ describe("estado superseded en conceptos", () => {
     const proposal = await createProposal(fx.users.otherAuthor, {
       kind: "edit_concept",
       payload: { name: "v2" },
-      domain: fx.domainCode,
       targetSlug: "evoluciona",
     });
     await submitReview(proposal.id, fx.users.reviewer, {
@@ -592,7 +592,6 @@ describe("estado superseded en conceptos", () => {
       const proposal = await createProposal(fx.users.author, {
         kind: "edit_concept",
         payload: { name },
-        domain: fx.domainCode,
         targetSlug: "unico",
       });
       await submitReview(proposal.id, fx.users.reviewer, {
@@ -632,7 +631,6 @@ describe("estado superseded en conceptos", () => {
     const proposal = await createProposal(fx.users.author, {
       kind: "deprecate_concept",
       payload: { reason: "Resulto ser un duplicado de otro concepto." },
-      domain: fx.domainCode,
       targetSlug: "se-retira",
     });
     await submitReview(proposal.id, fx.users.reviewer, {
@@ -652,7 +650,7 @@ describe("estado superseded en conceptos", () => {
       { version_num: 2, status: "deprecated" },
     ]);
 
-    const detail = await getConceptDetail(db, fx.domainId, "se-retira");
+    const detail = await getConceptDetail(db, "se-retira");
     expect(detail.status).toBe("deprecated");
   });
 });
@@ -663,7 +661,6 @@ describe("regla concept_deprecate_has_no_relations", () => {
     const proposal = await createProposal(fx.users.author, {
       kind: "deprecate_concept",
       payload: { reason: "Ya no aporta nada al dominio." },
-      domain: fx.domainCode,
       targetSlug: "suelto",
     });
 
@@ -686,7 +683,6 @@ describe("regla concept_deprecate_has_no_relations", () => {
     const proposal = await createProposal(fx.users.author, {
       kind: "deprecate_concept",
       payload: { reason: "Se quiere retirar aunque tenga dependencias vivas." },
-      domain: fx.domainCode,
       targetSlug: "central",
     });
 
@@ -722,7 +718,6 @@ describe("regla concept_deprecate_has_no_relations", () => {
     const proposal = await createProposal(fx.users.author, {
       kind: "deprecate_concept",
       payload: { reason: "Se quiere retirar aunque tenga dependencias vivas." },
-      domain: fx.domainCode,
       targetSlug: "central",
     });
 
@@ -744,7 +739,6 @@ describe("regla concept_deprecate_has_no_relations", () => {
     const proposal = await createProposal(fx.users.author, {
       kind: "deprecate_concept",
       payload: { reason: "Sus dependencias ya se retiraron antes." },
-      domain: fx.domainCode,
       targetSlug: "central",
     });
     expect(proposal.validationReport?.ok).toBe(true);

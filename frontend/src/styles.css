@@ -7,15 +7,26 @@
  * son informacion, y competir con ellas repartiendo cuadros por la pantalla solo
  * restaba legibilidad al texto.
  *
- * Decision tipografica: la monoespaciada es la voz PRINCIPAL, no la de apoyo.
- * En este modelo cada concepto tiene un `slug` que es su identidad real y
- * permanente, y los tipos de relacion, los estados y los numeros de version son
- * identificadores de maquina. Componerlos en monoespaciada no es decoracion:
- * es decir la verdad sobre que son. La prosa (resumen y cuerpo) usa la sans,
- * porque eso si lo escribe una persona para otra.
+ * La condensada es la voz de navegación y titulares; Inter unifica lectura,
+ * controles, metadatos e identificadores para evitar saltos tipográficos.
  */
 
 :root {
+  /*
+   * La interfaz es oscura, y hay que DECIRSELO al navegador.
+   *
+   * Sin esto, todo lo que dibuja el navegador y no la hoja de estilos —el
+   * desplegable de un `select`, las barras de desplazamiento, el calendario de
+   * un input de fecha— se pinta con el esquema claro por defecto. El control
+   * cerrado se ve bien porque lo estilamos nosotros; el popup que se abre
+   * encima, no, y ahi aparecia texto gris ilegible.
+   *
+   * Es una linea y arregla todos los controles nativos a la vez, presentes y
+   * futuros. Colorear cada `option` a mano habria tapado este caso y dejado los
+   * siguientes.
+   */
+  color-scheme: dark;
+
   /* Base: grafito frio, como una consola de operaciones en penumbra. */
   --ground: #080b0f;
   --panel: #0e1319;
@@ -38,8 +49,10 @@
 
   --focus: #58b7c4;
 
-  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo,
-    Consolas, monospace;
+  /* Alias conservado para no reescribir cada selector histórico: visualmente
+     ya no es monoespaciada; toda esa capa utiliza también Inter. */
+  --mono: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
   --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     system-ui, sans-serif;
 
@@ -49,6 +62,20 @@
 
 * {
   box-sizing: border-box;
+}
+
+/*
+ * Refuerzo de `color-scheme` para las opciones de un desplegable.
+ *
+ * Chrome y Firefox en Windows y Linux pintan el popup a partir del `select`, y
+ * si este es transparente el resultado depende de lo que haya debajo. Fijarlo
+ * aqui, en una regla global y no por componente, hace que cualquier `select`
+ * futuro nazca legible. Safari ignora estas dos propiedades y se queda con lo
+ * que le dice `color-scheme`, que ya es correcto.
+ */
+option {
+  background-color: var(--panel);
+  color: var(--ink);
 }
 
 html,
@@ -158,10 +185,10 @@ button {
 }
 
 .wordmark {
-  font-family: var(--mono);
-  font-size: 0.8rem;
+  font-family: var(--display);
+  font-size: 0.92rem;
   font-weight: 600;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.3em;
   text-transform: uppercase;
   color: var(--ink);
   text-decoration: none;
@@ -184,31 +211,29 @@ button {
 }
 
 .navlink {
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-family: var(--display);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
   padding: 0.4rem 0.7rem;
-  border-radius: var(--radius);
   text-decoration: none;
   color: var(--ink-dim);
-  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
 }
 
 .navlink:hover {
   color: var(--ink);
-  background: var(--panel-raised);
+  border-bottom-color: var(--rule-bright);
 }
 
 .navlink[aria-current="page"] {
   color: var(--ink);
-  border-color: var(--rule-bright);
-  background: var(--panel);
-  box-shadow: inset 0 -1px 0 var(--focus);
+  border-bottom-color: var(--focus);
 }
 
 /* ============================================================
-   Selector de usuario
+   Sesion
    ============================================================ */
 
 .actor {
@@ -216,6 +241,8 @@ button {
   align-items: center;
   gap: 0.6rem;
   min-width: 0;
+  /* Ancla del formulario de entrada, que se despliega debajo. */
+  position: relative;
 }
 
 .actor-label {
@@ -227,16 +254,56 @@ button {
   white-space: nowrap;
 }
 
-.actor select {
+/* Monoespaciada porque un nombre de usuario es un identificador, no prosa. */
+.actor-name {
   font-family: var(--mono);
   font-size: 0.8rem;
-  min-width: 0;
-  max-width: 42vw;
-  background: var(--panel-raised);
   color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 22vw;
+  text-decoration: none;
+}
+
+.actor-name:hover { color: var(--focus); }
+
+/* El formulario cuelga de la cabecera en vez de ocupar una pagina propia:
+   entrar no es un destino, es un tramite para seguir donde ya estabas. */
+.login {
+  position: absolute;
+  top: calc(100% + 0.6rem);
+  right: 0;
+  z-index: 20;
+  width: min(20rem, 90vw);
+  padding: 1.1rem 1.2rem 0.9rem;
+  background: var(--panel-raised);
   border: 1px solid var(--rule-bright);
   border-radius: var(--radius);
-  padding: 0.35rem 0.5rem;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+}
+
+.login .field {
+  margin-bottom: 0.9rem;
+}
+
+.login-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.login-error {
+  margin: 0 0 0.8rem;
+  font-size: 0.82rem;
+  color: var(--state-deprecated);
+}
+
+.login-note {
+  margin: 0.9rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--ink-faint);
 }
 
 .role-chip {
@@ -273,20 +340,74 @@ button {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+  transition: grid-template-columns 180ms ease;
+}
+
+.layout.sidebar-collapsed {
+  grid-template-columns: 46px minmax(0, 1fr);
 }
 
 .sidebar {
   border-right: 1px solid var(--rule-bright);
   background: rgba(14, 19, 25, 0.72);
   overflow-y: auto;
-  padding: 1rem 0 3rem;
+  padding: 0.65rem 0 3rem;
+  min-width: 0;
+}
+
+.sidebar-toggle {
+  display: flex;
+  width: calc(100% - 1rem);
+  min-height: 2rem;
+  margin: 0 0.5rem 0.65rem;
+  padding: 0.3rem 0.55rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.sidebar-toggle:hover,
+.sidebar-toggle:focus-visible {
+  border-color: var(--rule-bright);
+  color: var(--focus);
+  background: var(--panel-raised);
+}
+
+.sidebar-toggle > span:first-child {
+  color: var(--focus);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.sidebar.is-collapsed .sidebar-toggle {
+  width: 32px;
+  margin-inline: 7px;
+  padding-inline: 0;
+  justify-content: center;
+}
+
+.sidebar.is-collapsed .sidebar-toggle-label {
+  display: none;
+}
+
+.sidebar-content {
+  min-width: 280px;
 }
 
 .search {
   padding: 0 1rem 0.75rem;
 }
 
-.search input {
+.search input,
+.sidebar-filter select {
   width: 100%;
   font-family: var(--mono);
   font-size: 0.82rem;
@@ -554,6 +675,17 @@ button {
   text-decoration: line-through;
 }
 
+/*
+ * Arista que sale del dominio. El slug ya viaja cualificado ("/sec/mitm"), asi
+ * que aqui solo hace falta que el ojo lo distinga sin leerlo: se marca el prefijo
+ * y se deja el nombre intacto, porque el destino sigue siendo un concepto normal
+ * y no un estado degradado como la deprecacion.
+ */
+.connection.is-cross-domain .connection-target .slug {
+  color: var(--accent, #58b7c4);
+  opacity: 0.85;
+}
+
 /* ============================================================
    Fuentes
    ============================================================ */
@@ -673,6 +805,104 @@ button {
   position: relative;
 }
 
+.map-controls {
+  position: absolute;
+  z-index: 4;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.5rem;
+  background: color-mix(in srgb, var(--ground) 92%, transparent);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  box-shadow: 0 5px 24px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(6px);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+}
+
+.map-control-buttons {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.map-controls button {
+  min-height: 1.9rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.map-controls button:hover,
+.map-controls button:focus-visible {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+
+.map-separation,
+.map-label-mode,
+.map-area-filter,
+.map-minimum-degree,
+.map-focus-control,
+.map-focus-control label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ink-dim);
+}
+
+.map-separation input {
+  width: 8rem;
+  accent-color: var(--focus);
+}
+
+.map-separation output {
+  min-width: 1.5rem;
+  color: var(--focus);
+  text-align: right;
+}
+
+.map-label-mode select,
+.map-area-filter select,
+.map-minimum-degree select,
+.map-focus-control select,
+.map-focus-control input {
+  min-height: 1.9rem;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.map-focus-control input { width: 10rem; padding: 0.25rem 0.45rem; }
+
+.route-metadata-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.route-card-meta { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.85rem; }
+.route-card-meta span { border-left: 2px solid var(--focus); padding-left: 0.45rem; color: var(--ink-dim); font-size: 0.78rem; }
+.route-brief { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0 2rem; padding: 1.25rem; border-block: 1px solid var(--rule-bright); }
+.route-brief p, .route-brief ul { margin: 0.4rem 0 0; color: var(--ink-dim); }
+.area-hero { display: flex; justify-content: space-between; align-items: end; gap: 2rem; padding: 2rem 0 1rem; }
+.area-hero h1 { margin: 0.35rem 0; }
+.area-stats { max-width: 36rem; }
+.area-concepts { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.65rem; }
+.area-concepts a { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.8rem; border-bottom: 1px solid var(--rule-bright); color: var(--ink); text-decoration: none; }
+.area-concepts a:hover { border-color: var(--focus); color: var(--focus); }
+.area-concepts span { color: var(--ink-dim); font-size: 0.76rem; }
+
+@media (max-width: 720px) {
+  .route-metadata-fields, .route-brief { grid-template-columns: 1fr; }
+  .area-hero { align-items: start; flex-direction: column; }
+}
+
 .map-legend {
   border-left: 1px solid var(--rule-bright);
   background: rgba(14, 19, 25, 0.72);
@@ -754,7 +984,7 @@ button {
    ============================================================ */
 
 .overview {
-  max-width: 72ch;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 3.5rem 2rem 6rem;
 }
@@ -803,6 +1033,246 @@ button {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-faint);
+}
+
+.home-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(250px, 0.75fr);
+  gap: clamp(2rem, 6vw, 5rem);
+  align-items: center;
+  padding: clamp(2rem, 5vw, 4.5rem);
+  border: 1px solid var(--rule-bright);
+  background:
+    radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--focus) 13%, transparent), transparent 32%),
+    linear-gradient(145deg, var(--panel-raised), var(--panel));
+  overflow: hidden;
+}
+
+.home-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.14;
+  background-image:
+    linear-gradient(var(--rule-bright) 1px, transparent 1px),
+    linear-gradient(90deg, var(--rule-bright) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(90deg, transparent 35%, black);
+}
+
+.home-hero-copy,
+.home-model { position: relative; z-index: 1; }
+
+.home-eyebrow {
+  margin: 0 0 0.8rem;
+  color: var(--focus);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+
+.overview .home-hero h1 {
+  max-width: 16ch;
+  font-family: var(--sans);
+  font-size: clamp(2.25rem, 5vw, 4.3rem);
+  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+  text-transform: none;
+  margin: 0 0 1.4rem;
+}
+
+.home-hero .overview-lede {
+  max-width: 62ch;
+  margin-bottom: 1.8rem;
+  line-height: 1.65;
+}
+
+.home-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+
+.home-action {
+  display: inline-flex;
+  min-height: 2.65rem;
+  align-items: center;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--rule-bright);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ground) 70%, transparent);
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  text-decoration: none;
+}
+
+.home-action:hover,
+.home-action:focus-visible { border-color: var(--focus); background: var(--panel-raised); }
+.home-action.is-primary { border-color: var(--focus); color: var(--ground); background: var(--focus); }
+
+.home-model {
+  --model-rail: 1.2rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  padding-block: 0.4rem;
+}
+.home-model::before {
+  content: "";
+  position: absolute;
+  top: 1.25rem;
+  bottom: 1.25rem;
+  left: var(--model-rail);
+  width: 1px;
+  background: linear-gradient(var(--focus), var(--rule-bright) 48%, var(--ink-faint));
+}
+.home-model-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: center;
+}
+.home-model-marker {
+  position: relative;
+  z-index: 1;
+  width: 2.4rem;
+  height: 2.4rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--ink-faint);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--rule-bright);
+  font-family: var(--mono);
+  font-size: 0.58rem;
+}
+.home-model-step.is-concept .home-model-marker {
+  color: var(--ground);
+  background: var(--focus);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--focus) 24%, transparent);
+}
+.home-model-step strong {
+  display: block;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 550;
+}
+.home-model-step small {
+  display: block;
+  margin-top: 0.16rem;
+  color: var(--ink-dim);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+.home-model-relation {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  margin: 0.8rem 0 0.8rem 3.25rem;
+  padding: 0.16rem 0.45rem;
+  color: var(--ink-faint);
+  background: var(--panel);
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  line-height: 1.35;
+}
+
+.home-introduction { margin-top: 4rem; }
+.home-section-heading h2 { margin: 0 0 1.5rem; font-family: var(--sans); font-size: clamp(1.55rem, 3vw, 2.25rem); letter-spacing: -0.035em; }
+.home-guide-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--rule-bright); background: var(--rule-bright); }
+.home-guide-card { min-width: 0; padding: 1.25rem; background: var(--panel); }
+.home-guide-number { color: var(--focus); font-family: var(--mono); font-size: 0.68rem; }
+.home-guide-card h3 { margin: 1.8rem 0 0.6rem; font-family: var(--sans); font-size: 1.05rem; }
+.home-guide-card p { margin: 0; color: var(--ink-dim); font-size: 0.88rem; line-height: 1.6; }
+
+.home-principles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2rem; margin: 3rem 0; padding: 1.4rem 0; border-block: 1px solid var(--rule-bright); }
+.home-principles p { margin: 0; color: var(--ink-dim); font-size: 0.84rem; line-height: 1.55; }
+.home-principles strong { display: block; margin-bottom: 0.25rem; color: var(--ink); }
+
+@media (max-width: 800px) {
+  .home-hero { grid-template-columns: 1fr; }
+  .home-model { max-width: 420px; }
+  .home-guide-grid, .home-principles { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 520px) {
+  .overview { padding: 1rem 0.8rem 4rem; }
+  .home-hero { padding: 1.4rem; }
+  .home-actions { flex-direction: column; }
+  .home-action { justify-content: center; }
+}
+
+.catalog-areas {
+  margin-top: 2.5rem;
+}
+
+.section-note {
+  margin: -0.35rem 0 1rem;
+  color: var(--ink-faint);
+  font-size: 0.86rem;
+}
+
+.area-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.area-card {
+  min-height: 12rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1rem;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--panel);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+}
+
+.area-card:hover,
+.area-card:focus-visible {
+  border-color: var(--focus);
+  background: var(--panel-raised);
+}
+
+.area-card-code,
+.area-card-metrics,
+.area-card-action {
+  font-family: var(--mono);
+}
+
+.area-card-code {
+  color: var(--focus);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.area-card strong {
+  font-size: 1.05rem;
+}
+
+.area-card-description {
+  flex: 1;
+  color: var(--ink-dim);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.area-card-metrics {
+  color: var(--ink-faint);
+  font-size: 0.7rem;
+}
+
+.area-card-action {
+  color: var(--focus);
+  font-size: 0.74rem;
 }
 
 .events {
@@ -894,6 +1364,7 @@ button {
 
 @media (max-width: 900px) {
   .layout,
+  .layout.sidebar-collapsed,
   .map {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -948,8 +1419,8 @@ button {
     font-size: 0.66rem;
   }
 
-  .actor select {
-    max-width: 34vw;
+  .actor-name {
+    max-width: 26vw;
   }
 
   .actor-label {
@@ -975,6 +1446,7 @@ button {
   .connection-target .slug {
     display: none;
   }
+
 }
 
 /* ============================================================
@@ -993,6 +1465,9 @@ button {
   color: var(--ink);
   text-decoration: none;
   cursor: pointer;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
   transition: border-color 120ms ease, background-color 120ms ease,
     color 120ms ease;
 }
@@ -1043,6 +1518,1145 @@ button {
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+}
+
+.page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.page-heading > div {
+  min-width: 0;
+}
+
+.page-heading > .button {
+  flex: 0 0 auto;
+}
+
+.page-heading .overview-lede {
+  margin-bottom: 0;
+}
+
+/*
+ * De donde venias, arriba del todo en la ficha. No es informacion del concepto,
+ * asi que se compone como una miga de pan y no como un panel: una linea, sin
+ * fondo, sin marco y sin nada que compita con el titulo que hay debajo.
+ */
+.route-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+}
+
+.route-trail a {
+  color: var(--ink-dim);
+  text-decoration: none;
+}
+
+.route-trail a:hover {
+  color: var(--focus);
+}
+
+.route-trail span {
+  color: var(--ink-faint);
+}
+
+.route-trail-here {
+  color: var(--ink);
+}
+
+.route-detail {
+  max-width: min(86ch, 100%);
+}
+
+.route-detail .page-heading {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 2.5rem;
+  padding-bottom: 1.5rem;
+}
+
+.route-detail .article-title {
+  max-width: 14ch;
+  letter-spacing: 0;
+  margin-top: 1.25rem;
+}
+
+.route-detail .article-summary {
+  max-width: 58ch;
+  margin-bottom: 0;
+}
+
+.route-cards {
+  display: grid;
+  gap: 1rem;
+}
+
+.route-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  padding: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--rule-bright);
+}
+
+.route-card h3 {
+  margin: 0 0 0.35rem;
+  font-family: var(--mono);
+  font-size: 0.95rem;
+}
+
+.route-card p {
+  margin: 0 0 0.6rem;
+  color: var(--ink-dim);
+}
+
+.route-count {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.route-card-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.route-editor-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--rule-bright);
+  background: var(--rule-bright);
+  display: grid;
+  gap: 1px;
+}
+
+.route-editor-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 1rem;
+  align-items: center;
+  background: var(--panel);
+  padding: 0.75rem;
+}
+
+.route-blocks {
+  list-style: none;
+  margin: 3rem 0 0;
+  padding: 0;
+}
+
+.route-block {
+  margin-bottom: 3.5rem;
+  padding-left: 1.75rem;
+  border-left: 1px solid var(--rule);
+}
+
+.route-block-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+  margin-left: -3.75rem;
+}
+
+.route-block h2 {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* Administracion de cuentas: densa como una consola, sin esconder las acciones
+   sensibles dentro de menus. El estado de acceso queda visible de un vistazo. */
+.user-admin {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: clamp(2rem, 5vw, 3.5rem) clamp(1.5rem, 5vw, 4rem) 5rem;
+  container-type: inline-size;
+}
+
+.user-admin > .page-heading {
+  align-items: flex-end;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.user-admin h1,
+.create-user h2 {
+  margin: 0.25rem 0;
+  font-family: var(--mono);
+}
+
+.user-admin h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1; }
+/*
+ * Se acota la medida: sin tope, la linea llegaba a mas de 100 caracteres y su
+ * final quedaba pegado a la caja de cifras de la derecha. 62ch es la misma
+ * medida que usa `.section-note` en el resto de la aplicacion.
+ */
+.user-admin > .page-heading p {
+  margin: 0.7rem 0 0;
+  color: var(--ink-dim);
+  max-width: 62ch;
+}
+
+/* Aire entre el texto y las cifras, que antes se rozaban. */
+.user-admin > .page-heading { gap: 2.5rem; }
+
+.user-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  /* No se encoge: si el texto de al lado crece, quien cede es el texto. */
+  flex: 0 0 auto;
+}
+
+.user-stats span {
+  display: grid;
+  min-width: 5.5rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--rule-bright);
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.user-stats strong { color: var(--ink); font-size: 1.05rem; line-height: 1.2; }
+
+.admin-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1rem;
+  margin: 2.5rem 0 0.75rem;
+}
+
+.admin-section-heading h2 { margin: 0.15rem 0 0; font-family: var(--mono); font-size: 1rem; }
+.admin-section-heading > span { color: var(--ink-faint); font-family: var(--mono); font-size: 0.72rem; }
+
+.user-list {
+  display: grid;
+  gap: 1px;
+  margin: 0 0 2.5rem;
+  border: 1px solid var(--rule-bright);
+  background: var(--rule-bright);
+}
+
+.user-row {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(12rem, 1fr) 10rem 7rem auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.9rem 1rem;
+  background: var(--panel);
+  transition: background 120ms ease;
+}
+
+.user-row:hover { background: color-mix(in srgb, var(--panel) 86%, var(--focus)); }
+.user-row.is-current { box-shadow: inset 2px 0 var(--focus); }
+
+.user-avatar {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 1px solid var(--rule-bright);
+  background: var(--panel-raised);
+  color: var(--focus);
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.user-identity {
+  display: grid;
+}
+
+.user-identity > div { display: flex; align-items: baseline; gap: 0.55rem; }
+.user-identity strong { font-family: var(--mono); }
+.user-identity span,
+.user-identity small { color: var(--ink-dim); }
+.user-identity small { padding: 0.05rem 0.35rem; border: 1px solid var(--rule-bright); font-family: var(--mono); font-size: 0.62rem; text-transform: uppercase; }
+.user-row label { display: grid; gap: 0.25rem; color: var(--ink-faint); font-size: 0.72rem; text-transform: uppercase; }
+.user-row select { min-height: 2.25rem; border-color: var(--rule-bright); background: var(--panel-raised); color: var(--ink); }
+
+.account-state {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.account-state.is-active { color: var(--state-published); }
+.account-state i { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--ink-faint); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink-faint) 14%, transparent); }
+.account-state.is-active i { background: var(--state-published); box-shadow: 0 0 0 3px color-mix(in srgb, var(--state-published) 14%, transparent); }
+
+.create-user {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 1.5rem;
+  border: 1px solid var(--rule-bright);
+  background: var(--panel);
+}
+
+.create-user-heading,
+.create-user-footer { grid-column: 1 / -1; }
+.create-user-heading { padding-bottom: 0.75rem; border-bottom: 1px solid var(--rule); }
+.create-user-heading p { margin: 0.35rem 0 0; color: var(--ink-dim); }
+.create-user-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-top: 0.5rem; }
+.create-user-footer span { color: var(--ink-faint); font-size: 0.78rem; }
+
+/* ============================================================
+   Administracion de dominios
+   ============================================================ */
+
+/*
+ * Secciones del area de admin. Enlaces, no botones: cada seccion tiene su URL y
+ * un admin tiene que poder pasarle a otro el enlace directo.
+ */
+.admin-tabs {
+  display: flex;
+  gap: 1.5rem;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: clamp(2rem, 5vw, 3.5rem) clamp(1.5rem, 5vw, 4rem) 0;
+}
+
+.admin-tab {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--ink-faint);
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid transparent;
+}
+
+.admin-tab:hover,
+.admin-tab:focus-visible {
+  color: var(--ink);
+}
+
+.admin-tab[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--focus);
+}
+
+/* Con pestanas encima, el bloque de titulo no necesita tanto aire arriba. */
+.admin-tabs + .user-admin {
+  padding-top: 1.75rem;
+}
+
+.admin-section-title {
+  margin: 2.75rem 0 0.75rem;
+  font-family: var(--mono);
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
+.admin-section-title code {
+  font-size: inherit;
+  color: var(--focus);
+}
+
+/*
+ * Tres filas compartidas —etiqueta, campo y pista— que cada `.field` hereda con
+ * `subgrid`.
+ *
+ * Sin esto los inputs no se alinean: `.field` es un bloque normal y solo algunos
+ * llevan pista, asi que el campo sin pista queda a distinta altura que el que si
+ * la tiene. Alinear arriba tampoco basta, porque una etiqueta que ocupe dos
+ * lineas volveria a descuadrarlo. Con subgrid las tres filas miden lo mismo en
+ * las dos columnas y los inputs caen a la misma altura pase lo que pase.
+ */
+.admin-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto auto;
+  gap: 0.35rem 1.25rem;
+  padding: 1.5rem;
+  border: 1px solid var(--rule-bright);
+  background: var(--panel);
+}
+
+.admin-form .field {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  /* El ritmo vertical lo pone el `gap` del formulario, no el margen del campo. */
+  margin: 0;
+}
+
+.admin-form .field-label,
+.admin-form .field-hint {
+  margin: 0;
+}
+
+/* La pista se pega a su campo, no flota a media altura de la fila. */
+.admin-form .field-hint {
+  align-self: start;
+}
+
+/* El boton y los avisos ocupan la fila entera, debajo de los campos. */
+.admin-form > .button,
+.admin-form > .form-message {
+  grid-column: 1 / -1;
+  margin-top: 0.9rem;
+}
+
+.admin-form > .button {
+  justify-self: start;
+}
+
+.admin-table {
+  width: 100%;
+  margin-top: 1.25rem;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.admin-table th {
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 0 0.75rem 0.6rem 0;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.admin-table td {
+  padding: 0.7rem 0.75rem 0.7rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: middle;
+}
+
+/*
+ * A la derecha va la columna de ACCIONES, no "la ultima": en la tabla de
+ * clasificaciones la ultima es dato ("Origen") y alinearla a la derecha la
+ * separaria de su encabezado sin motivo.
+ */
+.admin-table .is-actions {
+  padding-right: 0;
+  text-align: right;
+}
+
+.admin-table textarea {
+  min-width: 16rem;
+  width: 100%;
+  resize: vertical;
+}
+
+.area-metrics span {
+  display: block;
+  white-space: nowrap;
+  color: var(--ink-dim);
+  font-size: 0.78rem;
+}
+
+.admin-empty {
+  color: var(--ink-faint);
+  font-style: italic;
+}
+
+.admin-row-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  align-items: baseline;
+}
+
+/* Reutiliza el aspecto de .connection-action, que ya es el enlace de accion. */
+.admin-row-actions button.connection-action {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--mono);
+}
+
+.admin-row-actions button.connection-action:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.tag {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.03em;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--rule-bright);
+  color: var(--ink-dim);
+}
+
+/* Una clasificacion heredada del motor no es de este dominio: se apaga. */
+.tag.is-quiet {
+  border-style: dashed;
+  color: var(--ink-faint);
+}
+
+/*
+ * Rotulo de dominio de la cabecera. Con un dominio es texto, con varios un
+ * desplegable: las dos formas se componen igual para que cambiar de una a otra
+ * no mueva nada de sitio.
+ */
+.domain-switch {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.domain-switch-eyebrow {
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.domain-switch.is-static {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+
+.domain-switch select {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  padding: 0.2rem 0.4rem;
+  color: var(--ink);
+  /*
+   * Opaco y no `transparent`. Cerrado se ve igual —coincide con el fondo de la
+   * cabecera—, pero el navegador deriva del `select` el fondo del popup, y con
+   * uno transparente ese calculo depende de lo que haya detras.
+   */
+  background: var(--ground);
+  border: 1px solid var(--rule-bright);
+}
+
+.domain-switch select:hover,
+.domain-switch select:focus-visible {
+  border-color: var(--focus);
+}
+
+/* Separa el rotulo de dominio de la navegacion, que son cosas distintas. */
+.topbar-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 0.35rem 0.25rem;
+  background: var(--rule-bright);
+}
+
+/*
+ * Texto solo para lectores de pantalla: encabezados de columna que visualmente
+ * se dejan en blanco pero que una tabla necesita tener.
+ */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .admin-form { grid-template-columns: 1fr; }
+  .admin-tabs { padding-left: 1rem; padding-right: 1rem; }
+  .admin-row-actions { justify-content: flex-start; }
+}
+
+.form-message { padding: 0.7rem 0.9rem; border-left: 2px solid var(--focus); background: var(--panel); }
+.form-message.is-error { border-color: var(--state-deprecated); color: var(--state-deprecated); }
+.form-message.is-success { border-color: var(--state-published); color: var(--state-published); }
+
+.modal-backdrop {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(3, 6, 9, 0.82);
+  backdrop-filter: blur(4px);
+  animation: modal-backdrop-in 140ms ease-out;
+}
+
+.password-modal {
+  width: min(30rem, 100%);
+  border: 1px solid var(--rule-bright);
+  background: var(--panel);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55), 0 0 40px color-mix(in srgb, var(--focus) 8%, transparent);
+  animation: modal-panel-in 160ms ease-out;
+}
+
+.password-modal-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.25rem 1.35rem 1rem;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.password-modal-heading h2 {
+  margin: 0.2rem 0 0;
+  font-family: var(--mono);
+  font-size: 1.15rem;
+}
+
+.modal-close {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.modal-close:hover:not(:disabled) { border-color: var(--rule-bright); color: var(--ink); background: var(--panel-raised); }
+.modal-close:disabled { opacity: 0.45; cursor: wait; }
+
+.password-modal-user {
+  display: grid;
+  margin: 0;
+  padding: 0.9rem 1.35rem;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+}
+
+.password-modal-user strong { color: var(--ink); font-family: var(--mono); font-size: 0.9rem; }
+.password-modal-user span { color: var(--ink-dim); }
+.password-modal form { display: grid; gap: 1rem; padding: 1.25rem 1.35rem 1.35rem; }
+
+.password-modal-error {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border-left: 2px solid var(--state-deprecated);
+  background: color-mix(in srgb, var(--state-deprecated) 8%, var(--ground));
+  color: var(--state-deprecated);
+  font-size: 0.8rem;
+}
+
+.password-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+@keyframes modal-backdrop-in { from { opacity: 0; } }
+@keyframes modal-panel-in { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
+
+.profile-page {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: clamp(2rem, 5vw, 4rem) clamp(1.25rem, 5vw, 3.5rem) 5rem;
+}
+
+.profile-heading {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.profile-heading h1 { margin: 0.15rem 0; font-family: var(--mono); font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1; }
+.profile-heading p { margin: 0.65rem 0 0; color: var(--ink-dim); }
+
+.profile-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  width: 4.5rem;
+  height: 4.5rem;
+  place-items: center;
+  border: 1px solid var(--focus);
+  background: color-mix(in srgb, var(--focus) 8%, var(--panel));
+  color: var(--focus);
+  font-family: var(--mono);
+  font-size: 1.8rem;
+  font-weight: 700;
+  box-shadow: 0 0 28px color-mix(in srgb, var(--focus) 10%, transparent);
+}
+
+.profile-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 2rem;
+  padding: 1.5rem;
+  border: 1px solid var(--rule-bright);
+  background: var(--panel);
+}
+
+.profile-bio,
+.profile-form > .form-message,
+.profile-actions { grid-column: 1 / -1; }
+.profile-bio textarea { min-height: 10rem; resize: vertical; }
+
+.profile-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--rule);
+}
+
+@media (max-width: 620px) {
+  .profile-form { grid-template-columns: 1fr; padding: 1rem; }
+  .profile-form > * { grid-column: 1; }
+  .profile-avatar { width: 3.5rem; height: 3.5rem; }
+}
+
+/* La pagina vive junto a una barra lateral: el ancho que importa es el de su
+   propio panel, no el del viewport completo. */
+@container (max-width: 760px) {
+  .user-row { grid-template-columns: 2.5rem 1fr 1fr; }
+  .user-row .account-state { grid-column: 2; }
+  .user-row .action-row { justify-content: flex-end; }
+}
+
+@container (max-width: 480px) {
+  .user-row,
+  .create-user { grid-template-columns: 1fr; }
+  .user-avatar { display: none; }
+  .user-row .account-state { grid-column: auto; }
+  .user-row .action-row { justify-content: flex-start; }
+  .user-admin > .page-heading { display: grid; }
+  .user-stats { justify-content: flex-start; }
+  .create-user-footer { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-width: 560px) {
+  .user-admin { padding: 1.5rem 1rem 4rem; }
+}
+
+.block-intro {
+  max-width: 62ch;
+  margin: 0 0 1.75rem;
+  line-height: 1.65;
+  color: var(--ink-dim);
+}
+
+.block-label {
+  display: block;
+  margin-bottom: 0.6rem;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.block-concepts {
+  margin-bottom: 1.5rem;
+}
+
+.block-concepts > div {
+  display: grid;
+  gap: 1px;
+  border: 1px solid var(--rule-bright);
+  background: var(--rule-bright);
+}
+
+.block-concepts a {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) max-content max-content;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  background: var(--panel);
+  color: inherit;
+  text-decoration: none;
+}
+
+.block-concepts a:hover {
+  background: var(--ground);
+}
+
+.block-concepts a:hover strong {
+  color: var(--focus);
+}
+
+.block-concepts a strong {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+.sidebar-filter {
+  display: grid;
+  gap: 0.3rem;
+  margin-bottom: 0.55rem;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.sidebar-filter select {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.login-modal {
+  width: min(28rem, 100%);
+  border: 1px solid var(--rule-bright);
+  background: var(--panel);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 58%), 0 0 40px color-mix(in srgb, var(--focus) 8%, transparent);
+  animation: modal-panel-in 160ms ease-out;
+}
+
+.login-modal-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.35rem 1rem;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.login-modal-heading h2 {
+  margin: .2rem 0 0;
+  font: 600 1.15rem/1.3 var(--mono);
+}
+
+.login-modal .login {
+  position: static;
+  width: auto;
+  padding: 1.25rem 1.35rem 1.35rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.block-concepts a > span:not(.block-context) {
+  font-size: 0.78rem;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+/*
+ * El encuadre de un concepto DENTRO de esta ruta.
+ *
+ * Se compone en sans y en tono apagado, no en monoespaciada: no es identidad ni
+ * dato del modelo, es prosa editorial que escribio quien monto la ruta. La
+ * distincion importa aqui mas que en ningun otro sitio, porque el nombre que
+ * tiene al lado si es del concepto y lo comparten todas las demas rutas.
+ *
+ * Ocupa la fila entera para que no compita con el nombre: se lee despues.
+ */
+.block-context {
+  grid-column: 1 / -1;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--ink-dim);
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.block-optional {
+  font-family: var(--mono);
+  font-size: 0.66rem !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.block-concepts a.is-optional strong {
+  color: var(--ink-dim);
+}
+
+/*
+ * "Se estudia en": las rutas que usan este concepto.
+ *
+ * Es la seccion que sustituye a decir de que dominio es, asi que se lee como una
+ * lista de sitios y no como metadatos. El nombre del area va en monoespaciada
+ * —es un codigo del modelo— y el encuadre de cada ruta en sans, por lo mismo que
+ * en `.block-context`.
+ */
+.used-in {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1.5rem;
+}
+
+.used-in > li > ul {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.9rem;
+  border-left: 1px solid var(--rule-bright);
+  padding-left: 1rem;
+}
+
+.used-in-domain {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.used-in-block,
+.used-in-role,
+.used-in-optional {
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+}
+
+.used-in-role {
+  margin-left: 0.5rem;
+  font-family: var(--mono);
+  letter-spacing: 0.06em;
+}
+
+.used-in-role.is-primary {
+  color: var(--focus);
+}
+
+.used-in-optional {
+  margin-left: 0.5rem;
+  font-family: var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.used-in-context {
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--ink-dim);
+}
+
+/*
+ * Campo compacto para el editor de rutas: etiqueta, control y pista en columna,
+ * pero sin el aire de un campo de formulario suelto. Se usa en la fila de cada
+ * concepto, donde caben tres controles y el espacio es el que es.
+ */
+.field.is-inline {
+  margin: 0;
+  gap: 0.25rem;
+}
+
+.field.is-inline .field-label {
+  font-size: 0.66rem;
+}
+
+.field.is-inline .field-hint {
+  font-size: 0.72rem;
+}
+
+.route-editor-concept strong {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  /* Los nombres son identidad legible: nunca se parten en mitad de una palabra
+     para compensar una fila demasiado estrecha. */
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+.route-editor-concept span {
+  display: block;
+  color: var(--ink-dim);
+  font-size: 0.82rem;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+.route-step-number {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  font-family: var(--mono);
+  color: var(--focus);
+  border: 1px solid var(--rule-bright);
+  background: var(--ground);
+}
+
+.route-editor-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.route-editor {
+  width: min(960px, calc(100% - 4rem));
+  margin: 0 auto;
+  padding: 3rem 0 6rem;
+}
+
+.route-editor h1 {
+  font-family: var(--mono);
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+  font-weight: 600;
+  letter-spacing: 0;
+  margin: 0 0 0.5rem;
+}
+
+.route-add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.route-add-row select {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  background: var(--ground);
+  color: var(--ink);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  padding: 0.55rem 0.65rem;
+}
+
+.route-editor-list li {
+  grid-template-columns: auto minmax(0, 1fr) max-content;
+}
+
+.route-editor-list .route-editor-step {
+  display: block;
+}
+
+.route-editor-step-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) max-content;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.route-editor-step-heading .field {
+  margin-bottom: 0.75rem;
+}
+
+.route-editor-concepts {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+  container-type: inline-size;
+}
+
+.route-editor-concepts li {
+  display: grid;
+  /* La fila tiene cinco hijos. Reservar una columna real para cada uno evita
+     que el campo de contexto aplaste el nombre y su clasificacion. */
+  grid-template-columns:
+    minmax(12rem, 1fr)
+    8rem
+    minmax(16rem, 2fr)
+    max-content
+    max-content;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem;
+  border: 1px solid var(--rule);
+  background: var(--ground);
+}
+
+.route-editor-concepts select {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  padding: 0.45rem 0.55rem;
+}
+
+/* Responde al espacio real del editor, que tambien cambia con la barra lateral.
+   Apilar es preferible a fragmentar nombres o etiquetas. */
+@container (max-width: 56rem) {
+  .route-editor-concepts li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .route-editor {
+    width: auto;
+    padding: 2rem 1.25rem 4rem;
+  }
+
+  .route-detail .page-heading,
+  .route-editor .page-heading {
+    flex-direction: column;
+  }
+
+  .route-detail .article-title {
+    max-width: none;
+  }
+
+  .route-step,
+  .route-editor-list li,
+  .route-editor-step-heading,
+  .route-editor-concepts li,
+  .route-add-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Sin sitio para colgar el numero al margen: entra en la columna. */
+  .route-block {
+    padding-left: 1rem;
+  }
+
+  .route-block-heading {
+    margin-left: 0;
+  }
+
+  .route-editor-actions {
+    justify-content: flex-start;
+  }
 }
 
 .action-spacer {
@@ -1500,3 +3114,129 @@ button {
   color: var(--ink-faint);
   max-width: 62ch;
 }
+.proposal-diff-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.article.proposal-detail { max-width: min(1280px, 100%); }
+.proposal-diff-heading > span { color: var(--ink-dim); font-size: .82rem; }
+.proposal-diff-list { display: grid; gap: 1rem; }
+.proposal-diff-change { border: 1px solid var(--rule-bright); border-radius: 6px; overflow: hidden; background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / 12%); }
+.proposal-diff-change h3 { display: flex; align-items: center; gap: .55rem; margin: 0; padding: .68rem .9rem; font: 650 .82rem/1.3 var(--mono); background: var(--panel-raised); border-bottom: 1px solid var(--rule-bright); }
+.proposal-diff-file-icon { color: var(--ink-faint); font-size: 1rem; }
+.proposal-diff-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.proposal-diff-before, .proposal-diff-after { min-width: 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--rule-bright) transparent; }
+.proposal-diff-before { background: color-mix(in srgb, #da3633 7%, var(--panel)); border-right: 1px solid var(--rule-bright); }
+.proposal-diff-after { background: color-mix(in srgb, #2ea043 7%, var(--panel)); }
+.proposal-diff-label { display: flex; align-items: center; gap: .45rem; padding: .45rem .8rem; border-bottom: 1px solid var(--rule); font: 700 .68rem/1.3 var(--mono); text-transform: uppercase; letter-spacing: .07em; color: var(--ink-dim); }
+.proposal-diff-before .proposal-diff-label > span { color: #ff7b72; }
+.proposal-diff-after .proposal-diff-label > span { color: #7ee787; }
+.proposal-diff-document { min-width: max-content; padding: 1rem 1.15rem 1.15rem; white-space: pre; overflow-wrap: normal; word-break: normal; font: 400 .84rem/1.65 var(--mono); color: var(--ink); tab-size: 2; }
+.proposal-diff-context { color: color-mix(in srgb, var(--ink) 82%, transparent); }
+.proposal-diff-emphasis { color: inherit; text-decoration: none; border-radius: 2px; padding: .08em 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.proposal-diff-before .proposal-diff-emphasis { background: color-mix(in srgb, #f85149 34%, transparent); }
+.proposal-diff-after .proposal-diff-emphasis { background: color-mix(in srgb, #3fb950 34%, transparent); }
+.proposal-diff-lines { padding: .45rem 0; font: 400 .82rem/1.6 var(--mono); }
+
+/* ============================================================
+   Capa tipográfica aeroespacial
+   ============================================================ */
+
+.article-title,
+.overview h1,
+.page-heading h1,
+.user-admin h1,
+.domain-admin h1,
+.profile-heading h1,
+.route-editor h1,
+.section-heading,
+.route-card h3,
+.route-block-heading h2,
+.admin-section-heading h2 {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.025em;
+}
+
+.article-title,
+.overview h1,
+.page-heading h1,
+.user-admin h1,
+.domain-admin h1,
+.profile-heading h1,
+.route-editor h1 {
+  text-transform: uppercase;
+}
+.proposal-diff-line { display: grid; grid-template-columns: 2.2rem max-content; min-width: max-content; padding-right: .9rem; white-space: pre; overflow-wrap: normal; word-break: normal; }
+.proposal-diff-line.is-context { color: var(--ink-dim); }
+.proposal-diff-before .proposal-diff-line.is-changed { background: color-mix(in srgb, #f85149 7%, transparent); }
+.proposal-diff-after .proposal-diff-line.is-changed { background: color-mix(in srgb, #3fb950 7%, transparent); }
+.proposal-diff-line-content { min-width: 0; }
+.proposal-diff-gutter { display: block; padding-right: .65rem; text-align: right; user-select: none; color: var(--ink-faint); background: rgb(0 0 0 / 10%); }
+.proposal-diff-before .is-changed .proposal-diff-gutter { color: #ff7b72; }
+.proposal-diff-after .is-changed .proposal-diff-gutter { color: #7ee787; }
+.proposal-diff-empty { padding: 1rem 1.15rem; min-height: 3.4rem; font-style: italic; color: var(--ink-faint); }
+.payload-details summary { cursor: pointer; font-weight: 650; }
+@media (max-width: 700px) {
+  .proposal-diff-heading { align-items: flex-start; flex-direction: column; gap: .25rem; }
+  .proposal-diff-columns { grid-template-columns: 1fr; }
+  .proposal-diff-before { border-right: 0; border-bottom: 1px solid var(--rule-bright); }
+  .proposal-diff-document { padding: .85rem .9rem 1rem; font-size: .8rem; }
+}
+
+/* La condensada funciona como señal, no como fuente universal. Los títulos de
+   contenido necesitan una sans más serena; índice y selector reciben una
+   jerarquía explícita en vez de heredar la antigua voz monoespaciada. */
+.route-detail .article-title,
+.route-card h3,
+.route-block-heading h2 {
+  font-family: var(--sans);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-transform: none;
+}
+
+.sidebar-toggle,
+.sidebar-filter,
+.kind-heading {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.13em;
+}
+
+.search input,
+.sidebar-filter select,
+.concept-link {
+  font-family: var(--sans);
+  letter-spacing: -0.01em;
+}
+
+.concept-link {
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.block-concepts a strong {
+  font-family: var(--sans);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+.domain-switch-eyebrow,
+.domain-switch.is-static,
+.domain-switch select {
+  font-family: var(--display);
+  font-weight: 600;
+}
+
+.domain-switch-eyebrow {
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+}
+
+.domain-switch.is-static,
+.domain-switch select {
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+}
+.language-switch select { background: transparent; color: inherit; border: 1px solid var(--line, #46505a); border-radius: 4px; padding: .35rem .45rem; }
+.translation-pending { margin: 0 0 1rem; padding: .7rem .9rem; border: 1px solid #b88a2d; border-radius: 4px; background: color-mix(in srgb, #b88a2d 12%, transparent); color: inherit; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

@@ -1,19 +1,20 @@
 /**
- * Lectura del grafo de relaciones. Publico, como la de conceptos.
+ * Lectura del grafo de relaciones. Publico, como la de conceptos, y global desde
+ * la 0014: hay un solo grafo porque hay un solo catalogo.
  */
 import { Router } from "express";
 import { db } from "../../db/client.js";
 import type { EntityStatus } from "../../db/schema.js";
-import { getDomainByCode } from "../../engine/concepts.js";
 import {
-  getDomainGraph,
+  getGraph,
   getRelationDetail,
   listRelationVersions,
   listRelations,
 } from "../../engine/relations.js";
 import { BadRequestError } from "../../lib/errors.js";
 import { parsePositiveInt, requireUuid } from "../../lib/parse.js";
-import { handler, pathParam } from "../middleware.js";
+import { handler, pathParam, requireUser } from "../middleware.js";
+import { localeFromRequest } from "../../translation/locale.js";
 
 export const relationsRouter = Router();
 
@@ -36,24 +37,23 @@ function optionalQuery(raw: unknown): string | undefined {
 }
 
 relationsRouter.get(
-  "/domains/:code/relations",
+  "/relations",
   handler(async (req, res) => {
-    const domain = await getDomainByCode(db, pathParam(req, "code"));
     const limit = parsePositiveInt(req.query["limit"], 200, { max: 1000, path: "limit" });
     const offset = parsePositiveInt(req.query["offset"], 1, { path: "offset" }) - 1;
     const status = parseStatus(req.query["status"]);
     const type = optionalQuery(req.query["type"]);
     const concept = optionalQuery(req.query["concept"]);
 
-    const result = await listRelations(db, domain.id, {
-      limit,
-      offset,
-      ...(status !== undefined ? { status } : {}),
-      ...(type !== undefined ? { type } : {}),
-      ...(concept !== undefined ? { concept } : {}),
-    });
-
-    res.json({ domain: { code: domain.code, name: domain.name }, ...result });
+    res.json(
+      await listRelations(db, {
+        limit,
+        offset,
+        ...(status !== undefined ? { status } : {}),
+        ...(type !== undefined ? { type } : {}),
+        ...(concept !== undefined ? { concept } : {}),
+      }),
+    );
   }),
 );
 
@@ -62,29 +62,23 @@ relationsRouter.get(
  * consume la vista mapa, para no hacer una peticion por concepto.
  */
 relationsRouter.get(
-  "/domains/:code/graph",
+  "/graph",
   handler(async (req, res) => {
-    const domain = await getDomainByCode(db, pathParam(req, "code"));
-    const graph = await getDomainGraph(db, domain.id);
-    res.json({ domain: { code: domain.code, name: domain.name }, ...graph });
+    res.json(await getGraph(db, localeFromRequest(req)));
   }),
 );
 
 relationsRouter.get(
-  "/domains/:code/relations/:id",
+  "/relations/:id",
   handler(async (req, res) => {
-    const domain = await getDomainByCode(db, pathParam(req, "code"));
-    const id = requireUuid(pathParam(req, "id"), "id");
-    res.json(await getRelationDetail(db, domain.id, id));
+    res.json(await getRelationDetail(db, requireUuid(pathParam(req, "id"), "id")));
   }),
 );
 
 relationsRouter.get(
-  "/domains/:code/relations/:id/versions",
+  "/relations/:id/versions",
   handler(async (req, res) => {
-    // El dominio se valida aunque no filtre: mantiene las URLs coherentes con
-    // el resto y da 404 si el codigo no existe.
-    await getDomainByCode(db, pathParam(req, "code"));
+    requireUser(req);
     const id = requireUuid(pathParam(req, "id"), "id");
     res.json({ items: await listRelationVersions(db, id) });
   }),

@@ -24,7 +24,6 @@ import { parseEvidenceList, type EvidenceInput } from "./evidence.js";
 export type { EvidenceInput };
 
 export interface CreateConceptPayload {
-  domain: string;
   slug: string;
   name: string;
   kind: string;
@@ -51,14 +50,24 @@ export interface DeprecateConceptPayload {
 
 export function parseCreateConceptPayload(raw: unknown): CreateConceptPayload {
   const payload = asObject(raw, "payload");
+
+  // Se rechaza con mensaje propio en vez de dejarlo caer en "clave desconocida":
+  // mandar `domain` no es una errata, es traer el modelo anterior, y quien lo
+  // haga necesita leer por que ya no existe.
+  if ("domain" in payload) {
+    throw new BadRequestError(
+      "Un concepto no se crea dentro de un dominio: el catalogo es unico y el slug " +
+        "es identidad global. Los dominios agrupan rutas, y una ruta usa conceptos.",
+    );
+  }
+
   rejectUnknownKeys(
     payload,
-    ["domain", "slug", "name", "kind", "aliases", "summary", "body", "evidence"],
+    ["slug", "name", "kind", "aliases", "summary", "body", "evidence"],
     "payload",
   );
 
   return {
-    domain: requireString(payload, "domain", { max: 40 }),
     slug: requireSlug(payload, "slug"),
     name: requireString(payload, "name", { max: 200 }),
     kind: requireString(payload, "kind", { max: 60 }),
@@ -81,7 +90,10 @@ export function parseEditConceptPayload(raw: unknown): EditConceptPayload {
     );
   }
   if ("domain" in payload) {
-    throw new BadRequestError("Un concepto no puede cambiar de dominio.");
+    throw new BadRequestError(
+      "Un concepto no tiene dominio desde que el catalogo es unico: no hay nada que " +
+        "cambiar. Si quieres que otra area lo estudie, anadelo a una ruta suya.",
+    );
   }
 
   rejectUnknownKeys(

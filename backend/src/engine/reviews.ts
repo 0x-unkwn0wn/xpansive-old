@@ -16,6 +16,7 @@ import {
   type ProposalDetail,
 } from "./proposals.js";
 import { assertCanReview, assertNotSelfReview, type CurrentUser } from "./users.js";
+import { buildProposalPresentation } from "./proposalDiff.js";
 
 /** Estados desde los que una propuesta admite revision. */
 const REVIEWABLE: readonly ProposalStatus[] = ["open", "changes_requested", "approved"];
@@ -42,7 +43,8 @@ export async function submitReview(
   await database.transaction().execute(async (trx) => {
     const proposal = await trx
       .selectFrom("proposal")
-      .select(["id", "author_id", "status", "validation_report"])
+      .select(["id", "author_id", "status", "validation_report", "kind", "payload",
+        "target_concept_id", "target_relation_id", "target_path_id", "base_version_id"])
       .where("id", "=", proposalId)
       .forUpdate()
       .executeTakeFirst();
@@ -67,6 +69,14 @@ export async function submitReview(
     // considera irrecuperable sigue permitido: no tiene sentido obligar a
     // arreglar algo que se va a descartar.
     const report = proposal.validation_report as ValidationReport | null;
+    const presentation = await buildProposalPresentation(trx, {
+      kind: proposal.kind, payload: proposal.payload, baseVersionId: proposal.base_version_id,
+      targetConceptId: proposal.target_concept_id, targetRelationId: proposal.target_relation_id,
+      targetPathId: proposal.target_path_id,
+    });
+    if (input.decision !== "reject" && presentation.versionState.isStale) {
+      throw new ConflictError("La propuesta esta obsoleta y no puede aprobarse hasta actualizarla.", { ...presentation.versionState });
+    }
     if (input.decision !== "reject" && !reportAllowsProgress(report)) {
       throw new ConflictError(
         "La validacion automatica encontro errores: la propuesta no puede aprobarse " +

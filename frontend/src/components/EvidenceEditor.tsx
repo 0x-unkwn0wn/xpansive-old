@@ -17,9 +17,9 @@ export interface EvidenceDraft {
 
 const SOURCE_TYPES: Array<{ value: SourceTypeCode; label: string }> = [
   { value: "rfc", label: "RFC" },
-  { value: "official_doc", label: "Documentacion oficial" },
+  { value: "official_doc", label: "Documentación oficial" },
   { value: "book", label: "Libro" },
-  { value: "paper", label: "Articulo" },
+  { value: "paper", label: "Artículo" },
   { value: "course", label: "Curso" },
   { value: "other", label: "Otra" },
 ];
@@ -53,12 +53,12 @@ export function EvidenceEditor({ value, onChange }: Props) {
             value={item.title}
             onChange={(e) => update(index, { title: e.target.value })}
             placeholder="RFC 9000: QUIC"
-            aria-label="Titulo de la fuente"
+            aria-label="Título de la fuente"
           />
           <input
             value={item.url}
             onChange={(e) => update(index, { url: e.target.value })}
-            placeholder="https://…  (o dejalo vacio y el titulo hara de cita)"
+            placeholder="https://…  (o déjalo vacío y el título hará de cita)"
             aria-label="URL de la fuente"
           />
           <button
@@ -79,7 +79,7 @@ export function EvidenceEditor({ value, onChange }: Props) {
           onChange([...value, { title: "", url: "", sourceType: "official_doc" }])
         }
       >
-        Anadir fuente
+        Añadir fuente
       </button>
     </div>
   );

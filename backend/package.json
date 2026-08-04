@@ -5,12 +5,28 @@
   "type": "module",
   "scripts": {
     "migrate": "tsx src/db/migrate.ts",
-    "seed": "tsx src/domain/seed/seed.ts",
+    "db:reset-content": "tsx src/db/resetContent.ts",
+    "content:migrate": "tsx src/content/migrateContent.ts",
+    "translate": "tsx src/translation/worker.ts --once",
+    "translate:watch": "tsx src/translation/worker.ts",
+    "translate:labels": "tsx src/translation/worker.ts --labels",
+    "seed": "tsx src/domain/seed/seed.ts && tsx src/domain/seed/seedSecurity.ts && tsx src/domain/seed/seedDatabase.ts && tsx src/domain/seed/seedDevops.ts && tsx src/domain/seed/seedSoftware.ts && tsx src/domain/seed/seedCloud.ts && tsx src/domain/seed/seedModernDomains.ts && tsx src/domain/seed/seedExpansionDomains.ts",
+    "seed:security": "tsx src/domain/seed/seedSecurity.ts",
+    "seed:database": "tsx src/domain/seed/seedDatabase.ts",
+    "seed:devops": "tsx src/domain/seed/seedDevops.ts",
+    "seed:software": "tsx src/domain/seed/seedSoftware.ts",
+    "seed:cloud": "tsx src/domain/seed/seedCloud.ts",
+    "seed:modern": "tsx src/domain/seed/seedModernDomains.ts",
+    "seed:expansion": "tsx src/domain/seed/seedExpansionDomains.ts",
+    "set-password": "tsx src/db/setPassword.ts",
     "db:check": "tsx src/db/check.ts",
+    "contract:generate": "tsx src/api/generateClientTypes.ts",
+    "contract:check": "tsx src/api/generateClientTypes.ts --check",
     "dev": "tsx watch src/api/server.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:unit": "vitest run --config vitest.unit.config.ts"
   },
   "dependencies": {
     "dotenv": "^17.2.3",
@@ -22,6 +38,7 @@
     "@types/express": "^5.0.3",
     "@types/node": "^24.7.0",
     "@types/pg": "^8.15.5",
+    "openapi-typescript": "^7.13.0",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"

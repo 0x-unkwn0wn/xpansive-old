@@ -1,0 +1,97 @@
+import { Suspense, lazy } from "react";
+import type { Domain, User } from "../api/types.js";
+import type { RelationStyleMap } from "../relationStyle.js";
+import { hrefFor, type Route } from "../router.js";
+import { ConceptIndex } from "./ConceptIndex.js";
+import { ErrorNotice } from "./ErrorNotice.js";
+import type { ApiError } from "../api/client.js";
+import { ArticleView } from "../views/ArticleView.js";
+import { AreaView } from "../views/AreaView.js";
+import { DomainAdminView } from "../views/DomainAdminView.js";
+import { LearningRouteView } from "../views/LearningRouteView.js";
+import { OverviewView } from "../views/OverviewView.js";
+import { ProfileView } from "../views/ProfileView.js";
+import { ProposalView } from "../views/ProposalView.js";
+import { ProposalsView } from "../views/ProposalsView.js";
+import { ProposeView } from "../views/ProposeView.js";
+import { RouteEditorView } from "../views/RouteEditorView.js";
+import { RoutesView } from "../views/RoutesView.js";
+import { UserAdminView } from "../views/UserAdminView.js";
+
+const GraphMapView = lazy(() =>
+  import("../views/GraphMapView.js").then((module) => ({ default: module.GraphMapView })),
+);
+
+interface Props {
+  route: Route;
+  domains: Domain[];
+  styles: RelationStyleMap;
+  user: User | null | undefined;
+  bootError: ApiError | null;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
+  onUserUpdated: (user: User) => void;
+  onDomainsChanged: () => void;
+}
+
+export function AppContent(props: Props) {
+  const { route, styles, user, bootError } = props;
+  if (bootError !== null) return <ErrorNotice title="Sin conexion con la API" cause={bootError} />;
+  if (route.view === "map") {
+    return <Suspense fallback={<p className="loading">Cargando el mapa…</p>}><GraphMapView styles={styles} domains={props.domains} /></Suspense>;
+  }
+
+  const canEdit = user != null;
+  const canAdmin = user?.role === "admin";
+  const activeSlug = route.view === "article" || route.view === "propose"
+    ? route.slug
+    : route.view === "propose-relation" ? route.triple.sourceSlug : null;
+
+  return (
+    <div className={`layout${props.sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
+      <ConceptIndex activeSlug={activeSlug} canEdit={canEdit} collapsed={props.sidebarCollapsed} onToggle={props.onToggleSidebar} domains={props.domains} />
+      <main className="content">
+        <RouteView {...props} canEdit={canEdit} canAdmin={canAdmin} />
+      </main>
+    </div>
+  );
+}
+
+function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
+  const { route, user, styles, canEdit, canAdmin } = props;
+  if ((route.view === "propose" || route.view === "propose-relation" || route.view === "profile" || route.view === "proposals" || route.view === "proposal") && !canEdit) {
+    return <SignInRequired pending={user === undefined} />;
+  }
+  if (["route-editor", "users", "domains"].includes(route.view) && !canAdmin) {
+    return <AdminRequired pending={user === undefined} />;
+  }
+  switch (route.view) {
+    case "article": return <ArticleView slug={route.slug} from={route.from} styles={styles} canEdit={canEdit} canCorrectTranslation={user?.role === "reviewer" || user?.role === "admin"} />;
+    case "area": return <AreaView domain={route.domain} domains={props.domains} />;
+    case "proposals": return <ProposalsView canEdit={canEdit} />;
+    case "proposal": return <ProposalView id={route.id} actingUser={user ?? null} />;
+    case "routes": return <RoutesView domain={route.domain} domains={props.domains} canAdmin={canAdmin} />;
+    case "route": return <LearningRouteView domain={route.domain} slug={route.slug} block={route.block} canAdmin={canAdmin} />;
+    case "route-editor": return <RouteEditorView domain={route.domain} slug={route.slug} />;
+    case "users": return <><AdminTabs view="users" /><UserAdminView actingUserId={user!.id} /></>;
+    case "domains": return <><AdminTabs view="domains" /><DomainAdminView onDomainsChanged={props.onDomainsChanged} /></>;
+    case "profile": return <ProfileView user={user!} onUpdated={props.onUserUpdated} />;
+    case "propose": return <ProposeView kind={route.kind} slug={route.slug} actingUser={user ?? null} />;
+    case "propose-relation": return <ProposeView kind={route.kind} slug={null} triple={route.triple} actingUser={user ?? null} />;
+    default: return <OverviewView canViewHistory={canEdit} domains={props.domains} />;
+  }
+}
+
+function SignInRequired({ pending }: { pending: boolean }) {
+  if (pending) return <p className="loading">Cargando…</p>;
+  return <div className="notice"><h2>Hace falta una cuenta</h2><p>Las propuestas forman parte del proceso editorial privado y requieren una sesión iniciada.</p><p>Sin cuenta solo se muestra el conocimiento publicado vigente.</p></div>;
+}
+
+function AdminRequired({ pending }: { pending: boolean }) {
+  if (pending) return <p className="loading">Cargando…</p>;
+  return <div className="notice"><h2>Hace falta rol admin</h2><p>Esta sección permite cambiar configuración sensible y exige una cuenta administradora.</p></div>;
+}
+
+function AdminTabs({ view }: { view: "users" | "domains" }) {
+  return <nav className="admin-tabs" aria-label="Secciones de administración"><a className="admin-tab" href={hrefFor({ view: "users" })} aria-current={view === "users" ? "page" : undefined}>Usuarios</a><a className="admin-tab" href={hrefFor({ view: "domains" })} aria-current={view === "domains" ? "page" : undefined}>Áreas</a></nav>;
+}

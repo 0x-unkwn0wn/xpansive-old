@@ -13,8 +13,10 @@ export const KIND_LABEL: Record<ProposalKind, string> = {
   edit_concept: "Editar concepto",
   deprecate_concept: "Deprecar concepto",
   create_relation: "Conectar conceptos",
-  edit_relation: "Reclasificar relacion",
+  edit_relation: "Reclasificar relación",
   deprecate_relation: "Desconectar conceptos",
+  create_path: "Ruta nueva",
+  edit_path: "Editar ruta",
 };
 
 export const STATUS_LABEL: Record<ProposalStatus, string> = {
@@ -39,11 +41,14 @@ export function describeTarget(proposal: Proposal): string {
       payload["targetSlug"],
     )}`;
   }
+  if (proposal.kind === "create_path" || proposal.kind === "edit_path") {
+    return String(payload["slug"] ?? payload["title"] ?? "—");
+  }
 
   if (proposal.targetConceptSlug !== null) return proposal.targetConceptSlug;
   if (proposal.targetRelationId !== null) {
     // Una relacion no tiene slug; el trio se resuelve en el detalle.
-    return "una relacion";
+    return "una relación";
   }
   return "—";
 }

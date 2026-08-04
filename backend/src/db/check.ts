@@ -17,7 +17,7 @@ const CHECK_FILE = resolve(repoRoot, "db", "checks", "schema_guarantees.sql");
 
 export async function runSchemaChecks(): Promise<void> {
   const sql = await readFile(CHECK_FILE, "utf8");
-  const client = new pg.Client({ connectionString: config.databaseUrl });
+  const client = new pg.Client(config.database);
 
   client.on("notice", (notice) => {
     const message = notice.message ?? "";

@@ -30,7 +30,6 @@ import {
 import { KIND_LABEL } from "../proposalLabels.js";
 
 interface Props {
-  domain: string;
   kind: ProposeKind;
   /** Concepto sobre el que se actua. null en las propuestas de arista. */
   slug: string | null;
@@ -67,14 +66,14 @@ const EMPTY: FormState = {
 
 const TITLE: Record<ProposeKind, string> = {
   create_concept: "Proponer un concepto nuevo",
-  edit_concept: "Proponer una edicion",
+  edit_concept: "Proponer una edición",
   deprecate_concept: "Proponer deprecar el concepto",
   create_relation: "Conectar con otro concepto",
-  edit_relation: "Reclasificar la conexion",
-  deprecate_relation: "Proponer retirar la conexion",
+  edit_relation: "Reclasificar la conexión",
+  deprecate_relation: "Proponer retirar la conexión",
 };
 
-export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
+export function ProposeView({ kind, slug, triple, actingUser }: Props) {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [kinds, setKinds] = useState<ConceptKind[]>([]);
   const [types, setTypes] = useState<RelationType[]>([]);
@@ -84,21 +83,25 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   useEffect(() => {
-    Promise.all([
-      api.conceptKinds(domain),
-      api.relationTypes(domain),
-      api.concepts(domain),
-    ]).then(([loadedKinds, loadedTypes, loadedConcepts]) => {
-      setKinds(loadedKinds);
-      setTypes(loadedTypes);
-      setConcepts(loadedConcepts.items);
-    });
-  }, [domain]);
+    // Una sola carga y sin dominio: clasificaciones, tipos y conceptos son
+    // unicos para todo el catalogo desde la 0014.
+    Promise.all([api.conceptKinds(), api.relationTypes(), api.concepts()]).then(
+      ([loadedKinds, loadedTypes, loadedConcepts]) => {
+        setKinds(loadedKinds);
+        setTypes(loadedTypes);
+        setConcepts(loadedConcepts.items);
+      },
+    );
+  }, []);
+
+  // Aqui habia una segunda lista de conceptos, la del dominio de destino, y un
+  // selector para elegirlo: sin ella una arista no podia cruzar. Con un solo
+  // catalogo el destino sale de la misma lista que el origen.
 
   // En edicion y deprecacion se parte del contenido vigente.
   useEffect(() => {
     if (slug === null) return;
-    api.concept(domain, slug).then((concept) => {
+    api.concept(slug).then((concept) => {
       setCurrent(concept);
       if (kind === "edit_concept") {
         setForm((state) => ({
@@ -111,7 +114,7 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
         }));
       }
     });
-  }, [domain, slug, kind]);
+  }, [slug, kind]);
 
   // En una reclasificacion el selector arranca en el tipo que la arista tiene
   // hoy: se ve de que se parte, y el motor rechaza una edicion que no cambie
@@ -141,7 +144,6 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
       return {
         kind: "create_concept",
         payload: {
-          domain,
           slug: form.slug.trim(),
           name: form.name.trim(),
           kind: form.conceptKind,
@@ -159,7 +161,6 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
       return {
         kind: "create_relation",
         payload: {
-          domain,
           sourceSlug: slug ?? "",
           relationType: form.relationType,
           targetSlug: form.targetSlug,
@@ -171,7 +172,6 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
     if (kind === "deprecate_concept") {
       return {
         kind: "deprecate_concept",
-        domain,
         targetSlug: slug ?? "",
         payload: { reason: form.reason.trim() },
       };
@@ -185,13 +185,11 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
       return kind === "deprecate_relation"
         ? {
             kind: "deprecate_relation",
-            domain,
             target,
             payload: { reason: form.reason.trim() },
           }
         : {
             kind: "edit_relation",
-            domain,
             target,
             // Solo el tipo. Cambiar los extremos no corrige esta afirmacion,
             // hace otra: para eso se depreca esta y se crea la nueva.
@@ -221,7 +219,7 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
     }
     if (evidence.length > 0) payload["evidence"] = evidence;
 
-    return { kind: "edit_concept", domain, targetSlug: slug ?? "", payload };
+    return { kind: "edit_concept", targetSlug: slug ?? "", payload };
   }
 
   async function submit(event: React.FormEvent): Promise<void> {
@@ -230,7 +228,7 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
     setFailure(null);
     try {
       const created = await api.createProposal(buildBody());
-      navigate({ view: "proposal", domain, id: created.id });
+      navigate({ view: "proposal", id: created.id });
     } catch (cause: unknown) {
       // Todo se muestra: relanzar lo que no fuera un ApiError dejaba el
       // formulario en silencio, como si el envio no hubiera pasado.
@@ -240,18 +238,21 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
     }
   }
 
+  // Red de seguridad: App ya no enruta aqui sin sesion. Se conserva porque el
+  // formulario no puede construir una propuesta sin autor, y quedarse en blanco
+  // seria peor que decirlo.
   if (actingUser === null) {
     return (
       <div className="notice">
-        <h2>Elige quien propone</h2>
-        <p>
-          Usa «Actuando como» en la cabecera. En el MVP no hay login: se elige uno
-          de los usuarios sembrados y su id viaja en la cabecera <code>X-User-Id</code>.
-        </p>
+        <h2>Hace falta una cuenta</h2>
+        <p>Entra desde la cabecera para proponer un cambio.</p>
       </div>
     );
   }
 
+  // El origen se excluye de los destinos: una arista no puede empezar y acabar
+  // en el mismo concepto, y ahora un slug identifica uno solo. Antes habia que
+  // comprobar ademas el dominio, porque dos homonimos eran conceptos distintos.
   const others = concepts.filter((concept) => concept.slug !== slug);
   // Desde una accion sobre arista se vuelve al articulo de su origen, que es
   // desde donde se abre casi siempre y siempre existe.
@@ -261,15 +262,12 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
     <form className="article" onSubmit={submit}>
       <div className="article-meta">
         {backSlug !== null ? (
-          <a
-            className="article-slug"
-            href={hrefFor({ view: "article", domain, slug: backSlug })}
-          >
-            ← /{domain}/{backSlug}
+          <a className="article-slug" href={hrefFor({ view: "article", slug: backSlug })}>
+            ← /{backSlug}
           </a>
         ) : (
-          <a className="article-slug" href={hrefFor({ view: "index", domain })}>
-            ← {domain}
+          <a className="article-slug" href={hrefFor({ view: "index" })}>
+            ← catálogo
           </a>
         )}
         <span>{KIND_LABEL[kind]}</span>
@@ -278,12 +276,12 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
       <h1 className="article-title">{TITLE[kind]}</h1>
       <p className="article-aliases">
         <span>propone {actingUser.username}</span>
-        <span>se validara al enviarla</span>
+        <span>se validará al enviarla</span>
       </p>
 
       {kind === "create_concept" && (
         <>
-          <Field label="Slug" hint="La URL publica. Fijo de por vida: no se puede cambiar despues.">
+          <Field label="Slug" hint="La URL pública. Fijo de por vida: no se puede cambiar después.">
             <input
               value={form.slug}
               onChange={(e) => update("slug", e.target.value)}
@@ -314,7 +312,7 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
               />
             </Field>
           )}
-          <Field label="Clasificacion">
+          <Field label="Clasificación">
             <select
               value={form.conceptKind}
               onChange={(e) => update("conceptKind", e.target.value)}
@@ -343,7 +341,7 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
               required={kind === "create_concept"}
             />
           </Field>
-          <Field label="Desarrollo" hint="Opcional. Los parrafos se separan con una linea en blanco.">
+          <Field label="Desarrollo" hint="Opcional. Los párrafos se separan con una línea en blanco.">
             <textarea
               rows={8}
               value={form.body}
@@ -358,7 +356,7 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
           <Field label="Origen">
             <input value={slug ?? ""} readOnly />
           </Field>
-          <Field label="Tipo de relacion">
+          <Field label="Tipo de relación">
             <select
               value={form.relationType}
               onChange={(e) => update("relationType", e.target.value)}
@@ -392,7 +390,7 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
       {kind === "deprecate_concept" && (
         <Field
           label="Motivo"
-          hint="Queda en la propuesta como auditoria. Minimo 10 caracteres."
+          hint="Queda en la propuesta como auditoría. Mínimo 10 caracteres."
         >
           <textarea
             rows={3}
@@ -407,8 +405,8 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
       {(kind === "edit_relation" || kind === "deprecate_relation") &&
         triple !== undefined && (
           <Field
-            label="La conexion"
-            hint="Los extremos no se editan: son el sujeto de la afirmacion. Cambiarlos no la corrige, hace otra distinta — para eso se retira esta y se crea la nueva."
+            label="La conexión"
+            hint="Los extremos no se editan: son el sujeto de la afirmación. Cambiarlos no la corrige, hace otra distinta; para eso se retira esta y se crea la nueva."
           >
             <input
               value={`${triple.sourceSlug} ${triple.relationType} ${triple.targetSlug}`}
@@ -420,7 +418,7 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
       {kind === "edit_relation" && (
         <Field
           label="Tipo nuevo"
-          hint="Reclasificar corrige la misma afirmacion sobre los mismos conceptos. Tiene que ser distinto del actual."
+          hint="Reclasificar corrige la misma afirmación sobre los mismos conceptos. Tiene que ser distinto del actual."
         >
           <select
             value={form.relationType}
@@ -440,7 +438,7 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
       {kind === "deprecate_relation" && (
         <Field
           label="Motivo"
-          hint="La arista no se borra: pasa a deprecada y queda en la historia del grafo. Minimo 10 caracteres."
+          hint="La arista no se borra: pasa a deprecada y queda en la historia del grafo. Mínimo 10 caracteres."
         >
           <textarea
             rows={3}
@@ -456,8 +454,8 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
         <section className="section">
           <h2 className="section-heading">Fuentes</h2>
           <p className="field-hint" style={{ marginTop: 0 }}>
-            Nada deberia publicarse sin respaldo. Si no anades ninguna, el motor
-            avisara al revisor.
+            Nada debería publicarse sin respaldo. Si no añades ninguna, el motor
+            avisará al revisor.
           </p>
           <EvidenceEditor
             value={form.evidence}
@@ -470,11 +468,11 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
         // No es un ErrorNotice: cuando el fallo es de validacion, el informe
         // vale mas que el mensaje y se rinde entero debajo.
         <div className="notice is-error" role="alert">
-          <h2>La propuesta no se creo</h2>
+          <h2>La propuesta no se creó</h2>
           <p>{failure.message}</p>
           {failure.report !== null && (
             <div style={{ marginTop: "1rem" }}>
-              <ValidationReportPanel report={failure.report} domain={domain} />
+              <ValidationReportPanel report={failure.report} />
             </div>
           )}
         </div>
@@ -488,8 +486,8 @@ export function ProposeView({ domain, kind, slug, triple, actingUser }: Props) {
           className="button is-quiet"
           href={
             slug !== null
-              ? hrefFor({ view: "article", domain, slug })
-              : hrefFor({ view: "index", domain })
+              ? hrefFor({ view: "article", slug })
+              : hrefFor({ view: "index" })
           }
         >
           Cancelar

@@ -13,6 +13,7 @@ import { BadRequestError } from "./errors.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const CODE_RE = /^[a-z0-9]+(_[a-z0-9]+)*$/;
 
 export function asObject(value: unknown, path: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -60,6 +61,27 @@ export function requireSlug(source: Record<string, unknown>, key: string): strin
   if (!SLUG_RE.test(value)) {
     throw new BadRequestError(
       `"${key}" debe ser un slug en minusculas separado por guiones (ej. "tcp", "control-de-flujo").`,
+      { received: value },
+    );
+  }
+  return value;
+}
+
+/**
+ * Codigo de maquina de un catalogo: clasificaciones y tipos de relacion.
+ *
+ * Separado de `requireSlug` porque la convencion es otra y ya estaba fijada por
+ * el seed: un slug de concepto lleva guiones porque es una URL
+ * (`control-de-flujo`), y un codigo de catalogo lleva guion bajo porque es un
+ * identificador (`abstract_concept`, `depends_on`). Validar los segundos con la
+ * regla de los primeros rechazaria justo lo que el propio proyecto siembra.
+ */
+export function requireCode(source: Record<string, unknown>, key: string): string {
+  const value = requireString(source, key, { max: 60 });
+  if (!CODE_RE.test(value)) {
+    throw new BadRequestError(
+      `"${key}" debe ser un codigo en minusculas separado por guion bajo ` +
+        `(ej. "protocol", "abstract_concept").`,
       { received: value },
     );
   }

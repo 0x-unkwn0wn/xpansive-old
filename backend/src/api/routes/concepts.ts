@@ -1,22 +1,26 @@
 /**
- * Lectura del grafo de conceptos. Publico: explorar no exige identidad.
+ * Lectura del catalogo de conceptos. Publico: explorar no exige identidad.
  *
- * Todo sale del estado vigente (concept_head -> concept_version). Las relaciones
- * incidentes de un concepto las sirve `getConceptDetail`, que las resuelve con
- * la etiqueta del tipo inverso cuando la arista entra.
+ * **Las rutas son globales desde la 0014** (`/concepts/tcp`, no
+ * `/domains/cs/concepts/tcp`). No es cosmetica: la URL anterior afirmaba que TCP
+ * era de informatica, y esa afirmacion es justo la que el refactor retira. Un
+ * dominio se puede seguir usando como LENTE con `?usedByDomain=sec`, que filtra
+ * por las rutas que lo estudian — un filtro, no una pertenencia.
+ *
+ * Todo sale del estado vigente (concept_head -> concept_version).
  */
 import { Router } from "express";
 import { db } from "../../db/client.js";
 import {
   getConceptDetail,
-  getDomainByCode,
   listConceptVersions,
   listConcepts,
 } from "../../engine/concepts.js";
 import type { EntityStatus } from "../../db/schema.js";
-import { BadRequestError } from "../../lib/errors.js";
+import { BadRequestError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
 import { parsePositiveInt } from "../../lib/parse.js";
-import { handler, pathParam } from "../middleware.js";
+import { handler, pathParam, requireUser } from "../middleware.js";
+import { localeFromRequest } from "../../translation/locale.js";
 
 export const conceptsRouter = Router();
 
@@ -34,47 +38,71 @@ function parseStatus(raw: unknown): EntityStatus | undefined {
   );
 }
 
+function optionalQuery(raw: unknown): string | undefined {
+  return typeof raw === "string" && raw.trim() !== "" ? raw.trim() : undefined;
+}
+
 conceptsRouter.get(
-  "/domains/:code/concepts",
+  "/concepts",
   handler(async (req, res) => {
-    const domain = await getDomainByCode(db, pathParam(req, "code"));
     const limit = parsePositiveInt(req.query["limit"], 100, { max: 500, path: "limit" });
     const offset = parsePositiveInt(req.query["offset"], 1, { path: "offset" }) - 1;
-    const q = typeof req.query["q"] === "string" && req.query["q"].trim() !== ""
-      ? req.query["q"].trim()
-      : undefined;
-    const kind = typeof req.query["kind"] === "string" && req.query["kind"] !== ""
-      ? req.query["kind"]
-      : undefined;
+    const q = optionalQuery(req.query["q"]);
+    const kind = optionalQuery(req.query["kind"]);
+    const usedByDomain = optionalQuery(req.query["usedByDomain"]);
+    const status = parseStatus(req.query["status"]);
 
-    const result = await listConcepts(db, domain.id, {
-      limit,
-      offset,
-      ...(q !== undefined ? { q } : {}),
-      ...(kind !== undefined ? { kind } : {}),
-      ...(() => {
-        const status = parseStatus(req.query["status"]);
-        return status !== undefined ? { status } : {};
-      })(),
-    });
+    res.json(
+      await listConcepts(db, {
+        locale: localeFromRequest(req),
+        limit,
+        offset,
+        ...(q !== undefined ? { q } : {}),
+        ...(kind !== undefined ? { kind } : {}),
+        ...(usedByDomain !== undefined ? { usedByDomain } : {}),
+        ...(status !== undefined ? { status } : {}),
+      }),
+    );
+  }),
+);
 
-    res.json({ domain: { code: domain.code, name: domain.name }, ...result });
+conceptsRouter.patch(
+  "/concepts/:slug/translations/:locale",
+  handler(async (req, res) => {
+    const actor = requireUser(req);
+    if (actor.role === "contributor") throw new ForbiddenError("Corregir traducciones exige rol reviewer o admin.");
+    const locale = pathParam(req, "locale");
+    if (locale !== "en") throw new BadRequestError('Solo se admite la traduccion "en".', { received: locale });
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    if (name === "" || name.length > 200) throw new BadRequestError('"name" debe tener entre 1 y 200 caracteres.');
+    const current = await db.selectFrom("concept as c").innerJoin("concept_head as h", "h.concept_id", "c.id")
+      .innerJoin("concept_version as cv", "cv.id", "h.current_version_id").select(["cv.id as versionId", "cv.aliases", "cv.summary", "cv.name as sourceName"])
+      .where("c.slug", "=", pathParam(req, "slug")).executeTakeFirst();
+    if (!current) throw new NotFoundError("El concepto no existe.");
+    const existing = await db.selectFrom("concept_version_translation").selectAll().where("concept_version_id", "=", current.versionId).where("locale", "=", locale).executeTakeFirst();
+    await db.insertInto("concept_version_translation").values({ concept_version_id: current.versionId, locale, name,
+      aliases: existing?.aliases ?? current.aliases, summary: existing?.summary ?? current.summary, body: existing?.body ?? null,
+      status: "manual", source_hash: existing?.source_hash ?? "manual", translated_by: actor.username, manually_edited: true })
+      .onConflict((oc) => oc.columns(["concept_version_id", "locale"]).doUpdateSet({ name, status: "manual", translated_by: actor.username, manually_edited: true, updated_at: new Date() })).execute();
+    await db.insertInto("translation_glossary").values({ source_locale: "es", target_locale: locale,
+      source_text: current.sourceName.trim().toLocaleLowerCase("es"), target_text: name, updated_by: actor.id })
+      .onConflict((oc) => oc.columns(["source_locale", "target_locale", "source_text"]).doUpdateSet({ target_text: name, updated_by: actor.id, updated_at: new Date() })).execute();
+    res.json({ name, locale, status: "manual" });
   }),
 );
 
 conceptsRouter.get(
-  "/domains/:code/concepts/:slug",
+  "/concepts/:slug",
   handler(async (req, res) => {
-    const domain = await getDomainByCode(db, pathParam(req, "code"));
-    res.json(await getConceptDetail(db, domain.id, pathParam(req, "slug")));
+    res.json(await getConceptDetail(db, pathParam(req, "slug"), localeFromRequest(req)));
   }),
 );
 
 /** Historia completa de un concepto: para ver que el versionado es real. */
 conceptsRouter.get(
-  "/domains/:code/concepts/:slug/versions",
+  "/concepts/:slug/versions",
   handler(async (req, res) => {
-    const domain = await getDomainByCode(db, pathParam(req, "code"));
-    res.json({ items: await listConceptVersions(db, domain.id, pathParam(req, "slug")) });
+    requireUser(req);
+    res.json({ items: await listConceptVersions(db, pathParam(req, "slug")) });
   }),
 );

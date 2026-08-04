@@ -5,7 +5,9 @@ tecnico (informatica) como un grafo de conceptos interconectados.
 
 ## Principios de diseno (no negociables)
 
-1. Cada concepto existe una unica vez (TCP, Docker, DNS...).
+1. Cada concepto existe una unica vez (TCP, Docker, DNS...). **Desde la
+   migracion 0014 lo garantiza un indice**: `concept.slug` es unico globalmente
+   y un concepto no pertenece a ningun dominio.
 2. Los conceptos se conectan mediante relaciones semanticas tipadas
    (requiere, utiliza, implementa, compara...).
 3. Conceptos y relaciones estan respaldados por fuentes y pasan por revision
@@ -36,7 +38,8 @@ tecnico (informatica) como un grafo de conceptos interconectados.
 - Flujo completo propuesta -> validacion automatica -> revision humana -> merge.
 - Motor de validacion con las reglas **core** (no de dominio): duplicados,
   auto-relacion, ciclos en tipos no ciclicos, cardinalidad one-to-one,
-  huerfanos, coherencia de dominio.
+  huerfanos, coherencia de dominio. **La sexta se retiro en la fase 10**: sin
+  dominios en el conocimiento no hay coherencia que comprobar.
 - `graph_event` como log de cada merge. Sin `graph_snapshot`: el estado se
   reconstruye siempre via `*_head`.
 - Un unico dominio sembrado: **Informatica** (`cs`), con conceptos y relaciones
@@ -44,17 +47,30 @@ tecnico (informatica) como un grafo de conceptos interconectados.
 - `concept_kind` con clasificaciones basicas, solo para organizar y filtrar
   (no se usan en reglas de validacion todavia).
 - API REST documentada (OpenAPI/Swagger basico).
-- Frontend con **dos** vistas: **articulo** y **mapa visual** interactivo.
-- Autenticacion simulada: sin login. Selector de "actuar como" en la UI que
-  manda `X-User-Id`; el backend confia en esa cabecera.
+- Frontend con **dos** vistas: **articulo** y **mapa visual** interactivo (la
+  tercera, **ruta**, llego en la fase 8).
+- ~~Autenticacion simulada: sin login. Selector de "actuar como" en la UI que
+  manda `X-User-Id`.~~ **Sustituido en la fase 7 por cuentas reales**: login con
+  contrasena, cookie de sesion httpOnly y vista publica de solo lectura.
 
 ### NO entra (preparado en el esquema, sin implementar)
 
-- Rutas de aprendizaje (`learning_path*`): tablas creadas, sin endpoints ni UI.
+- ~~Rutas de aprendizaje (`learning_path*`): tablas creadas, sin endpoints ni
+  UI.~~ **Hechas en la fase 8**, pero como MVP editorial: se crean y editan
+  directas, sin propuesta, validacion, revision ni versionado. Siguen fuera el
+  progreso por usuario y los ejercicios corregidos. **Las propuestas y el
+  versionado llegaron en la fase 11**: una version incluye metadatos y bloques.
 - `graph_snapshot` y `snapshot_*_state`: tablas creadas, sin job que las llene.
 - Reglas de validacion especificas de dominio.
-- Login real, contrasenas, JWT, OAuth.
-- Multi-dominio activo simultaneamente.
+- ~~Login real, contrasenas.~~ Hechos en la fase 7. Siguen fuera: JWT, OAuth,
+  registro publico, recuperar contrasena y verificacion de email.
+- ~~Multi-dominio activo simultaneamente.~~ **Resuelto en la fase 10** por la via
+  contraria a la que se venia intentando: en vez de conectar dominios entre si
+  (fase 9) o jerarquizarlos, se les quito el conocimiento. Los conceptos son
+  **globales** y los dominios agrupan **rutas**. "TLS es de redes y de seguridad"
+  se afirma ahora sin modelo nuevo: lo estudian rutas de las dos areas.
+  Sigue fuera la jerarquia de dominios (`parent_domain_id`), que ya no hace
+  falta para el problema que la motivaba.
 
 **Si algo no esta en "Entra", no se implementa sin preguntar antes.**
 
@@ -105,9 +121,11 @@ revision humana; un `warning` no bloquea pero se muestra al revisor.
 4. **Cardinalidad**: con `one-to-one`, ni source ni target pueden tener ya otra
    relacion publicada de ese tipo.
 5. **Huerfano**: relacion hacia un concepto inexistente o `deprecated`.
-6. **Coherencia de dominio**: ya la fuerza el trigger `check_relation_domain`,
-   pero la regla debe reportarla como error legible en la API, no como un 500
-   crudo de Postgres.
+6. ~~**Coherencia de dominio**~~: **RETIRADA en la fase 10** (migracion 0014).
+   Afirmaba que los extremos y el tipo de una arista vivian en el mismo dominio;
+   la 0012 la reescribio para admitir el cruce a cambio de vocabulario generico,
+   y la 0014 la dejo sin objeto — toda arista une dos conceptos del mismo
+   catalogo. No se relaja: se queda sin nada que comprobar. Quedan cinco.
 
 Nada de reglas de dominio todavia.
 
@@ -122,9 +140,30 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
 4. ✅ Motor de validacion enchufado al flujo de propuestas.
 5. ✅ Frontend: selector de usuario simulado, vista articulo, vista mapa.
 6. ✅ Pulido: errores consistentes, README de arranque local.
+7. ✅ Cuentas reales y vista publica de solo lectura (fuera del MVP original;
+   pedido explicitamente).
+8. ✅ Rutas de aprendizaje: lecciones que explican los fundamentos de un tema
+   apoyandose en los conceptos del grafo (fuera del MVP original; pedido
+   explicitamente).
+9. ✅ Relaciones entre dominios: una arista puede unir conceptos de dos dominios
+   si usa un tipo generico del motor (fuera del MVP original; pedido
+   explicitamente). **Retirada en la fase 10**, que se llevo por delante la
+   frontera que esta fase habia aprendido a cruzar.
+10. ✅ **Conceptos globales** (migracion 0014): un concepto deja de pertenecer a
+    un dominio. El catalogo, el vocabulario y el grafo son unicos; los dominios
+    agrupan rutas, y una ruta usa conceptos que no le pertenecen (fuera del MVP
+    original; pedido explicitamente).
+11. ✅ **Rutas versionadas y revisadas** (migracion 0015): `create_path` y
+    `edit_path` recorren validacion, revision y merge; el editor ya no escribe
+    una ruta publicada directamente.
+12. ✅ **Diff y obsolescencia** (migracion 0016): cada cambio sobre una entidad
+    existente captura su version base. La lectura calcula antes/despues para
+    conceptos, relaciones y rutas; revisar y fusionar quedan bloqueados si el
+    head avanzo, con rebase explicito del autor.
 
 **MVP completo.** Lo que queda fuera sigue siendo lo de "NO entra", mas los dos
-huecos conocidos: `one-to-many` sin comprobar y la deprecacion en cascada.
+huecos conocidos: `one-to-many` sin comprobar y la deprecacion en cascada. El
+tercero —los slugs homonimos entre dominios— lo cerro la fase 10.
 
 ## Convenciones de trabajo
 
@@ -144,27 +183,281 @@ huecos conocidos: `one-to-many` sin comprobar y la deprecacion en cascada.
 - **El seed no escribe directo sobre el grafo publicado.** Crea la propuesta
   (ya `merged`), la version, el head y el `graph_event`, igual que hara la API.
   El estado sembrado es indistinguible del que produce el flujo normal.
-- **`graph_event.event_seq` no tiene secuencia propia** porque debe ser densa y
-  ordenada *por dominio*. `engine/graphEvent.ts` la calcula bloqueando la fila
-  del dominio (`SELECT ... FOR UPDATE`), que serializa los merges de un mismo
-  dominio y deja libres los de dominios distintos.
+- **El seed puebla una base vacia, una vez, y NUNCA destruye.** Si el dominio
+  `cs` ya existe, no toca nada y sale con 0: su sitio es el arranque de un
+  despliegue, y ahi la segunda pasada no puede tumbar el proceso. Existio un
+  `--reset` que hacia `TRUNCATE` del modelo entero para sembrar encima; se
+  retiro, porque con mas de un dominio y contenido escrito por personas ese
+  comando era una perdida de datos esperando a que alguien lo tecleara por
+  costumbre — y lo que borraba no era "el seed", era todo. Para empezar de cero
+  en local queda `npm run db:reset`, que tira el volumen de Docker: eso al menos
+  se lee como lo que es. Lo fija `seedOnce.test.ts`.
+- **Dominios y clasificaciones se crean por administracion, no por propuesta.**
+  `POST /domains` y `POST /concept-kinds`, ambos solo admin. No es una excepcion
+  al principio 3: ninguno de los dos afirma nada sobre el mundo — uno es el
+  continente de las rutas y el otro una etiqueta. Leerlos sigue siendo publico,
+  como el resto del catalogo.
+- **Una clasificacion nueva amplia el vocabulario de TODO el catalogo.** Hasta la
+  0014 quedaba atada a su dominio, y la cautela tenia sentido: decidir que
+  "vulnerabilidad" es una nocion universal del motor era el tipo de afirmacion
+  que el principio 9 pide no colar por la puerta de atras. Esa cautela se quedo
+  sin sujeto — si los conceptos no estan en ningun dominio, una clasificacion que
+  solo valiera en uno no podria aplicarse a ninguno. Lo que la sustituye es
+  editorial: quien declare una debe saber que la vera todo el mundo.
+- **Todas las clasificaciones son del motor desde la 0014.** La 0013 habia movido
+  `protocol`, `algorithm` y `tool` a genericas dejando `operating_system` y
+  `language` en `cs`, y ese reparto era una factura reconocida de tener dominios
+  planos. La 0014 lo disuelve: si un concepto no pertenece a un dominio, una
+  clasificacion "propia de cs" no tendria a que aplicarse. `concept_kind.domain_id`
+  y el trigger `check_concept_kind_domain` desaparecen.
+- **Un dominio nuevo nace completo.** Antes nacia a medias —sin clasificaciones
+  propias no podia publicar nada— y el alta de clasificaciones era la otra mitad
+  obligatoria de crearlo. Desde la 0014 sus rutas pueden apoyarse el primer dia en
+  cualquier concepto ya publicado y en todo el vocabulario, porque nada de eso es
+  de nadie.
+- **Un dominio no se renombra**, porque su `code` es la primera mitad de la URL
+  publica de sus rutas. Borrarlo si es menos grave que antes: se lleva sus rutas
+  y no toca ni un concepto, que es lo que comprueba `globalConcepts.test.ts`.
+- **La pantalla de dominios sigue llevando las dos mitades juntas**
+  (`#/admin/dominios`), pero ya no por necesidad: un dominio nuevo funciona sin
+  declarar nada. Siguen juntas porque son la misma clase de trabajo — declarar la
+  estructura sobre la que otros escriben.
+- **`admin` es un area con secciones**, no una vista. `#/admin` a secas cae en
+  usuarios; una seccion desconocida cae ahi tambien en vez de romper. Hay test.
+- **El selector de dominio solo aparece dentro de las rutas.** Tenerlo siempre en
+  la cabecera afirmaba que estabas "dentro de un dominio" mientras leias una ficha
+  de TCP, y esa es exactamente la idea que la 0014 retira. Con un solo dominio es
+  un rotulo y no un desplegable, por la regla de siempre: no ofrecer una eleccion
+  que no existe.
+- **`requireCode` y `requireSlug` son distintos a proposito.** Un slug de
+  concepto lleva guiones porque es una URL (`control-de-flujo`); un codigo de
+  catalogo lleva guion bajo porque es un identificador (`abstract_concept`,
+  `depends_on`). Validar los segundos con la regla de los primeros rechazaria lo
+  que el propio seed siembra.
+- **`graph_event.event_seq` no tiene secuencia propia** porque debe ser densa: un
+  `SEQUENCE` deja huecos en cuanto una transaccion aborta. Es una sola secuencia
+  global desde la 0014 —antes era densa *por dominio*— y lo que la protege de dos
+  merges concurrentes es el lock global de `engine/locks.ts`.
 - **La evidencia respalda UNA version concreta** (`CHECK` en `evidence`). Al
   crear una version nueva, el merge tendra que revincular la evidencia vigente:
   no se hereda sola.
-- `relation` no tiene `domain_id`: el dominio de una relacion se deriva de sus
-  conceptos, y el trigger `check_relation_domain` garantiza que ambos coinciden.
+- `relation` nunca tuvo `domain_id`, y desde la 0014 tampoco lo tienen sus
+  extremos: una arista une dos conceptos del mismo catalogo. El trigger
+  `check_relation_domain` desaparecio con la migracion, igual que
+  `sourceDomainId` / `targetDomainId` en `getCurrentRelationVersion`.
 - Al crear la identidad de una relacion hay que usar `.defaultValues()`, no
   `.values({})`: lo segundo compila a `insert into relation () values ()`, que
   Postgres rechaza. Aplica a cualquier tabla sin columnas propias (fase 3).
-- Los tipos de relacion sembrados (`requires`, `uses`, `implements`...) son
-  **genericos del motor** (`domain_id NULL`), porque no son nociones de
-  informatica. Un dominio solo deberia declarar tipos propios si de verdad los
-  necesita.
+- Los tipos de relacion (`requires`, `uses`, `implements`...) son **del motor**,
+  sin excepcion desde la 0014: `relation_type.domain_id` no existe. Un tipo propio
+  de un dominio no tendria aristas a las que aplicarse.
 - `required_by` y `preceded_by` existen solo como inversas para recorrer el
   grafo en la direccion contraria. No se siembran instancias: materializar las
   dos direcciones duplicaria la misma arista.
 - El tipado de Kysely (`db/schema.ts`) esta escrito a mano en paralelo con el
   DDL. Si se toca el SQL, hay que tocar ese fichero.
+
+### Decisiones de la fase 8: rutas, bloques y lecciones
+
+**Una ruta ENSENA los fundamentos apoyandose en el grafo.** La division del
+trabajo es esta, y es lo unico que no se negocia:
+
+| Capa | Responsabilidad |
+| --- | --- |
+| Ruta | El recorrido: que se estudia y en que orden |
+| Bloque | Una leccion: **como encajan** varios conceptos |
+| Concepto | **La pieza**: que es, con sus fuentes y su historia |
+| Grafo | Explorar relaciones fuera de la ruta |
+
+- **Un bloque es una leccion**: `objective` (una linea), `body` (la explicacion,
+  hasta 6.000), los conceptos que usa (`primary`/`support`) y hasta cinco
+  `questions` de cierre, sin respuesta guardada — la respuesta esta en la ficha.
+- **`[[slug]]` en el cuerpo, y solo de conceptos del propio bloque.** Es la
+  regla que sostiene la division: una leccion no se apoya en algo que no ha
+  puesto sobre la mesa. Lo comprueba el motor (400 legible) y lo comprueba
+  tambien el dataset del seed en `csDomain.test.ts`, sin tocar la base.
+- **Un principal que no se menciona en la leccion es decorado**: o se usa, o pasa
+  a apoyo, o sobra. Hay test.
+- **La leccion no reescribe la ficha.** El tope de 6.000 no es tecnico: da para
+  tres o cinco parrafos sobre como encajan las piezas, y no para el articulo de
+  ninguna.
+- **HISTORIAL DE INTENTOS. Leer antes de rediseniar esto otra vez.**
+  1. Paso con objetivo, contexto, criterios y comprobaciones ancladas (0006):
+     retirado en la 0007 por leerse como una leccion... cuando el encargo de
+     entonces era que la ruta NO ensenara.
+  2. Todo desplegado en una pagina larga: se leia como documentacion.
+  3. Paso con pagina propia y navegacion anterior/siguiente: retirado en la 0008
+     por meter un nivel de contenido entre la ruta y la ficha.
+  4. Bloques con solo una transicion de dos lineas (0008): **demasiado poco** —
+     la ruta ya no ensenaba nada.
+  La 0009 vuelve a la leccion completa, ahora por decision explicita: **la ruta
+  debe explicar los fundamentos usando los conceptos**. Lo que sobrevive de los
+  cuatro intentos no es una forma, es la frontera: la leccion explica el
+  conjunto, la ficha explica la pieza, y nada de lo que hay en una ruta se
+  publica sin estar respaldado por conceptos que si pasan por revision.
+- **"Bloque" y no "paso".** Un paso sugiere un lugar por el que se pasa y acabo
+  pidiendo pagina y navegacion; un bloque agrupa y se lee donde esta. El nombre
+  estaba tirando del diseno.
+- **Las migraciones de rutas renombran, no recrean** (0008 y 0009): las filas
+  sembradas y sus conceptos sobreviven a cada cambio de modelo, y se renombran
+  tambien indices y constraints — un `learning_path_step_pkey` en una tabla
+  `learning_path_block` es justo la clase de resto que despista a los seis meses.
+- **El hilo de navegacion viaja en la query del hash**
+  (`#/conceptos/tcp?dominio=sec&ruta=analisis&bloque=2`), no en un segmento. La
+  URL canonica de un concepto sigue siendo `#/conceptos/tcp`: el hilo dice de
+  donde vienes,
+  no que estas mirando, y borrarlo de la barra lleva al mismo sitio. Con el, la
+  ficha pinta una miga de pan (`ruta › bloque › concepto`) y la vuelta cae en el
+  bloque exacto, no arriba del todo.
+- **Esa miga se pide aparte y falla en silencio.** Si la ruta desaparecio o la
+  peticion falla, el articulo se lee igual: es un extra, no parte de la ficha.
+- **`uniq_block_concept` se conserva de la 0006.** No era pedagogia: impide que
+  el mismo concepto aparezca dos veces en un bloque, que no afirma nada.
+- **Una ruta no pasa por el motor.** Se crea y edita con `POST`/`PATCH` de admin,
+  sin propuesta, validacion, revision ni versionado: es lo unico del sistema que
+  se escribe directo sobre lo publicado. Es deliberado para el MVP editorial, y
+  es el hueco conocido mas gordo que queda.
+
+### Decisiones de la fase 10: conceptos globales (migracion 0014)
+
+**Un concepto no pertenece a ningun dominio.** La regla que ocupa el sitio de
+todas las anteriores es esta:
+
+```text
+Los dominios contienen rutas.
+Las rutas usan conceptos.
+Los conceptos no pertenecen a ningun dominio.
+```
+
+**Por que se retiro la fase 9 entera.** La 0012 habia permitido que una arista
+cruzara de un dominio a otro a cambio de exigir vocabulario del motor, y eso
+resolvia el sintoma: se podia *hablar* de TCP desde ciberseguridad. No resolvia
+la causa, que era que TCP fuera de informatica. Mientras la unicidad fuera
+`(domain_id, slug)`, `cs/tcp` y `sec/tcp` podian coexistir y el principio 1
+dependia de la disciplina editorial. La salida documentada entonces era
+`domain.parent_domain_id` mas un indice sobre la raiz del arbol; la que se tomo
+es la contraria y mas simple — quitarle el dominio al concepto. Con ella
+desaparecen a la vez los tres problemas que la jerarquia venia a resolver: los
+slugs homonimos, la pertenencia multiple y el reparto de clasificaciones.
+
+**Lo que se llevo por delante, y no era opcional:**
+
+- `concept_kind.domain_id` y el trigger `check_concept_kind_domain`. Una
+  clasificacion propia de un dominio no tiene a que aplicarse.
+- `relation_type.domain_id` y el trigger `check_relation_domain`. Con ellos, la
+  regla `relation_domain_coherent` — que no se relaja, se queda sin objeto: no
+  hay frontera que cruzar. Las reglas core pasan de seis a cinco.
+- `graph_event.domain_id`. El log era por dominio y `event_seq` denso dentro de
+  cada uno; ahora es una secuencia global. Con ello desaparece el reparto de la
+  0012, que escribia una fila por dominio afectado.
+
+**El lock del merge pasa a ser uno solo.** Antes se bloqueaba la fila del dominio
+(`lockDomains`), lo que serializaba los merges de un dominio y dejaba libres los
+de otros. Sin dominios no hay particion natural del grafo, asi que `lockGraph`
+toma un `pg_advisory_xact_lock` unico. Es un advisory lock y no una fila centinela
+porque no hay ninguna tabla cuya fila signifique "el grafo": inventarse una solo
+para bloquearla seria modelar un candado como si fuera un dato. **El precio se
+acepta a sabiendas**: los merges dejan de ir en paralelo del todo. A esta escala
+no es un cuello de botella, y si algun dia lo es, la salida es particionar por
+componente conexa — no volver a atar el concepto a un dominio.
+
+- **Lo que puede diferir entre dos rutas que comparten concepto vive en la fila
+  de uso**, no en el concepto: `role`, `position`, `context` y `required` en
+  `learning_path_block_concept`. Sin eso, globalizar el concepto no serviria de
+  nada — "TCP en fundamentos de redes" y "TCP en analisis de trafico" necesitan
+  decir cosas distintas, y esa es justo la necesidad que antes obligaba a tener
+  dos TCP. `context` esta acotado a 600 caracteres a proposito: es un encuadre,
+  no una segunda explicacion del concepto.
+- **`role` se conserva como `primary`/`support`.** El encargo proponia
+  `CORE`/`PREREQUISITE`; renombrarlo solo habria cambiado el idioma de los datos.
+- **La pertenencia anterior no se tira: se guarda en `concept_domain_legacy`.** El
+  `ALTER` borraba el unico sitio donde constaba que "tcp" nacio en "cs", y esa es
+  la informacion que haria falta para dar marcha atras o para construir algun dia
+  una pertenencia multiple de verdad. No la lee nadie en caliente.
+- **La migracion aborta antes de tocar nada si hay slugs homonimos.** Decidir cual
+  de dos conceptos que reclaman la misma identidad sobrevive es una decision
+  editorial, y una migracion no debe tomarla sola. Aborta con la lista. Misma
+  guarda para los codigos repetidos de `concept_kind` y `relation_type`.
+- **El dominio sigue existiendo, y sigue significando algo**: agrupa rutas. Por
+  eso `learning_path.domain_id` sobrevivio a la migracion y `concept.domain_id`
+  no. "De que area es un concepto" se responde por `usedIn` en su ficha — las
+  rutas que lo estudian, que pueden ser varias.
+- **`?usedByDomain=` es una lente, no una pertenencia.** Filtra el catalogo por
+  "lo que estudian las rutas de este dominio", y el mismo concepto aparece bajo
+  todos los que lo usen. Se resuelve con `EXISTS` y no con un `JOIN`: un concepto
+  usado por tres rutas del dominio tiene que salir una vez, no tres.
+- **En el mapa, la identidad de un nodo vuelve a ser el slug.** La 0012 habia
+  tenido que componer `dominio/slug` porque Cytoscape habria fundido dos `tcp` en
+  uno; con unicidad global ese riesgo desaparece en origen, y con el los **nodos
+  frontera**: no hay borde que dibujar cuando el grafo es uno.
+- **Las URLs con dominio siguen funcionando.** `legacyRedirect` traduce `#/cs/tcp`
+  a `#/conceptos/tcp` y reescribe la barra, para que la URL vieja no se siga
+  copiando. **No conserva el dominio al traducir**, y eso es deliberado: mandar
+  `#/cs/tcp` y `#/sec/tcp` al mismo sitio es exactamente lo que el refactor
+  afirma. Lo que NO traduce son las rutas de aprendizaje (`#/cs/rutas/...`), que
+  si son del dominio. Hay test de que todo lo que traduce cae en una ruta valida
+  y de que no toca lo que ya es nuevo — sin eso, `useRoute` entraria en bucle.
+- **LO QUE SE ABRIO SIN PEDIRLO: una ruta ya puede cruzar.** `setBlocks` exigia
+  que todos los conceptos de una ruta fueran de su dominio, y esa comprobacion se
+  retira porque no hay nada que comprobar. Es el efecto util del refactor y el
+  motivo por el que se pidio.
+- **Lo que NO se hizo, y es deliberado:** no se crearon facetas (`Domain → Facet →
+  Route`), porque el objetivo —reutilizar TCP— lo cumple globalizar el concepto y
+  no anadir un nivel; ni categorias ni etiquetas globales, porque `concept_kind`
+  ya es exactamente eso desde que es unica. Ninguna de las dos se descarta para
+  siempre; las dos se pueden anadir despues sin deshacer nada de esto.
+- **No hubo colisiones que resolver.** El encargo pedia detectar duplicados,
+  elegir un canonico y redirigir referencias; al aplicarse, `sec` tenia cero
+  conceptos y los 25 slugs de `cs` ya eran unicos globalmente. La guarda de la
+  migracion queda como red, no como fusionador — construir uno para cero filas
+  habria sido codigo sin caso de uso ni forma de probarlo.
+
+### Decisiones de la fase 7: cuentas y solo lectura
+
+- **La frontera es leer / escribir, no publico / privado.** Todo lo que
+  consultaba el frontend sigue siendo anonimo, incluidas **las propuestas con su
+  informe y sus revisiones**. El principio 3 afirma que nada se publica sin
+  revisarse, y esa afirmacion solo es comprobable si se ve desde fuera. Lo unico
+  que cambio de lado es `GET /users`: quien tiene acceso y con que rol es
+  informacion de la organizacion, no catalogo del grafo.
+- **`POST /proposals/:id/validate` exige sesion aunque no toque el grafo**:
+  reescribe `validation_report` y hace trabajar al motor. Leer el informe
+  guardado sigue siendo publico.
+- **Sesion en tabla, no JWT.** Un JWT no se puede revocar: salir o cambiar la
+  contrasena no apagaria un token ya emitido. Con una fila, salir la borra y el
+  token muere en la peticion siguiente. El coste es una consulta por peticion, y
+  se paga a gusto.
+- **Se guarda el hash del token**, sin sal: son 256 bits aleatorios, no una
+  contrasena elegida por una persona, asi que no hay diccionario que probar.
+- **scrypt de `node:crypto`, sin dependencias.** bcrypt y argon2 son modulos
+  nativos que hay que compilar en cada maquina; scrypt esta en la biblioteca
+  estandar y es una KDF con coste de memoria. Los parametros van dentro del
+  propio hash para poder endurecerlos sin invalidar lo guardado.
+- **`SameSite=Lax` es la defensa CSRF**, y por eso no hay token anti-CSRF: el
+  navegador no adjunta la cookie en un POST nacido en otro sitio, asi que la
+  peticion falsificada llega como anonima y muere en el 401.
+- **Una sesion invalida no rompe la lectura.** Se ignora y la peticion sigue como
+  anonima. Devolver 401 a quien iba a leer un articulo, porque su cookie caduco
+  anoche, seria castigarle por haber tenido cuenta. Esto cambia el contrato
+  anterior, donde una `X-User-Id` mala rompia hasta las rutas publicas.
+- **`password_hash` es NULLABLE**, y eso significa "no puede entrar". Las cuentas
+  anteriores a la migracion quedan asi, y es tambien como se retira el acceso sin
+  borrar la autoria — que no se puede borrar: la referencian las versiones.
+- **Sin registro publico.** Las cuentas las crea un admin. El flujo de revision
+  supone que detras de cada propuesta hay alguien conocido.
+- **En la vista anonima las acciones desaparecen, no se deshabilitan.** Es la
+  excepcion deliberada a "cuando una accion no se puede, se dice por que": esa
+  regla vale para quien tiene cuenta y le falta un permiso concreto. Un cartel de
+  «entra para editar» en cada articulo seria ruido para quien vino a leer.
+- **Una ruta de edicion abierta sin sesion no redirige**, explica. Redirigir
+  borraria de la barra lo que la persona pedia y volver ahi despues de entrar
+  dejaria de ser posible.
+- **`Generated<Timestamp>` no se puede escribir.** `Generated<T>` es
+  `ColumnType<T, T|undefined, T>`, y anidarlo sobre `Timestamp` — que ya es un
+  `ColumnType` — deja el tipo de actualizacion sin desenvolver. En `user_session`
+  las tres marcas de tiempo son `Timestamp` a secas, que ya admite omitirlas al
+  insertar. El resto del esquema lo conserva porque esas columnas nunca se
+  escriben.
 
 ### RESUELTO: semantica de estados y `superseded` (migracion 0002)
 
@@ -246,6 +539,10 @@ de una vez; necesitaria un payload compuesto y queda fuera del MVP.
 - **Los tests usan una base aparte** (`phoenix_knowledge_test`) y un dominio
   `test` propio, no el `cs` sembrado: el motor no debe depender del dominio.
   `npm test` necesita `npm run db:up`.
+- **Las cuentas de test comparten un unico hash de contrasena**, derivado una vez
+  por proceso. `setupFixtures` corre en cada `beforeEach` y scrypt es caro a
+  proposito: derivarlo por usuario y por test anadiria decimas a cada uno sin
+  comprobar nada.
 
 ### Decisiones de la interfaz de propuestas
 
@@ -313,7 +610,8 @@ de una vez; necesitaria un payload compuesto y queda fuera del MVP.
   historia se muestra siempre, porque ocultarla fingiria que el contenido es
   definitivo.
 - **Router propio sobre el hash**, ~40 lineas, en vez de react-router: son tres
-  rutas. Sobre el hash y no sobre history para que recargar en `/cs/tcp` funcione
+  rutas. Sobre el hash y no sobre history para que recargar en `/conceptos/tcp`
+  funcione
   sin configurar el servidor.
 - **Vite hace de proxy a `/api`**, asi que el frontend no depende de la cabecera
   CORS del backend, que solo esta abierta porque el MVP vive en local.
@@ -373,7 +671,7 @@ de una vez; necesitaria un payload compuesto y queda fuera del MVP.
   Express: `mergeProposal` debe cumplir su contrato ("lanza AppError") tambien
   cuando lo llama un test o un script. Un error crudo del driver escapandose
   seria una fuga de la capa de datos.
-- **`GET /domains/:code/graph`** devuelve nodos y aristas de golpe, con el grado
+- **`GET /graph`** devuelve nodos y aristas de golpe, con el grado
   de cada nodo, porque la vista mapa de la fase 5 no debe hacer N peticiones.
 - **`supersedeVersion` filtra por `status = 'published'`** para ser idempotente y
   para no poder "resucitar" una version deprecada convirtiendola en superada.

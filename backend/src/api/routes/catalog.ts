@@ -1,15 +1,34 @@
 /**
- * Rutas de catalogo: dominios, usuarios, clasificaciones, reglas y log de
- * eventos. Todo lectura y sin identidad requerida.
+ * Rutas de catalogo: dominios, clasificaciones, tipos de relacion, reglas y log
+ * de eventos.
+ *
+ * **Leer es publico; crear un dominio o una clasificacion es de admin.** Es la
+ * misma frontera de la fase 7 (leer / escribir) aplicada al catalogo: que
+ * dominios existen y como se clasifican sus conceptos es parte del grafo y se ve
+ * desde fuera, pero darlos de alta es administracion. No pasan por el flujo de
+ * propuestas porque no afirman nada sobre el mundo: son el continente, y una
+ * propuesta necesita que el continente exista para poder validarse contra el.
+ *
+ * El listado de cuentas NO esta aqui, aunque lo estuvo: ver quien tiene acceso y
+ * con que rol es administracion, y vive en routes/auth.ts detras de un admin.
  */
 import { Router } from "express";
+import { sql } from "kysely";
 import { db } from "../../db/client.js";
-import { getDomainByCode, listConceptKinds } from "../../engine/concepts.js";
+import { createConceptKind, listConceptKinds } from "../../engine/concepts.js";
+import { createDomain, updateDomainDescription } from "../../engine/domains.js";
 import { listRelationTypes } from "../../engine/relations.js";
-import { listUsers } from "../../engine/users.js";
-import { parsePositiveInt } from "../../lib/parse.js";
+import { assertIsAdmin } from "../../engine/users.js";
+import {
+  asObject,
+  parsePositiveInt,
+  rejectUnknownKeys,
+  requireCode,
+  requireSlug,
+  requireString,
+} from "../../lib/parse.js";
 import { describeRules } from "../../validation/registry.js";
-import { handler, pathParam } from "../middleware.js";
+import { handler, requireUser } from "../middleware.js";
 
 export const catalogRouter = Router();
 
@@ -22,39 +41,124 @@ catalogRouter.get(
   }),
 );
 
-/** Los usuarios sembrados, para que el frontend pueble su selector de "actuar como". */
-catalogRouter.get(
-  "/users",
-  handler(async (_req, res) => {
-    res.json({ items: await listUsers(db) });
-  }),
-);
-
 catalogRouter.get(
   "/domains",
   handler(async (_req, res) => {
     const items = await db
       .selectFrom("domain")
-      .select(["id", "code", "name"])
+      .select([
+        "id",
+        "code",
+        "name",
+        "description",
+        sql<number>`(
+          SELECT count(*)::int FROM learning_path lp
+          JOIN learning_path_head lph ON lph.path_id = lp.id
+          JOIN learning_path_version lpv ON lpv.id = lph.current_version_id
+          WHERE lp.domain_id = domain.id AND lpv.status = 'published'
+        )`.as("publishedRouteCount"),
+        sql<number>`(
+          SELECT count(*)::int FROM learning_path lp
+          JOIN learning_path_head lph ON lph.path_id = lp.id
+          JOIN learning_path_version lpv ON lpv.id = lph.current_version_id
+          WHERE lp.domain_id = domain.id AND lpv.status = 'draft'
+        )`.as("draftRouteCount"),
+        sql<number>`(
+          SELECT count(DISTINCT lpbc.concept_id)::int FROM learning_path lp
+          JOIN learning_path_head lph ON lph.path_id = lp.id
+          JOIN learning_path_block lpb ON lpb.path_version_id = lph.current_version_id
+          JOIN learning_path_block_concept lpbc ON lpbc.learning_path_block_id = lpb.id
+          WHERE lp.domain_id = domain.id
+        )`.as("conceptCount"),
+        sql<Date | null>`(
+          SELECT max(lpv.created_at) FROM learning_path lp
+          JOIN learning_path_head lph ON lph.path_id = lp.id
+          JOIN learning_path_version lpv ON lpv.id = lph.current_version_id
+          WHERE lp.domain_id = domain.id
+        )`.as("lastUpdatedAt"),
+      ])
       .orderBy("code", "asc")
       .execute();
     res.json({ items });
   }),
 );
 
-catalogRouter.get(
-  "/domains/:code/concept-kinds",
+/**
+ * Alta de un dominio. El `code` es un slug porque es la primera mitad de la URL
+ * publica de sus rutas (`#/sec/rutas/analisis-de-trafico`), no un identificador
+ * interno. Ya no prefija conceptos: esos viven en `#/conceptos/:slug`.
+ */
+catalogRouter.post(
+  "/domains",
   handler(async (req, res) => {
-    const domain = await getDomainByCode(db, pathParam(req, "code"));
-    res.json({ items: await listConceptKinds(db, domain.id) });
+    assertIsAdmin(requireUser(req));
+    const body = asObject(req.body, "body");
+    rejectUnknownKeys(body, ["code", "name", "description"], "body");
+
+    const domain = await createDomain(db, {
+      code: requireSlug(body, "code"),
+      name: requireString(body, "name", { max: 120 }),
+      description:
+        body.description === undefined
+          ? undefined
+          : requireString(body, "description", { min: 0, max: 500 }),
+    });
+
+    res.status(201).json({
+      ...domain,
+      publishedRouteCount: 0,
+      draftRouteCount: 0,
+      conceptCount: 0,
+      lastUpdatedAt: null,
+    });
+  }),
+);
+
+catalogRouter.patch(
+  "/domains/:code",
+  handler(async (req, res) => {
+    assertIsAdmin(requireUser(req));
+    const body = asObject(req.body, "body");
+    rejectUnknownKeys(body, ["description"], "body");
+    const description = requireString(body, "description", { min: 0, max: 500 });
+    res.json(await updateDomainDescription(db, requireSlug(req.params, "code"), description));
   }),
 );
 
 catalogRouter.get(
-  "/domains/:code/relation-types",
+  "/concept-kinds",
+  handler(async (_req, res) => {
+    res.json({ items: await listConceptKinds(db) });
+  }),
+);
+
+/**
+ * Declara una clasificacion nueva.
+ *
+ * Ya no cuelga de un dominio (`POST /domains/:code/concept-kinds` desaparecio con
+ * la 0014): una clasificacion propia de un dominio no tendria a que aplicarse,
+ * porque los conceptos que clasifica no estan en ninguno.
+ */
+catalogRouter.post(
+  "/concept-kinds",
   handler(async (req, res) => {
-    const domain = await getDomainByCode(db, pathParam(req, "code"));
-    res.json({ items: await listRelationTypes(db, domain.id) });
+    assertIsAdmin(requireUser(req));
+    const body = asObject(req.body, "body");
+    rejectUnknownKeys(body, ["code", "label"], "body");
+
+    const kind = await createConceptKind(db, {
+      code: requireCode(body, "code"),
+      label: requireString(body, "label", { max: 120 }),
+    });
+
+    res.status(201).json(kind);
+  }),
+);
+
+catalogRouter.get(
+  "/relation-types",
+  handler(async (_req, res) => {
+    res.json({ items: await listRelationTypes(db) });
   }),
 );
 
@@ -64,20 +168,20 @@ catalogRouter.get("/validation-rules", (_req, res) => {
 });
 
 /**
- * Log de eventos del dominio. Es la historia reproducible del grafo: cada fila
- * es un merge y dice de que version a que version paso una entidad.
+ * Log de eventos. Es la historia reproducible del grafo: cada fila es un merge y
+ * dice de que version a que version paso una entidad. Uno solo desde la 0014,
+ * porque el grafo tambien lo es.
  */
 catalogRouter.get(
-  "/domains/:code/events",
+  "/events",
   handler(async (req, res) => {
-    const domain = await getDomainByCode(db, pathParam(req, "code"));
+    requireUser(req);
     const limit = parsePositiveInt(req.query["limit"], 50, { max: 200, path: "limit" });
     const offset = parsePositiveInt(req.query["offset"], 1, { path: "offset" }) - 1;
 
     const { total } = await db
       .selectFrom("graph_event")
       .select((eb) => eb.fn.countAll<number>().as("total"))
-      .where("domain_id", "=", domain.id)
       .executeTakeFirstOrThrow();
 
     const items = await db
@@ -108,7 +212,6 @@ catalogRouter.get(
         "ert.code as relationType",
         "etc.slug as relationTargetSlug",
       ])
-      .where("ge.domain_id", "=", domain.id)
       .orderBy("ge.event_seq", "desc")
       .limit(limit)
       .offset(offset)

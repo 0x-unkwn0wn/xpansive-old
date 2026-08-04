@@ -1,15 +1,20 @@
 /**
  * Log de eventos del grafo. Cada merge de una propuesta anade exactamente una
- * fila por entidad afectada, formando la historia reproducible del dominio.
+ * fila, formando la historia reproducible del conocimiento publicado.
  *
  * Capa de motor: no sabe nada de informatica ni de ningun dominio concreto.
+ *
+ * Hasta la 0013 el log estaba particionado por dominio y `event_seq` era denso
+ * *dentro* de cada uno; una arista que cruzaba dejaba una fila en cada dominio
+ * para que ambos pudieran reconstruirse por separado. Con conceptos globales no
+ * hay grafos separados que reconstruir: hay uno, y su historia es una sola
+ * secuencia. De ahi que `appendGraphEvents` (el reparto por dominios) ya no
+ * exista y quede solo `appendGraphEvent`.
  */
 import { sql, type Transaction } from "kysely";
 import type { Database, EntityType } from "../db/schema.js";
-import { NotFoundError } from "../lib/errors.js";
 
 export interface GraphEventInput {
-  domainId: string;
   proposalId: string;
   entityType: EntityType;
   entityId: string;
@@ -19,53 +24,34 @@ export interface GraphEventInput {
 }
 
 /**
- * Siguiente event_seq del dominio.
+ * Siguiente event_seq.
  *
- * graph_event.event_seq no tiene secuencia propia porque debe ser densa y
- * ordenada *por dominio*, no global. Para que dos merges concurrentes no
- * calculen el mismo numero y choquen contra UNIQUE (domain_id, event_seq),
- * bloqueamos la fila del dominio: serializa los merges de un mismo dominio y
- * deja libres los de dominios distintos.
+ * No hay secuencia de Postgres detras porque debe ser densa: un `SEQUENCE` deja
+ * huecos en cuanto una transaccion aborta, y el log promete poder recorrerse sin
+ * saltos. Para que dos merges concurrentes no calculen el mismo numero, el merge
+ * toma antes el lock global (`lockGraph`), que los serializa.
  *
- * Debe llamarse dentro de una transaccion (el lock se libera al terminarla).
+ * Debe llamarse dentro de una transaccion que ya tenga ese lock.
  */
-export async function nextEventSeq(
-  trx: Transaction<Database>,
-  domainId: string,
-): Promise<number> {
-  const domain = await trx
-    .selectFrom("domain")
-    .select("id")
-    .where("id", "=", domainId)
-    .forUpdate()
-    .executeTakeFirst();
-
-  // AppError y no Error a secas: esto corre dentro del merge, y un Error crudo
-  // saldria por la API como un 500 sin explicacion.
-  if (domain === undefined) {
-    throw new NotFoundError(`Dominio inexistente: ${domainId}`);
-  }
-
+export async function nextEventSeq(trx: Transaction<Database>): Promise<number> {
   const { next } = await trx
     .selectFrom("graph_event")
     .select(sql<number>`coalesce(max(event_seq), 0) + 1`.as("next"))
-    .where("domain_id", "=", domainId)
     .executeTakeFirstOrThrow();
 
   return next;
 }
 
-/** Anade un evento al log del dominio y devuelve su event_seq. */
+/** Anade un evento al log y devuelve su event_seq. */
 export async function appendGraphEvent(
   trx: Transaction<Database>,
   input: GraphEventInput,
 ): Promise<number> {
-  const eventSeq = await nextEventSeq(trx, input.domainId);
+  const eventSeq = await nextEventSeq(trx);
 
   await trx
     .insertInto("graph_event")
     .values({
-      domain_id: input.domainId,
       event_seq: eventSeq,
       proposal_id: input.proposalId,
       entity_type: input.entityType,

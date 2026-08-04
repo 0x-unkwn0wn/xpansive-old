@@ -42,7 +42,6 @@ async function propose(
     {
       kind,
       payload,
-      domain: options.targetSlug !== undefined ? fx.domainCode : undefined,
       targetSlug: options.targetSlug,
     },
   );
@@ -51,12 +50,12 @@ async function propose(
 }
 
 describe("regla concept_slug_available", () => {
-  it("pasa si el slug esta libre en el dominio", async () => {
+  it("pasa si el slug esta libre", async () => {
     const report = await propose("create_concept", createPayload(fx, { slug: "libre" }));
     expect(from(report, "concept_slug_available")).toHaveLength(0);
   });
 
-  it("da error si el slug ya lo usa otro concepto del dominio", async () => {
+  it("da error si el slug ya lo usa otro concepto", async () => {
     await publishConcept(fx, { slug: "ocupado" });
     const report = await propose("create_concept", createPayload(fx, { slug: "ocupado" }));
 
@@ -66,20 +65,30 @@ describe("regla concept_slug_available", () => {
     expect(report.ok).toBe(false);
   });
 
-  it("no confunde dominios: el mismo slug en otro dominio no estorba", async () => {
-    await publishConcept(fx, { slug: "compartido", domainId: fx.otherDomainId });
+  /**
+   * Este test afirmaba lo contrario: que el mismo slug en otro dominio no
+   * estorbaba. Era cierto y era el hueco — `cs/tcp` y `sec/tcp` coexistian, y el
+   * principio 1 dependia de que nadie lo aprovechara. La 0014 lo cierra, asi que
+   * lo que hay que fijar ahora es que **no queda ningun ambito** donde repetir un
+   * slug siga valiendo.
+   */
+  it("no queda ningun ambito en el que repetir un slug sea legitimo", async () => {
+    await publishConcept(fx, { slug: "compartido" });
     const report = await propose("create_concept", createPayload(fx, { slug: "compartido" }));
-    expect(from(report, "concept_slug_available")).toHaveLength(0);
+
+    const violations = from(report, "concept_slug_available");
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.severity).toBe("error");
   });
 });
 
 describe("regla concept_kind_resolvable", () => {
-  it("acepta una clasificacion propia del dominio", async () => {
+  it("acepta una clasificacion declarada", async () => {
     const report = await propose("create_concept", createPayload(fx, { kind: "widget" }));
     expect(from(report, "concept_kind_resolvable")).toHaveLength(0);
   });
 
-  it("acepta una clasificacion generica del motor", async () => {
+  it("acepta cualquier otra clasificacion del catalogo", async () => {
     const report = await propose(
       "create_concept",
       createPayload(fx, { kind: "abstract_concept" }),
@@ -98,10 +107,9 @@ describe("regla concept_kind_resolvable", () => {
     );
   });
 
-  it("da error si la clasificacion es de otro dominio", async () => {
-    const report = await propose("create_concept", createPayload(fx, { kind: "ajeno" }));
-    expect(from(report, "concept_kind_resolvable")[0]?.severity).toBe("error");
-  });
+  // Aqui habia un caso mas: una clasificacion "de otro dominio" tenia que dar
+  // error. Se retira con la 0014 — una clasificacion o existe, y entonces vale
+  // para cualquier concepto, o no existe, y eso ya lo cubre el caso de arriba.
 
   it("no exige clasificacion en una edicion que no la toca", async () => {
     await publishConcept(fx, { slug: "editable" });
@@ -154,7 +162,6 @@ describe("regla concept_target_editable", () => {
     const proposal = await createProposal(fx.users.author, {
       kind: "edit_concept",
       payload: { summary: "Resumen nuevo para forzar el caso." },
-      domain: fx.domainCode,
       targetSlug: "sin-head",
     });
 
@@ -226,7 +233,7 @@ describe("regla concept_evidence_sources_exist", () => {
 });
 
 describe("regla concept_name_looks_duplicated", () => {
-  it("no avisa si el nombre es unico en el dominio", async () => {
+  it("no avisa si el nombre es unico", async () => {
     await publishConcept(fx, { slug: "otro", name: "Algo distinto" });
     const report = await propose(
       "create_concept",

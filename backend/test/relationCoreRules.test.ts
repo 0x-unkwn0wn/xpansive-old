@@ -6,7 +6,7 @@
  *   3. Ciclo ilegal       -> relation_no_illegal_cycle
  *   4. Cardinalidad       -> relation_respects_cardinality
  *   5. Huerfano           -> relation_endpoints_usable + concept_deprecate_has_no_relations
- *   6. Coherencia dominio -> relation_domain_coherent
+ *   6. Coherencia dominio -> RETIRADA en la 0014 (ver abajo)
  *
  * Las reglas 3 y 4 son las que no tienen ninguna red en la base de datos, asi
  * que son las que mas cobertura llevan aqui.
@@ -49,7 +49,6 @@ async function propose(payload: Record<string, unknown>) {
   return createProposal(fx.users.author, {
     kind: "create_relation",
     payload: {
-      domain: fx.domainCode,
       sourceSlug: "a",
       relationType: "depends_on",
       targetSlug: "b",
@@ -168,7 +167,6 @@ describe("regla 2: relation_not_self", () => {
         author_id: fx.users.author.id,
         kind: "create_relation",
         payload: JSON.stringify({
-          domain: fx.domainCode,
           sourceSlug: "a",
           relationType: "depends_on",
           targetSlug: "a",
@@ -395,36 +393,30 @@ describe("regla 4: relation_respects_cardinality", () => {
 });
 
 // ============================================================
-// Regla 6 — Coherencia de dominio
+// Regla 6 — RETIRADA (migracion 0014)
 // ============================================================
-describe("regla 6: relation_domain_coherent", () => {
-  it("pasa si todo vive en el mismo dominio", async () => {
+/**
+ * `relation_domain_coherent` afirmaba que los extremos y el tipo de una arista
+ * vivian en el mismo dominio. La 0012 la reescribio para admitir el cruce a
+ * cambio de exigir un tipo generico, y la 0014 la dejo sin objeto: toda arista
+ * une dos conceptos del mismo catalogo y todo tipo vale en cualquier parte.
+ *
+ * No se conserva como regla que siempre pasa, porque eso sugeriria una frontera
+ * que ya no existe. Lo que se comprueba en su lugar es que **el motor ya no la
+ * ejecuta**: si alguien la reintrodujera sin querer, este test lo caza.
+ */
+describe("regla 6: retirada", () => {
+  it("no aparece en el informe: no queda coherencia de dominio que comprobar", async () => {
     const proposal = await propose({});
-    expect(from(proposal.validationReport, "relation_domain_coherent")).toHaveLength(0);
+    const run = proposal.validationReport?.rulesRun ?? [];
+    expect(run).not.toContain("relation_domain_coherent");
   });
 
-  it("da error legible si un extremo es de otro dominio, sin 500 de Postgres", async () => {
-    await publishConcept(fx, { slug: "ajeno", domainId: fx.otherDomainId });
-    const proposal = await propose({ targetSlug: "ajeno" });
+  it("una arista entre dos conceptos cualesquiera no levanta ninguna violacion", async () => {
+    await publishConcept(fx, { slug: "de-otra-parte" });
+    const proposal = await propose({ targetSlug: "de-otra-parte" });
 
-    const violations = from(proposal.validationReport, "relation_domain_coherent");
-    expect(violations).toHaveLength(1);
-    expect(violations[0]?.severity).toBe("error");
-    expect(violations[0]?.context?.["foundIn"]).toBe(fx.otherDomainCode);
-    expect(violations[0]?.message).toContain("no puede cruzar dominios");
-  });
-
-  it("da error si el tipo de relacion es de otro dominio", async () => {
-    const proposal = await propose({ relationType: "tipo_ajeno" });
-
-    const violations = from(proposal.validationReport, "relation_domain_coherent");
-    expect(violations).toHaveLength(1);
-    expect(violations[0]?.context?.["foundIn"]).toBe(fx.otherDomainCode);
-  });
-
-  it("acepta un tipo generico del motor", async () => {
-    const proposal = await propose({ relationType: "relates_to" });
-    expect(from(proposal.validationReport, "relation_domain_coherent")).toHaveLength(0);
+    expect(proposal.validationReport?.errorCount).toBe(0);
   });
 });
 
@@ -432,7 +424,7 @@ describe("regla 6: relation_domain_coherent", () => {
 // El informe completo
 // ============================================================
 describe("informe de validacion de relaciones", () => {
-  it("ejecuta las seis reglas core al crear una relacion", async () => {
+  it("ejecuta las cinco reglas core al crear una relacion", async () => {
     const proposal = await propose({});
     const run = proposal.validationReport?.rulesRun ?? [];
 
@@ -441,7 +433,6 @@ describe("informe de validacion de relaciones", () => {
     expect(run).toContain("relation_no_illegal_cycle");
     expect(run).toContain("relation_respects_cardinality");
     expect(run).toContain("relation_endpoints_usable");
-    expect(run).toContain("relation_domain_coherent");
   });
 
   it("acumula violaciones de varias reglas a la vez", async () => {

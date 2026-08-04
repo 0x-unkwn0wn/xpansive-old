@@ -7,79 +7,79 @@
  * `merged`. Asi el estado sembrado es indistinguible del que produciria el flujo
  * normal, y la historia del dominio queda completa desde el evento 1.
  *
+ * **El seed puebla una base vacia, una sola vez, y nunca destruye nada.** Si el
+ * dominio ya existe no toca la base y lo dice: es un no-op, no un error, para
+ * que se pueda dejar en el arranque de un despliegue sin que la segunda vez
+ * tumbe el proceso.
+ *
+ * Antes existia `--reset`, que hacia TRUNCATE del modelo entero —dominios,
+ * conceptos, relaciones, rutas y su historia— para volver a sembrar encima. Se
+ * retiro: en cuanto hay mas de un dominio y contenido creado por personas, un
+ * comando que vacia el modelo es una perdida de datos esperando a que alguien lo
+ * escriba por costumbre, y lo que borraba no era "el seed", era todo. Para
+ * Para volver a sembrar el contenido local esta `npm run db:reset`, que vacia
+ * el modelo editorial pero conserva todas las cuentas y sus contrasenas.
+ *
  * Uso:
- *   npm run seed             # falla si el dominio ya existe
- *   npm run seed -- --reset  # borra el contenido del modelo y vuelve a sembrar
+ *   npm run seed   # siembra si la base esta vacia; si no, no hace nada
  */
-import { sql, type Transaction } from "kysely";
 import { closeDb, db } from "../../db/client.js";
-import type { Database } from "../../db/schema.js";
+import { putMarkdown } from "../../content/contentStore.js";
 import { appendGraphEvent } from "../../engine/graphEvent.js";
+import { hashPassword } from "../../engine/passwords.js";
 import { isEntrypoint } from "../../lib/entrypoint.js";
 import * as cs from "./csDomain.js";
 
-/** Tablas del modelo, en orden seguro para TRUNCATE ... CASCADE. */
-const MODEL_TABLES = [
-  "snapshot_path_state",
-  "snapshot_relation_state",
-  "snapshot_concept_state",
-  "graph_snapshot",
-  "graph_event",
-  "review",
-  "proposal",
-  "learning_path_node",
-  "learning_path_head",
-  "learning_path_version",
-  "learning_path",
-  "evidence",
-  "source",
-  "relation_head",
-  "relation_version",
-  "relation",
-  "concept_head",
-  "concept_version",
-  "concept",
-  "concept_kind",
-  "relation_type",
-  "app_user",
-  "domain",
-] as const;
+/** Contrasena inicial de las cuentas que falten al sembrar una base nueva. */
+export const DEFAULT_SEED_PASSWORD = "phoenix-local-dev";
 
-async function truncateModel(trx: Transaction<Database>): Promise<void> {
-  await sql.raw(
-    `TRUNCATE TABLE ${MODEL_TABLES.join(", ")} RESTART IDENTITY CASCADE`,
-  ).execute(trx);
+function seedPassword(): string {
+  const fromEnv = process.env["SEED_PASSWORD"];
+  return fromEnv !== undefined && fromEnv !== "" ? fromEnv : DEFAULT_SEED_PASSWORD;
 }
 
 export interface SeedResult {
   domainId: string;
   users: number;
+  usersCreated: number;
   conceptKinds: number;
   relationTypes: number;
   sources: number;
   concepts: number;
   relations: number;
+  learningPaths: number;
   events: number;
+  /**
+   * La base ya estaba sembrada y no se escribio nada. Todos los contadores van a
+   * cero salvo `domainId`, que apunta al dominio que ya existia.
+   */
+  alreadySeeded: boolean;
 }
 
-export async function seed(options: { reset?: boolean } = {}): Promise<SeedResult> {
-  return db.transaction().execute(async (trx) => {
-    if (options.reset === true) {
-      await truncateModel(trx);
-    }
+const NOTHING = {
+  users: 0,
+  usersCreated: 0,
+  conceptKinds: 0,
+  relationTypes: 0,
+  sources: 0,
+  concepts: 0,
+  relations: 0,
+  learningPaths: 0,
+  events: 0,
+} as const;
 
+export async function seed(): Promise<SeedResult> {
+  return db.transaction().execute(async (trx) => {
     const existing = await trx
       .selectFrom("domain")
       .select("id")
       .where("code", "=", cs.domainCode)
       .executeTakeFirst();
 
+    // No-op y no error: el seed vive en el arranque de un despliegue, y la
+    // segunda vez que corre lo correcto es no hacer nada y salir bien.
     if (existing !== undefined) {
-      throw new Error(
-        `El dominio "${cs.domainCode}" ya existe. Usa "npm run seed -- --reset" ` +
-          `para vaciar el modelo y volver a sembrarlo, o "npm run db:reset" para ` +
-          `recrear la base entera.`,
-      );
+      return { ...NOTHING, domainId: existing.id, alreadySeeded: true };
     }
 
     // --- 1. Dominio ---
@@ -91,17 +91,49 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
     const domainId = domain.id;
 
     // --- 2. Usuarios ---
-    const userRows = await trx
-      .insertInto("app_user")
-      .values(
-        cs.users.map((u) => ({
-          username: u.username,
-          email: u.email,
-          role: u.role,
-        })),
-      )
-      .returning(["id", "username"])
+    // Las cuentas viven fuera del contenido del dominio, asi que pueden existir
+    // ya aunque el dominio no exista: se resuelven primero y NO se reescriben
+    // email, rol, hash ni password_updated_at. El seed solo crea las que falten.
+    const seedUsernames = cs.users.map((user) => user.username);
+    const existingUsers = await trx
+      .selectFrom("app_user")
+      .select(["id", "username"])
+      .where("username", "in", seedUsernames)
       .execute();
+    const existingNames = new Set(existingUsers.map((user) => user.username));
+    const missingUsers = cs.users.filter((user) => !existingNames.has(user.username));
+
+    const createdUsers = missingUsers.length === 0
+      ? []
+      : await trx
+          .insertInto("app_user")
+          .values(
+            missingUsers.map((user) => ({
+              username: user.username,
+              email: user.email,
+              role: user.role,
+              password_hash: null,
+              password_updated_at: null,
+            })),
+          )
+          .returning(["id", "username"])
+          .execute();
+
+    // La contrasena inicial se asigna exclusivamente a filas recien creadas.
+    // Hash una vez y UPDATE en bloque para mantener una sal compartida solo en
+    // estas cuentas locales, igual que hacia el seed original.
+    if (createdUsers.length > 0) {
+      await trx
+        .updateTable("app_user")
+        .set({
+          password_hash: await hashPassword(seedPassword()),
+          password_updated_at: new Date(),
+        })
+        .where("id", "in", createdUsers.map((user) => user.id))
+        .execute();
+    }
+
+    const userRows = [...existingUsers, ...createdUsers];
 
     const userIdByUsername = new Map(userRows.map((r) => [r.username, r.id]));
     const authorId = userIdByUsername.get(cs.seedAuthorUsername);
@@ -115,11 +147,7 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
     const kindRows = await trx
       .insertInto("concept_kind")
       .values(
-        cs.conceptKinds.map((k) => ({
-          domain_id: k.generic === true ? null : domainId,
-          code: k.code,
-          label: k.label,
-        })),
+        cs.conceptKinds.map((k) => ({ code: k.code, label: k.label })),
       )
       .returning(["id", "code"])
       .execute();
@@ -133,7 +161,6 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
       .insertInto("relation_type")
       .values(
         cs.relationTypes.map((t) => ({
-          domain_id: t.generic === true ? null : domainId,
           code: t.code,
           label: t.label,
           inverse_type_id: null,
@@ -196,9 +223,10 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
 
       const concept = await trx
         .insertInto("concept")
-        .values({ domain_id: domainId, slug: c.slug })
+        .values({ slug: c.slug })
         .returning("id")
         .executeTakeFirstOrThrow();
+      const contentHash = await putMarkdown(trx, c.body);
 
       const proposal = await trx
         .insertInto("proposal")
@@ -235,7 +263,8 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
           name: c.name,
           aliases: c.aliases ?? [],
           summary: c.summary,
-          body: c.body,
+          body: null,
+          content_hash: contentHash,
           status: "published",
           created_by: authorId,
         })
@@ -248,7 +277,6 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
         .execute();
 
       await appendGraphEvent(trx, {
-        domainId,
         proposalId: proposal.id,
         entityType: "concept",
         entityId: concept.id,
@@ -336,7 +364,7 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
           source_concept_id: sourceConceptId,
           target_concept_id: targetConceptId,
           relation_type_id: relationTypeId,
-          status: "published",
+          status: r.status ?? "published",
           created_by: authorId,
         })
         .returning("id")
@@ -348,7 +376,6 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
         .execute();
 
       await appendGraphEvent(trx, {
-        domainId,
         proposalId: proposal.id,
         entityType: "relation",
         entityId: relation.id,
@@ -358,31 +385,112 @@ export async function seed(options: { reset?: boolean } = {}): Promise<SeedResul
       events += 1;
     }
 
+    // --- 8. Rutas de aprendizaje: bloques editoriales, sin propuestas ni versionado ---
+    for (const path of cs.learningPaths) {
+      const route = await trx
+        .insertInto("learning_path")
+        .values({
+          domain_id: domainId,
+          slug: path.slug,
+        })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      const routeVersion = await trx.insertInto("learning_path_version").values({
+        path_id: route.id, version_num: 1, title: path.title, description: path.description,
+        status: path.status, created_by: authorId,
+      }).returning("id").executeTakeFirstOrThrow();
+      await trx.insertInto("learning_path_head").values({ path_id: route.id, current_version_id: routeVersion.id }).execute();
+
+      for (const [index, block] of path.blocks.entries()) {
+        const insertedBlock = await trx
+          .insertInto("learning_path_block")
+          .values({
+            path_version_id: routeVersion.id,
+            position: index + 1,
+            title: block.title,
+            intro: block.intro,
+          })
+          .returning("id")
+          .executeTakeFirstOrThrow();
+
+        await trx
+          .insertInto("learning_path_block_concept")
+          .values(
+            block.concepts.map((concept, order) => {
+              const conceptId = conceptIdBySlug.get(concept.slug);
+              if (conceptId === undefined) {
+                throw new Error(
+                  `Ruta "${path.slug}": concepto inexistente "${concept.slug}"`,
+                );
+              }
+              return {
+                learning_path_block_id: insertedBlock.id,
+                concept_id: conceptId,
+                role: concept.role,
+                // El orden dentro del bloque es el del dataset. Sin esto todos
+                // caen en la posicion 1 por defecto y chocan entre si.
+                position: order + 1,
+                context: concept.context ?? "",
+              };
+            }),
+          )
+          .execute();
+
+      }
+    }
+
     return {
       domainId,
       users: cs.users.length,
+      usersCreated: createdUsers.length,
       conceptKinds: cs.conceptKinds.length,
       relationTypes: cs.relationTypes.length,
       sources: cs.sources.length,
       concepts: cs.concepts.length,
       relations: cs.relations.length,
+      learningPaths: cs.learningPaths.length,
       events,
+      alreadySeeded: false,
     };
   });
 }
 
 if (isEntrypoint(import.meta.url)) {
-  const reset = process.argv.includes("--reset");
   try {
-    const result = await seed({ reset });
-    console.log(`Dominio "${cs.domainCode}" sembrado (${result.domainId}):`);
-    console.log(`  usuarios              ${result.users}`);
-    console.log(`  clases de concepto    ${result.conceptKinds}`);
-    console.log(`  tipos de relacion     ${result.relationTypes}`);
-    console.log(`  fuentes               ${result.sources}`);
-    console.log(`  conceptos publicados  ${result.concepts}`);
-    console.log(`  relaciones publicadas ${result.relations}`);
-    console.log(`  eventos de grafo      ${result.events}`);
+    const result = await seed();
+
+    if (result.alreadySeeded) {
+      // Sale con 0: correr el seed dos veces no es un fallo del despliegue.
+      console.log(
+        `El dominio "${cs.domainCode}" ya existe (${result.domainId}): no se ha ` +
+          `escrito nada.`,
+      );
+      console.log(
+        "El seed solo puebla una base vacia. Para empezar de cero en local, " +
+          '"npm run db:reset" reinicia el contenido conservando las cuentas.',
+      );
+    } else {
+      console.log(`Dominio "${cs.domainCode}" sembrado (${result.domainId}):`);
+      console.log(`  usuarios              ${result.users}`);
+      console.log(`  clases de concepto    ${result.conceptKinds}`);
+      console.log(`  tipos de relacion     ${result.relationTypes}`);
+      console.log(`  fuentes               ${result.sources}`);
+      console.log(`  conceptos publicados  ${result.concepts}`);
+      console.log(`  relaciones publicadas ${result.relations}`);
+      console.log(`  rutas publicadas      ${result.learningPaths}`);
+      console.log(`  eventos de grafo      ${result.events}`);
+      console.log("");
+      // Las cuentas viven fuera del contenido del dominio, asi que pueden
+      // existir ya aunque el dominio no existiera.
+      if (result.usersCreated > 0) {
+        console.log(
+          `${result.usersCreated} cuenta(s) nueva(s) reciben la contrasena inicial ` +
+            `"${seedPassword()}" (cambiala con SEED_PASSWORD).`,
+        );
+      } else {
+        console.log("Cuentas, contrasenas y sesiones existentes conservadas sin cambios.");
+      }
+    }
   } catch (error) {
     console.error("Fallo el seed:", error instanceof Error ? error.message : error);
     process.exitCode = 1;

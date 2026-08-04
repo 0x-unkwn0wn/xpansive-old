@@ -18,12 +18,6 @@ import { normalizeReport } from "../validationReport.js";
 interface Props {
   /** Tal como llega de la API; se normaliza aqui, no en quien llama. */
   report: ValidationReport | null;
-  /**
-   * Con dominio, las aristas que hay que deprecar primero se rinden como
-   * enlaces a la accion. Sin el, como texto: el panel se usa tambien donde no
-   * hay a donde ir.
-   */
-  domain?: string;
   /** Se muestra cuando aun no ha corrido ninguna validacion. */
   emptyLabel?: string;
 }
@@ -51,10 +45,8 @@ function CycleTrail({ cycle }: { cycle: readonly string[] }) {
  */
 function RelationList({
   relations,
-  domain,
 }: {
   relations: ReadonlyArray<Record<string, unknown>>;
-  domain: string | undefined;
 }) {
   return (
     <ul className="violation-list">
@@ -66,24 +58,22 @@ function RelationList({
         };
         const label = `${triple.sourceSlug} ${triple.relationType} ${triple.targetSlug}`;
 
+        // La accion se ofrece siempre. Antes dependia de tener un dominio a mano
+        // para componer la URL, y el panel se usaba en sitios donde no lo habia;
+        // el trio identifica la arista por si solo desde la 0014.
         return (
           <li key={index}>
-            {domain === undefined ? (
+            <a
+              className="violation-action"
+              href={hrefFor({
+                view: "propose-relation",
+                kind: "deprecate_relation",
+                triple,
+              })}
+            >
               <code>{label}</code>
-            ) : (
-              <a
-                className="violation-action"
-                href={hrefFor({
-                  view: "propose-relation",
-                  domain,
-                  kind: "deprecate_relation",
-                  triple,
-                })}
-              >
-                <code>{label}</code>
-                <span className="violation-action-verb">retirar →</span>
-              </a>
-            )}
+              <span className="violation-action-verb">retirar →</span>
+            </a>
           </li>
         );
       })}
@@ -91,13 +81,7 @@ function RelationList({
   );
 }
 
-function ViolationDetail({
-  violation,
-  domain,
-}: {
-  violation: Violation;
-  domain: string | undefined;
-}) {
+function ViolationDetail({ violation }: { violation: Violation }) {
   const context = violation.context ?? {};
 
   const cycle = context["cycle"];
@@ -105,19 +89,14 @@ function ViolationDetail({
 
   const relations = context["relations"];
   if (Array.isArray(relations)) {
-    return (
-      <RelationList
-        relations={relations as Array<Record<string, unknown>>}
-        domain={domain}
-      />
-    );
+    return <RelationList relations={relations as Array<Record<string, unknown>>} />;
   }
 
   const available = context["available"];
   if (Array.isArray(available)) {
     return (
       <p className="violation-detail">
-        Validos: {(available as string[]).map((code) => <code key={code}>{code}</code>)}
+        Válidos: {(available as string[]).map((code) => <code key={code}>{code}</code>)}
       </p>
     );
   }
@@ -125,12 +104,12 @@ function ViolationDetail({
   return null;
 }
 
-export function ValidationReportPanel({ report, domain, emptyLabel }: Props) {
+export function ValidationReportPanel({ report, emptyLabel }: Props) {
   const normalized = normalizeReport(report);
 
   if (normalized === null) {
     return (
-      <p className="empty">{emptyLabel ?? "Todavia no se ha validado."}</p>
+      <p className="empty">{emptyLabel ?? "Todavía no se ha validado."}</p>
     );
   }
 
@@ -144,7 +123,7 @@ export function ValidationReportPanel({ report, domain, emptyLabel }: Props) {
           ? warnings.length === 0
             ? "Sin problemas. La propuesta puede revisarse."
             : `Puede revisarse, con ${warnings.length} aviso(s) para el revisor.`
-          : `${errors.length} error(es) bloquean la revision y el merge.`}
+          : `${errors.length} error(es) bloquean la revisión y el merge.`}
       </p>
 
       {normalized.violations.length > 0 && (
@@ -158,7 +137,7 @@ export function ValidationReportPanel({ report, domain, emptyLabel }: Props) {
                 <code className="violation-rule">{violation.rule}</code>
               </div>
               <p className="violation-message">{violation.message}</p>
-              <ViolationDetail violation={violation} domain={domain} />
+              <ViolationDetail violation={violation} />
             </li>
           ))}
         </ul>

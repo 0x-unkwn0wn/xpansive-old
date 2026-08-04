@@ -4,10 +4,12 @@
  * Igual que con los conceptos: el estado vigente se lee siempre por
  * relation_head -> relation_version, nunca por proposal.payload.
  *
- * `relation` no tiene domain_id: el dominio de una relacion se deriva de sus
- * conceptos, y el trigger check_relation_domain garantiza que ambos extremos
- * coinciden. De ahi que todas las consultas de aqui filtren por el dominio del
- * concepto origen.
+ * `relation` nunca tuvo domain_id porque el dominio se derivaba de sus extremos.
+ * Desde la 0014 tampoco lo tienen los extremos: una arista une dos conceptos
+ * globales y punto. Con ello desaparecen las tres cosas que la 0012 habia
+ * montado para gestionar el cruce — el filtro por dominio de los listados, los
+ * nodos frontera del mapa y la distincion entre tipos genericos y propios — que
+ * no se relajan, se quedan sin objeto.
  */
 import type { Kysely } from "kysely";
 import { NotFoundError } from "../lib/errors.js";
@@ -23,7 +25,6 @@ export interface RelationTypeRef {
   isTransitive: boolean;
   allowCycles: boolean;
   cardinality: Cardinality;
-  generic: boolean;
 }
 
 export interface ConceptEndpoint {
@@ -61,103 +62,47 @@ export interface AdjacentRelation {
   status: EntityStatus;
 }
 
-/**
- * Resuelve el codigo de un tipo de relacion en un dominio. Acepta los genericos
- * del motor (domain_id NULL) y los propios del dominio, igual que el trigger
- * check_relation_domain.
- */
-export async function findRelationTypeByCode(
-  db: Kysely<Database>,
-  domainId: string,
-  code: string,
-): Promise<RelationTypeRef | undefined> {
-  const row = await db
-    .selectFrom("relation_type as rt")
-    .leftJoin("relation_type as inv", "inv.id", "rt.inverse_type_id")
-    .select([
-      "rt.id as id",
-      "rt.code as code",
-      "rt.label as label",
-      "inv.code as inverseCode",
-      "rt.is_symmetric as isSymmetric",
-      "rt.is_transitive as isTransitive",
-      "rt.allow_cycles as allowCycles",
-      "rt.cardinality as cardinality",
-      "rt.domain_id as domainId",
-    ])
-    .where("rt.code", "=", code)
-    .where((eb) =>
-      eb.or([eb("rt.domain_id", "is", null), eb("rt.domain_id", "=", domainId)]),
-    )
-    // Si un dominio redefine un codigo generico, gana el del dominio.
-    .orderBy("rt.domain_id", "asc")
-    .executeTakeFirst();
+const TYPE_COLUMNS = [
+  "rt.id as id",
+  "rt.code as code",
+  "rt.label as label",
+  "inv.code as inverseCode",
+  "rt.is_symmetric as isSymmetric",
+  "rt.is_transitive as isTransitive",
+  "rt.allow_cycles as allowCycles",
+  "rt.cardinality as cardinality",
+] as const;
 
-  if (row === undefined) return undefined;
-  const { domainId: owner, ...rest } = row;
-  return { ...rest, generic: owner === null };
+function relationTypes(db: Kysely<Database>) {
+  return db
+    .selectFrom("relation_type as rt")
+    .leftJoin("relation_type as inv", "inv.id", "rt.inverse_type_id");
 }
 
-/** Metadatos de un tipo de relacion por id, para las reglas que miran su politica. */
+/** Resuelve el codigo de un tipo de relacion. Unico en todo el catalogo. */
+export async function findRelationTypeByCode(
+  db: Kysely<Database>,
+  code: string,
+): Promise<RelationTypeRef | undefined> {
+  return relationTypes(db).select(TYPE_COLUMNS).where("rt.code", "=", code).executeTakeFirst();
+}
+
+/** Metadatos de un tipo por id, para las reglas que miran su politica. */
 export async function getRelationTypeById(
   db: Kysely<Database>,
   id: string,
 ): Promise<RelationTypeRef | undefined> {
-  const row = await db
-    .selectFrom("relation_type as rt")
-    .leftJoin("relation_type as inv", "inv.id", "rt.inverse_type_id")
-    .select([
-      "rt.id as id",
-      "rt.code as code",
-      "rt.label as label",
-      "inv.code as inverseCode",
-      "rt.is_symmetric as isSymmetric",
-      "rt.is_transitive as isTransitive",
-      "rt.allow_cycles as allowCycles",
-      "rt.cardinality as cardinality",
-      "rt.domain_id as domainId",
-    ])
-    .where("rt.id", "=", id)
-    .executeTakeFirst();
-
-  if (row === undefined) return undefined;
-  const { domainId: owner, ...rest } = row;
-  return { ...rest, generic: owner === null };
+  return relationTypes(db).select(TYPE_COLUMNS).where("rt.id", "=", id).executeTakeFirst();
 }
 
 export async function listRelationTypes(
   db: Kysely<Database>,
-  domainId: string,
 ): Promise<RelationTypeRef[]> {
-  const rows = await db
-    .selectFrom("relation_type as rt")
-    .leftJoin("relation_type as inv", "inv.id", "rt.inverse_type_id")
-    .select([
-      "rt.id as id",
-      "rt.code as code",
-      "rt.label as label",
-      "inv.code as inverseCode",
-      "rt.is_symmetric as isSymmetric",
-      "rt.is_transitive as isTransitive",
-      "rt.allow_cycles as allowCycles",
-      "rt.cardinality as cardinality",
-      "rt.domain_id as domainId",
-    ])
-    .where((eb) =>
-      eb.or([eb("rt.domain_id", "is", null), eb("rt.domain_id", "=", domainId)]),
-    )
-    .orderBy("rt.code", "asc")
-    .execute();
-
-  return rows.map(({ domainId: owner, ...rest }) => ({
-    ...rest,
-    generic: owner === null,
-  }));
+  return relationTypes(db).select(TYPE_COLUMNS).orderBy("rt.code", "asc").execute();
 }
 
 export interface CurrentRelationVersion {
   relationId: string;
-  domainId: string;
   versionId: string;
   versionNum: number;
   sourceConceptId: string;
@@ -175,10 +120,8 @@ export async function getCurrentRelationVersion(
     .selectFrom("relation as r")
     .innerJoin("relation_head as h", "h.relation_id", "r.id")
     .innerJoin("relation_version as rv", "rv.id", "h.current_version_id")
-    .innerJoin("concept as sc", "sc.id", "rv.source_concept_id")
     .select([
       "r.id as relationId",
-      "sc.domain_id as domainId",
       "rv.id as versionId",
       "rv.version_num as versionNum",
       "rv.source_concept_id as sourceConceptId",
@@ -193,10 +136,12 @@ export async function getCurrentRelationVersion(
 /**
  * Busca la relacion publicada que forma un trio concreto. Es como se identifica
  * una relacion en lenguaje humano, ya que no tiene slug: "quic requires udp".
+ *
+ * Ya no hace falta acotar por dominio para desambiguar: con slugs globales el
+ * trio identifica una sola arista en todo el grafo.
  */
 export async function findPublishedRelationByTriple(
   db: Kysely<Database>,
-  domainId: string,
   sourceSlug: string,
   typeCode: string,
   targetSlug: string,
@@ -209,7 +154,6 @@ export async function findPublishedRelationByTriple(
     .innerJoin("concept as tc", "tc.id", "rv.target_concept_id")
     .innerJoin("relation_type as rt", "rt.id", "rv.relation_type_id")
     .select("r.id as id")
-    .where("sc.domain_id", "=", domainId)
     .where("sc.slug", "=", sourceSlug)
     .where("tc.slug", "=", targetSlug)
     .where("rt.code", "=", typeCode)
@@ -272,8 +216,8 @@ function toRelationSummary(row: RelationRow): RelationSummary {
   };
 }
 
-/** Consulta base de relaciones vigentes de un dominio, con sus dos extremos resueltos. */
-function relationsOfDomain(db: Kysely<Database>, domainId: string) {
+/** Relaciones vigentes con sus dos extremos resueltos. */
+function publishedRelations(db: Kysely<Database>) {
   return db
     .selectFrom("relation as r")
     .innerJoin("relation_head as h", "h.relation_id", "r.id")
@@ -284,8 +228,7 @@ function relationsOfDomain(db: Kysely<Database>, domainId: string) {
     .innerJoin("concept as tc", "tc.id", "rv.target_concept_id")
     .innerJoin("concept_head as tch", "tch.concept_id", "tc.id")
     .innerJoin("concept_version as tcv", "tcv.id", "tch.current_version_id")
-    .innerJoin("relation_type as rt", "rt.id", "rv.relation_type_id")
-    .where("sc.domain_id", "=", domainId);
+    .innerJoin("relation_type as rt", "rt.id", "rv.relation_type_id");
 }
 
 export interface ListRelationsOptions {
@@ -300,10 +243,9 @@ export interface ListRelationsOptions {
 
 export async function listRelations(
   db: Kysely<Database>,
-  domainId: string,
   options: ListRelationsOptions,
 ): Promise<{ total: number; items: RelationSummary[] }> {
-  const base = relationsOfDomain(db, domainId)
+  const base = publishedRelations(db)
     .$if(options.status !== undefined, (qb) => qb.where("rv.status", "=", options.status!))
     .$if(options.type !== undefined, (qb) => qb.where("rt.code", "=", options.type!))
     .$if(options.concept !== undefined, (qb) =>
@@ -330,17 +272,21 @@ export async function listRelations(
 
 export async function getRelationDetail(
   db: Kysely<Database>,
-  domainId: string,
   relationId: string,
 ): Promise<RelationDetail> {
-  const row = await relationsOfDomain(db, domainId)
+  const row = await publishedRelations(db)
     .innerJoin("app_user as u", "u.id", "rv.created_by")
-    .select([...RELATION_COLUMNS, "rv.created_at as createdAt", "u.id as authorId", "u.username as authorUsername"])
+    .select([
+      ...RELATION_COLUMNS,
+      "rv.created_at as createdAt",
+      "u.id as authorId",
+      "u.username as authorUsername",
+    ])
     .where("r.id", "=", relationId)
     .executeTakeFirst();
 
   if (row === undefined) {
-    throw new NotFoundError(`No existe la relacion ${relationId} en este dominio.`);
+    throw new NotFoundError(`No existe la relacion ${relationId}.`);
   }
 
   const [sources, counted] = await Promise.all([
@@ -445,6 +391,7 @@ export async function listRelationVersions(
 export async function getAdjacentRelations(
   db: Kysely<Database>,
   conceptId: string,
+  locale: "es" | "en" = "es",
 ): Promise<AdjacentRelation[]> {
   const rows = await db
     .selectFrom("relation as r")
@@ -468,10 +415,12 @@ export async function getAdjacentRelations(
       "sc.id as sourceId",
       "sc.slug as sourceSlug",
       "scv.name as sourceName",
+      "scv.id as sourceVersionId",
       "scv.status as sourceStatus",
       "tc.id as targetId",
       "tc.slug as targetSlug",
       "tcv.name as targetName",
+      "tcv.id as targetVersionId",
       "tcv.status as targetStatus",
     ])
     .where("rv.status", "=", "published")
@@ -484,6 +433,11 @@ export async function getAdjacentRelations(
     .orderBy("rt.code", "asc")
     .execute();
 
+  const versionIds = [...new Set(rows.flatMap((row) => [row.sourceVersionId, row.targetVersionId]))];
+  const translations = locale === "es" || versionIds.length === 0 ? [] : await db.selectFrom("concept_version_translation")
+    .select(["concept_version_id", "name"]).where("concept_version_id", "in", versionIds).where("locale", "=", locale)
+    .where("status", "in", ["published", "manual", "needs_review"]).execute();
+  const names = new Map(translations.map((item) => [item.concept_version_id, item.name]));
   return rows.map((row) => {
     const outgoing = row.sourceConceptId === conceptId;
     return {
@@ -498,13 +452,13 @@ export async function getAdjacentRelations(
         ? {
             id: row.targetId,
             slug: row.targetSlug,
-            name: row.targetName,
+            name: names.get(row.targetVersionId) ?? row.targetName,
             status: row.targetStatus,
           }
         : {
             id: row.sourceId,
             slug: row.sourceSlug,
-            name: row.sourceName,
+            name: names.get(row.sourceVersionId) ?? row.sourceName,
             status: row.sourceStatus,
           },
       status: row.status,
@@ -514,6 +468,12 @@ export async function getAdjacentRelations(
 
 export interface GraphNode {
   id: string;
+  /**
+   * Identidad del nodo dentro del grafo. Vuelve a ser el slug a secas: la 0012
+   * habia tenido que componer "dominio/slug" porque dos dominios podian tener
+   * cada uno su "tcp" y Cytoscape habria fundido los dos nodos en uno. Con
+   * unicidad global ese riesgo desaparece en origen.
+   */
   slug: string;
   name: string;
   kind: string | null;
@@ -531,12 +491,18 @@ export interface GraphEdge {
 }
 
 /**
- * El grafo publicado del dominio en una sola respuesta: nodos y aristas.
- * Es la forma que consume la vista mapa, para no hacer N peticiones.
+ * El grafo publicado completo en una sola respuesta: nodos y aristas. Es la
+ * forma que consume la vista mapa, para no hacer N peticiones.
+ *
+ * Es uno solo porque el conocimiento es uno solo. Antes habia un grafo por
+ * dominio y las aristas que salian arrastraban el concepto del otro extremo como
+ * "nodo frontera", dibujado hueco para decir que no era de la casa. Sin dominios
+ * no hay frontera que dibujar; si algun dia hace falta ver menos que todo, el
+ * recorte natural es por ruta o por vecindad de un concepto, no por dominio.
  */
-export async function getDomainGraph(
+export async function getGraph(
   db: Kysely<Database>,
-  domainId: string,
+  locale: "es" | "en" = "es",
 ): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
   const [conceptRows, edgeRows] = await Promise.all([
     db
@@ -551,38 +517,55 @@ export async function getDomainGraph(
         "cv.status as status",
         "ck.code as kind",
       ])
-      .where("c.domain_id", "=", domainId)
       .orderBy("cv.name", "asc")
       .execute(),
-    relationsOfDomain(db, domainId)
+    publishedRelations(db)
       .where("rv.status", "=", "published")
       .select([
         "r.id as id",
-        "sc.slug as source",
-        "tc.slug as target",
+        "sc.slug as sourceSlug",
+        "tc.slug as targetSlug",
         "rt.code as type",
         "rt.label as label",
       ])
       .execute(),
   ]);
 
-  const degree = new Map<string, number>();
-  for (const edge of edgeRows) {
-    degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
-    degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
-  }
+  const translations = locale === "es" || conceptRows.length === 0 ? [] : await db
+    .selectFrom("concept_version_translation as cvt")
+    .innerJoin("concept_head as h", "h.current_version_id", "cvt.concept_version_id")
+    .select(["h.concept_id as conceptId", "cvt.name"]).where("h.concept_id", "in", conceptRows.map((row) => row.id))
+    .where("cvt.locale", "=", locale).where("cvt.status", "in", ["published", "manual", "needs_review"]).execute();
+  const names = new Map(translations.map((item) => [item.conceptId, item.name]));
+  const nodes = new Map<string, GraphNode>(
+    conceptRows.map((row) => [
+      row.slug,
+      {
+        id: row.id,
+        slug: row.slug,
+        name: names.get(row.id) ?? row.name,
+        kind: row.kind,
+        status: row.status,
+        degree: 0,
+      },
+    ]),
+  );
 
-  return {
-    nodes: conceptRows.map((row) => ({
+  const edges: GraphEdge[] = edgeRows.map((row) => {
+    for (const slug of [row.sourceSlug, row.targetSlug]) {
+      const node = nodes.get(slug);
+      if (node !== undefined) node.degree += 1;
+    }
+    return {
       id: row.id,
-      slug: row.slug,
-      name: row.name,
-      kind: row.kind,
-      status: row.status,
-      degree: degree.get(row.slug) ?? 0,
-    })),
-    edges: edgeRows,
-  };
+      source: row.sourceSlug,
+      target: row.targetSlug,
+      type: row.type,
+      label: row.label,
+    };
+  });
+
+  return { nodes: [...nodes.values()], edges };
 }
 
 /**
@@ -595,17 +578,14 @@ export async function getDomainGraph(
  */
 export async function publishedAdjacency(
   db: Kysely<Database>,
-  domainId: string,
   relationTypeId: string,
 ): Promise<Map<string, string[]>> {
   const rows = await db
     .selectFrom("relation_head as h")
     .innerJoin("relation_version as rv", "rv.id", "h.current_version_id")
-    .innerJoin("concept as sc", "sc.id", "rv.source_concept_id")
     .select(["rv.source_concept_id as source", "rv.target_concept_id as target"])
     .where("rv.status", "=", "published")
     .where("rv.relation_type_id", "=", relationTypeId)
-    .where("sc.domain_id", "=", domainId)
     .execute();
 
   const adjacency = new Map<string, string[]>();

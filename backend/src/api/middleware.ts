@@ -2,8 +2,7 @@
  * Middleware de la API: identidad simulada y manejo de errores.
  */
 import type { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from "express";
-import { db } from "../db/client.js";
-import { findUserById } from "../engine/users.js";
+import { resolveSession } from "../engine/sessions.js";
 import type { CurrentUser } from "../engine/users.js";
 import {
   AppError,
@@ -13,59 +12,46 @@ import {
   translateDatabaseError,
   translateHttpError,
 } from "../lib/errors.js";
-import { isUuid } from "../lib/parse.js";
+import { clearSessionCookie, readSessionCookie } from "./cookies.js";
+import { errorFields, log } from "../lib/logger.js";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      /** Usuario "actuando como", resuelto desde X-User-Id. */
+      /** Usuario de la sesion, si la cookie trae una viva. */
       currentUser?: CurrentUser;
+      /** Token de la sesion en curso. Lo necesita el logout para cerrarla. */
+      sessionToken?: string;
     }
   }
 }
 
-export const USER_HEADER = "x-user-id";
-
 /**
- * Autenticacion simulada del MVP: se confia en la cabecera X-User-Id.
+ * Resuelve la sesion de la cookie, si la hay.
  *
- * No es un mecanismo de seguridad y no pretende serlo: cualquiera puede mandar
- * el id de un admin. Sirve para probar el flujo de colaboracion con varios roles
- * sin montar login. La API no debe salir de local mientras esto sea asi.
- *
- * Resuelve el usuario si la cabecera viene, y deja pasar si no: son las rutas
- * que escriben las que exigen identidad, y las de lectura son publicas.
+ * No exige nada: LEER ES PUBLICO Y ANONIMO, y son las rutas que escriben las que
+ * llaman a `requireUser`. Una cookie caducada o desconocida tampoco es un error
+ * aqui — se limpia y la peticion sigue como anonima. Devolver 401 al que solo
+ * queria leer un articulo, porque su sesion vencio anoche, seria castigarle por
+ * haber tenido cuenta.
  */
-export const resolveCurrentUser: RequestHandler = (req, _res, next) => {
-  const raw = req.header(USER_HEADER);
-  if (raw === undefined || raw.trim() === "") {
+export const resolveCurrentUser: RequestHandler = (req, res, next) => {
+  const token = readSessionCookie(req);
+  if (token === null) {
     next();
     return;
   }
 
-  const userId = raw.trim();
-  if (!isUuid(userId)) {
-    next(
-      new UnauthorizedError(
-        `La cabecera ${USER_HEADER} debe ser el UUID de un usuario. ` +
-          `Consulta GET /api/users para ver los disponibles.`,
-      ),
-    );
-    return;
-  }
-
-  findUserById(db, userId)
+  resolveSession(token)
     .then((user) => {
       if (user === undefined) {
-        next(
-          new UnauthorizedError(
-            `Ningun usuario con id ${userId}. Consulta GET /api/users.`,
-          ),
-        );
+        clearSessionCookie(res);
+        next();
         return;
       }
       req.currentUser = user;
+      req.sessionToken = token;
       next();
     })
     .catch(next);
@@ -85,12 +71,12 @@ export function pathParam(req: Request, name: string): string {
   return value;
 }
 
-/** Exige identidad. Usar en toda ruta que escriba. */
+/** Exige sesion. Usar en toda ruta que escriba. */
 export function requireUser(req: Request): CurrentUser {
   if (req.currentUser === undefined) {
     throw new UnauthorizedError(
-      `Falta la cabecera ${USER_HEADER}. En el MVP no hay login: manda el id del ` +
-        `usuario con el que quieres actuar (GET /api/users).`,
+      "Hace falta una sesion para esto. Entra con tu cuenta en POST /api/auth/login. " +
+        "Leer el grafo no necesita cuenta; proponer, revisar y fusionar, si.",
     );
   }
   return req.currentUser;
@@ -125,7 +111,7 @@ export const notFoundHandler: RequestHandler = (req, _res, next) => {
  */
 export const errorHandler: ErrorRequestHandler = (
   error: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction,
 ) => {
@@ -140,6 +126,10 @@ export const errorHandler: ErrorRequestHandler = (
       : (translateHttpError(error) ?? translateDatabaseError(error));
 
   if (appError !== null) {
+    const retryAfter = appError.details?.["retryAfterSeconds"];
+    if (appError.status === 429 && typeof retryAfter === "number") {
+      res.setHeader("Retry-After", String(retryAfter));
+    }
     res.status(appError.status).json({
       error: {
         code: appError.code,
@@ -150,7 +140,14 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
-  console.error("Error no controlado:", error);
+  log("error", {
+    event: "unhandled_error",
+    requestId: req.requestId,
+    method: req.method,
+    path: req.path,
+    ...(req.currentUser !== undefined ? { userId: req.currentUser.id } : {}),
+    ...errorFields(error),
+  });
   res.status(500).json({
     error: {
       code: "internal_error",
