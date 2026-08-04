@@ -36,7 +36,7 @@ import {
 } from "../lib/errors.js";
 import { runRules } from "../validation/registry.js";
 import type { ValidationReport } from "../validation/types.js";
-import { getDomainByCode, findConceptBySlug } from "./concepts.js";
+import { findConceptBySlug, getCurrentVersion } from "./concepts.js";
 import {
   parseCreateConceptPayload,
   parseDeprecateConceptPayload,
@@ -52,6 +52,8 @@ import {
   getCurrentRelationVersion,
 } from "./relations.js";
 import type { CurrentUser } from "./users.js";
+import { parsePathPayload } from "./pathPayload.js";
+import { buildProposalPresentation, type ProposalDiff, type ProposalVersionState } from "./proposalDiff.js";
 
 export const CONCEPT_PROPOSAL_KINDS = [
   "create_concept",
@@ -64,6 +66,7 @@ export const RELATION_PROPOSAL_KINDS = [
   "edit_relation",
   "deprecate_relation",
 ] as const satisfies readonly ProposalKind[];
+export const PATH_PROPOSAL_KINDS = ["create_path", "edit_path"] as const satisfies readonly ProposalKind[];
 
 /**
  * Tipos que el MVP admite. Las propuestas de ruta (`create_path`, `edit_path`)
@@ -72,10 +75,27 @@ export const RELATION_PROPOSAL_KINDS = [
 export const SUPPORTED_PROPOSAL_KINDS = [
   ...CONCEPT_PROPOSAL_KINDS,
   ...RELATION_PROPOSAL_KINDS,
+  ...PATH_PROPOSAL_KINDS,
 ] as const satisfies readonly ProposalKind[];
 
 /** Estados desde los que el autor puede seguir tocando el payload. */
 const AUTHOR_EDITABLE: readonly ProposalStatus[] = ["open", "changes_requested"];
+const REBASEABLE: readonly ProposalStatus[] = ["open", "changes_requested", "approved"];
+
+async function currentTargetVersionId(
+  database: Kysely<Database>, proposal: ProposalRecord,
+): Promise<string | null> {
+  if (proposal.targetConceptId !== null) {
+    return (await database.selectFrom("concept_head").select("current_version_id").where("concept_id", "=", proposal.targetConceptId).executeTakeFirst())?.current_version_id ?? null;
+  }
+  if (proposal.targetRelationId !== null) {
+    return (await database.selectFrom("relation_head").select("current_version_id").where("relation_id", "=", proposal.targetRelationId).executeTakeFirst())?.current_version_id ?? null;
+  }
+  if (proposal.targetPathId !== null) {
+    return (await database.selectFrom("learning_path_head").select("current_version_id").where("path_id", "=", proposal.targetPathId).executeTakeFirst())?.current_version_id ?? null;
+  }
+  return null;
+}
 
 export interface ProposalRecord {
   id: string;
@@ -86,6 +106,7 @@ export interface ProposalRecord {
   targetConceptId: string | null;
   targetRelationId: string | null;
   targetPathId: string | null;
+  baseVersionId: string | null;
   validationReport: ValidationReport | null;
   createdAt: string;
 }
@@ -93,6 +114,8 @@ export interface ProposalRecord {
 export interface ProposalDetail extends ProposalRecord {
   /** Slug del concepto objetivo, si la propuesta actua sobre uno existente. */
   targetConceptSlug: string | null;
+  diff: ProposalDiff;
+  versionState: ProposalVersionState;
   reviews: Array<{
     id: string;
     reviewer: { id: string; username: string };
@@ -104,6 +127,7 @@ export interface ProposalDetail extends ProposalRecord {
   canReview: boolean;
   canMerge: boolean;
   canEditPayload: boolean;
+  canRebase: boolean;
 }
 
 interface ProposalRow {
@@ -114,6 +138,7 @@ interface ProposalRow {
   target_concept_id: string | null;
   target_relation_id: string | null;
   target_path_id: string | null;
+  base_version_id: string | null;
   validation_report: unknown;
   created_at: unknown;
   authorId: string;
@@ -130,6 +155,7 @@ function toProposalRecord(row: ProposalRow): ProposalRecord {
     targetConceptId: row.target_concept_id,
     targetRelationId: row.target_relation_id,
     targetPathId: row.target_path_id,
+    baseVersionId: row.base_version_id,
     validationReport: (row.validation_report as ValidationReport | null) ?? null,
     createdAt: new Date(row.created_at as string).toISOString(),
   };
@@ -143,6 +169,7 @@ const PROPOSAL_COLUMNS = [
   "p.target_concept_id as target_concept_id",
   "p.target_relation_id as target_relation_id",
   "p.target_path_id as target_path_id",
+  "p.base_version_id as base_version_id",
   "p.validation_report as validation_report",
   "p.created_at as created_at",
   "u.id as authorId",
@@ -167,6 +194,9 @@ export function parseProposalPayload(kind: ProposalKind, payload: unknown): unkn
       return parseEditRelationPayload(payload);
     case "deprecate_relation":
       return parseDeprecateRelationPayload(payload);
+    case "create_path":
+    case "edit_path":
+      return parsePathPayload(payload);
     default:
       throw new BadRequestError(
         `El tipo de propuesta "${kind}" no esta soportado: las rutas de aprendizaje ` +
@@ -180,10 +210,10 @@ export interface CreateProposalInput {
   payload: unknown;
   /** Slug del concepto objetivo, para edit/deprecate de concepto. */
   targetSlug?: string | undefined;
-  /** Codigo de dominio del objetivo. */
-  domain?: string | undefined;
   /** Id de la relacion objetivo, para edit/deprecate de relacion. */
   targetRelationId?: string | undefined;
+  /** Slug de la ruta objetivo para edit_path. */
+  targetPathSlug?: string | undefined;
   /**
    * Alternativa al id: el trio que identifica la relacion en lenguaje humano.
    * Una relacion no tiene slug, asi que "quic requires udp" suele ser mas comodo
@@ -219,6 +249,8 @@ export async function createProposal(
       payload: JSON.stringify(input.payload),
       target_concept_id: target.conceptId,
       target_relation_id: target.relationId,
+      target_path_id: target.pathId,
+      base_version_id: target.baseVersionId,
       status: "open",
     })
     .returning("id")
@@ -237,28 +269,34 @@ export async function createProposal(
 async function resolveTarget(
   database: Kysely<Database>,
   input: CreateProposalInput,
-): Promise<{ conceptId: string | null; relationId: string | null }> {
-  const none = { conceptId: null, relationId: null };
+): Promise<{ conceptId: string | null; relationId: string | null; pathId: string | null; baseVersionId: string | null }> {
+  const none = { conceptId: null, relationId: null, pathId: null, baseVersionId: null };
 
-  if (input.kind === "create_concept" || input.kind === "create_relation") {
+  if (input.kind === "create_concept" || input.kind === "create_relation" || input.kind === "create_path") {
     return none;
   }
 
   if ((CONCEPT_PROPOSAL_KINDS as readonly string[]).includes(input.kind)) {
-    if (input.domain === undefined || input.targetSlug === undefined) {
+    if (input.targetSlug === undefined) {
       throw new BadRequestError(
-        `Una propuesta "${input.kind}" necesita "domain" y "targetSlug" para saber ` +
-          `sobre que concepto actua.`,
+        `Una propuesta "${input.kind}" necesita "targetSlug" para saber sobre que ` +
+          `concepto actua.`,
       );
     }
-    const domain = await getDomainByCode(database, input.domain);
-    const concept = await findConceptBySlug(database, domain.id, input.targetSlug);
+    const concept = await findConceptBySlug(database, input.targetSlug);
     if (concept === undefined) {
-      throw new NotFoundError(
-        `No existe el concepto "${input.targetSlug}" en el dominio "${input.domain}".`,
-      );
+      throw new NotFoundError(`No existe el concepto "${input.targetSlug}".`);
     }
-    return { conceptId: concept.id, relationId: null };
+    const current = await getCurrentVersion(database, concept.id);
+    if (current === undefined) throw new NotFoundError(`El concepto "${input.targetSlug}" no tiene version vigente.`);
+    return { conceptId: concept.id, relationId: null, pathId: null, baseVersionId: current.versionId };
+  }
+
+  if (input.kind === "edit_path") {
+    if (input.targetPathSlug === undefined) throw new BadRequestError('Una propuesta "edit_path" necesita "targetPathSlug".');
+    const path = await database.selectFrom("learning_path as p").innerJoin("learning_path_head as h", "h.path_id", "p.id").select(["p.id", "h.current_version_id as versionId"]).where("p.slug", "=", input.targetPathSlug).executeTakeFirst();
+    if (path === undefined) throw new NotFoundError(`No existe la ruta "${input.targetPathSlug}".`);
+    return { conceptId: null, relationId: null, pathId: path.id, baseVersionId: path.versionId };
   }
 
   // Propuesta de relacion: por id, o por el trio origen/tipo/destino.
@@ -269,19 +307,12 @@ async function resolveTarget(
         `No existe la relacion ${input.targetRelationId} o no tiene version vigente.`,
       );
     }
-    return { conceptId: null, relationId: current.relationId };
+    return { conceptId: null, relationId: current.relationId, pathId: null, baseVersionId: current.versionId };
   }
 
   if (input.targetTriple !== undefined) {
-    if (input.domain === undefined) {
-      throw new BadRequestError(
-        'Identificar una relacion por su trio necesita tambien "domain".',
-      );
-    }
-    const domain = await getDomainByCode(database, input.domain);
     const found = await findPublishedRelationByTriple(
       database,
-      domain.id,
       input.targetTriple.sourceSlug,
       input.targetTriple.relationType,
       input.targetTriple.targetSlug,
@@ -289,16 +320,16 @@ async function resolveTarget(
     if (found === undefined) {
       const { sourceSlug, relationType, targetSlug } = input.targetTriple;
       throw new NotFoundError(
-        `No existe una relacion vigente "${sourceSlug} ${relationType} ${targetSlug}" ` +
-          `en el dominio "${input.domain}".`,
+        `No existe una relacion vigente "${sourceSlug} ${relationType} ${targetSlug}".`,
       );
     }
-    return { conceptId: null, relationId: found.id };
+    const current = await getCurrentRelationVersion(database, found.id);
+    return { conceptId: null, relationId: found.id, pathId: null, baseVersionId: current!.versionId };
   }
 
   throw new BadRequestError(
-    `Una propuesta "${input.kind}" necesita "targetRelationId", o bien "domain" mas ` +
-      `"target" con sourceSlug, relationType y targetSlug.`,
+    `Una propuesta "${input.kind}" necesita "targetRelationId", o bien "target" con ` +
+      `sourceSlug, relationType y targetSlug.`,
   );
 }
 
@@ -322,6 +353,8 @@ export async function validateProposal(
       "payload",
       "target_concept_id",
       "target_relation_id",
+      "target_path_id",
+      "base_version_id",
       "status",
     ])
     .where("id", "=", proposalId)
@@ -352,6 +385,7 @@ export async function validateProposal(
       authorId: proposal.author_id,
       targetConceptId: proposal.target_concept_id,
       targetRelationId: proposal.target_relation_id,
+      targetPathId: proposal.target_path_id,
       payload: proposal.payload,
     });
   } catch (error) {
@@ -395,14 +429,29 @@ export async function updateProposalPayload(
   }
 
   parseProposalPayload(proposal.kind, payload);
+  const refreshedBase = await currentTargetVersionId(database, proposal);
 
   await database
     .updateTable("proposal")
     // Vuelve a `open`: si un revisor habia pedido cambios, el autor ya respondio.
-    .set({ payload: JSON.stringify(payload), status: "open" })
+    .set({ payload: JSON.stringify(payload), status: "open", base_version_id: refreshedBase })
     .where("id", "=", proposalId)
     .execute();
 
+  await validateProposal(proposalId, database);
+  return getProposalDetail(proposalId, actor, database);
+}
+
+/** Reaplica el mismo payload sobre el head actual; es una decision explicita del autor. */
+export async function rebaseProposal(
+  proposalId: string, actor: CurrentUser, database: Kysely<Database> = defaultDb,
+): Promise<ProposalDetail> {
+  const proposal = await requireProposal(proposalId, database);
+  if (proposal.author.id !== actor.id && actor.role !== "admin") throw new ForbiddenError("Solo el autor (o un admin) puede actualizar la base.");
+  if (!REBASEABLE.includes(proposal.status)) throw new ConflictError(`Una propuesta en estado "${proposal.status}" no se puede rebasar.`);
+  const base = await currentTargetVersionId(database, proposal);
+  if (proposal.baseVersionId === null || base === null) throw new ConflictError("Esta propuesta no tiene una version objetivo que actualizar.");
+  await database.updateTable("proposal").set({ base_version_id: base, status: "open" }).where("id", "=", proposalId).execute();
   await validateProposal(proposalId, database);
   return getProposalDetail(proposalId, actor, database);
 }
@@ -477,7 +526,7 @@ export async function getProposalDetail(
 ): Promise<ProposalDetail> {
   const proposal = await requireProposal(proposalId, database);
 
-  const [reviews, target] = await Promise.all([
+  const [reviews, target, presentation] = await Promise.all([
     database
       .selectFrom("review as r")
       .innerJoin("app_user as u", "u.id", "r.reviewer_id")
@@ -499,6 +548,7 @@ export async function getProposalDetail(
           .select("slug")
           .where("id", "=", proposal.targetConceptId)
           .executeTakeFirst(),
+    buildProposalPresentation(database, proposal),
   ]);
 
   const isReviewer = actor !== null && (actor.role === "reviewer" || actor.role === "admin");
@@ -508,6 +558,8 @@ export async function getProposalDetail(
   return {
     ...proposal,
     targetConceptSlug: target?.slug ?? null,
+    diff: presentation.diff,
+    versionState: presentation.versionState,
     reviews: reviews.map((row) => ({
       id: row.id,
       reviewer: { id: row.reviewerId, username: row.reviewerUsername },
@@ -519,9 +571,12 @@ export async function getProposalDetail(
       isReviewer &&
       !isAuthor &&
       validated &&
+      !presentation.versionState.isStale &&
       (proposal.status === "open" || proposal.status === "changes_requested"),
-    canMerge: isReviewer && !isAuthor && validated && proposal.status === "approved",
+    canMerge: isReviewer && !isAuthor && validated && !presentation.versionState.isStale && proposal.status === "approved",
     canEditPayload:
       (isAuthor || actor?.role === "admin") && AUTHOR_EDITABLE.includes(proposal.status),
+    canRebase:
+      (isAuthor || actor?.role === "admin") && presentation.versionState.isStale && REBASEABLE.includes(proposal.status),
   };
 }

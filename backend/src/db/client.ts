@@ -7,7 +7,7 @@ import type { Database } from "./schema.js";
 // de sobra en un number seguro, asi que los parseamos para no arrastrar strings.
 pg.types.setTypeParser(pg.types.builtins.INT8, (value) => Number(value));
 
-export const pool = new pg.Pool({ connectionString: config.databaseUrl });
+export const pool = new pg.Pool(config.database);
 
 export const db = new Kysely<Database>({
   dialect: new PostgresDialect({ pool }),

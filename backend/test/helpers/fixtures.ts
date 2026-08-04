@@ -2,28 +2,34 @@
  * Fixtures de los tests del motor.
  *
  * A proposito NO usan el dominio "cs": el motor no debe saber que existe TCP, y
- * un test que dependiera del contenido sembrado se rompería al editar el seed.
- * Se monta un dominio "test" minimo con lo justo para ejercitar identidad,
- * version, clasificacion y evidencia.
+ * un test que dependiera del contenido sembrado se romperia al editar el seed.
+ * Se monta lo justo para ejercitar identidad, version, clasificacion y evidencia.
+ *
+ * Desde la 0014 los conceptos que publica `publishConcept` no pertenecen a
+ * ningun dominio. Los dos dominios que quedan ("test" y "otro") existen para las
+ * rutas, y son lo que permite comprobar lo que el refactor persigue: que dos
+ * areas estudien el mismo concepto sin que aparezca una segunda copia.
  */
 import { sql } from "kysely";
+import { SESSION_COOKIE } from "../../src/api/cookies.js";
 import { db } from "../../src/db/client.js";
 import type { EntityStatus, UserRole } from "../../src/db/schema.js";
 import { appendGraphEvent } from "../../src/engine/graphEvent.js";
+import { hashPassword } from "../../src/engine/passwords.js";
+import { createSession } from "../../src/engine/sessions.js";
 import type { CurrentUser } from "../../src/engine/users.js";
 
 /** Orden seguro para TRUNCATE ... CASCADE. */
 const MODEL_TABLES = [
-  "snapshot_path_state",
+  "user_session",
   "snapshot_relation_state",
   "snapshot_concept_state",
   "graph_snapshot",
   "graph_event",
   "review",
   "proposal",
-  "learning_path_node",
-  "learning_path_head",
-  "learning_path_version",
+  "learning_path_block_concept",
+  "learning_path_block",
   "learning_path",
   "evidence",
   "source",
@@ -32,6 +38,7 @@ const MODEL_TABLES = [
   "relation",
   "concept_head",
   "concept_version",
+  "concept_domain_legacy",
   "concept",
   "concept_kind",
   "relation_type",
@@ -40,9 +47,12 @@ const MODEL_TABLES = [
 ] as const;
 
 export interface Fixtures {
+  /**
+   * Los dominios siguen existiendo, pero solo agrupan RUTAS: ninguno de los
+   * conceptos de estos fixtures pertenece a uno.
+   */
   domainId: string;
   domainCode: string;
-  /** Dominio ajeno, para probar la coherencia entre dominios. */
   otherDomainId: string;
   otherDomainCode: string;
   users: {
@@ -51,21 +61,18 @@ export interface Fixtures {
     reviewer: CurrentUser;
     admin: CurrentUser;
   };
-  kinds: { generic: string; widget: string; foreign: string };
-  /**
-   * Tipos de relacion: uno del dominio con inversa, uno generico del motor, y
-   * uno de otro dominio para comprobar que no se cuela.
-   */
+  kinds: { generic: string; widget: string };
+  /** Tipos de relacion. Todos del motor desde la 0014: no hay tipos de dominio. */
   relationTypes: {
     /** aciclico, many-to-many, con inversa */
     dependsOn: string;
     isDependencyOf: string;
     /** simetrico y admite ciclos */
     relatesTo: string;
+    /** aciclico, sin inversa */
+    buildsOn: string;
     /** one-to-one, para la regla de cardinalidad */
     supersedes: string;
-    /** de otro dominio */
-    foreign: string;
   };
   sourceId: string;
 }
@@ -76,12 +83,46 @@ export async function resetDatabase(): Promise<void> {
     .execute(db);
 }
 
+/** Contrasena de todas las cuentas de prueba. */
+export const TEST_PASSWORD = "contrasena-de-prueba";
+
+/**
+ * Un unico scrypt por proceso de test, reutilizado por las cuatro cuentas.
+ *
+ * `setupFixtures` corre en cada `beforeEach`, y scrypt esta calibrado para ser
+ * caro a proposito: derivarlo por usuario y por test anadiria decimas de segundo
+ * a cada uno para no comprobar nada. Lo que los tests ejercitan es el flujo de
+ * sesion, no el coste de la KDF.
+ */
+let cachedHash: Promise<string> | null = null;
+
+function testPasswordHash(): Promise<string> {
+  cachedHash ??= hashPassword(TEST_PASSWORD);
+  return cachedHash;
+}
+
 async function createUser(username: string, role: UserRole): Promise<CurrentUser> {
   return db
     .insertInto("app_user")
-    .values({ username, email: `${username}@test.local`, role })
-    .returning(["id", "username", "email", "role"])
+    .values({
+      username,
+      email: `${username}@test.local`,
+      role,
+      password_hash: await testPasswordHash(),
+      password_updated_at: new Date(),
+    })
+    .returning(["id", "username", "email", "role", "bio"])
     .executeTakeFirstOrThrow();
+}
+
+/**
+ * Abre una sesion y devuelve la cabecera `Cookie` que la lleva. Para los tests
+ * que pasan por HTTP: llamar a `createSession` es mas directo que hacer login
+ * real, y lo que quieren probar esos tests no es el login.
+ */
+export async function sessionCookie(user: CurrentUser): Promise<string> {
+  const { token } = await createSession(user.id);
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}`;
 }
 
 export async function setupFixtures(): Promise<Fixtures> {
@@ -106,23 +147,17 @@ export async function setupFixtures(): Promise<Fixtures> {
     createUser("jefa", "admin"),
   ]);
 
-  // Generica del motor (domain_id NULL), propia del dominio, y una de otro
-  // dominio para comprobar que no se cuela.
+  // Dos clasificaciones, ambas del catalogo comun: ya no existe "propia de un
+  // dominio" contra la que contrastar.
   const generic = await db
     .insertInto("concept_kind")
-    .values({ domain_id: null, code: "abstract_concept", label: "Concepto abstracto" })
+    .values({ code: "abstract_concept", label: "Concepto abstracto" })
     .returning("id")
     .executeTakeFirstOrThrow();
 
   const widget = await db
     .insertInto("concept_kind")
-    .values({ domain_id: domain.id, code: "widget", label: "Widget" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-
-  const foreign = await db
-    .insertInto("concept_kind")
-    .values({ domain_id: other.id, code: "ajeno", label: "Clasificacion ajena" })
+    .values({ code: "widget", label: "Widget" })
     .returning("id")
     .executeTakeFirstOrThrow();
 
@@ -132,7 +167,6 @@ export async function setupFixtures(): Promise<Fixtures> {
   const dependsOn = await db
     .insertInto("relation_type")
     .values({
-      domain_id: domain.id,
       code: "depends_on",
       label: "Depende de",
       is_transitive: true,
@@ -144,7 +178,6 @@ export async function setupFixtures(): Promise<Fixtures> {
   const isDependencyOf = await db
     .insertInto("relation_type")
     .values({
-      domain_id: domain.id,
       code: "is_dependency_of",
       label: "Es dependencia de",
       is_transitive: true,
@@ -167,7 +200,6 @@ export async function setupFixtures(): Promise<Fixtures> {
   const relatesTo = await db
     .insertInto("relation_type")
     .values({
-      domain_id: null,
       code: "relates_to",
       label: "Se relaciona con",
       is_symmetric: true,
@@ -176,21 +208,24 @@ export async function setupFixtures(): Promise<Fixtures> {
     .returning("id")
     .executeTakeFirstOrThrow();
 
+  const buildsOn = await db
+    .insertInto("relation_type")
+    .values({
+      code: "builds_on",
+      label: "Se apoya en",
+      allow_cycles: false,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
   const supersedes = await db
     .insertInto("relation_type")
     .values({
-      domain_id: domain.id,
       code: "supersedes",
       label: "Sustituye a",
       allow_cycles: false,
       cardinality: "one-to-one",
     })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-
-  const foreignType = await db
-    .insertInto("relation_type")
-    .values({ domain_id: other.id, code: "tipo_ajeno", label: "Tipo ajeno" })
     .returning("id")
     .executeTakeFirstOrThrow();
 
@@ -216,13 +251,13 @@ export async function setupFixtures(): Promise<Fixtures> {
       reviewer: reviewer!,
       admin: admin!,
     },
-    kinds: { generic: generic.id, widget: widget.id, foreign: foreign.id },
+    kinds: { generic: generic.id, widget: widget.id },
     relationTypes: {
       dependsOn: dependsOn.id,
       isDependencyOf: isDependencyOf.id,
       relatesTo: relatesTo.id,
+      buildsOn: buildsOn.id,
       supersedes: supersedes.id,
-      foreign: foreignType.id,
     },
     sourceId: source.id,
   };
@@ -235,7 +270,6 @@ export interface PublishConceptOptions {
   aliases?: string[];
   summary?: string;
   status?: EntityStatus;
-  domainId?: string;
   withEvidenceFrom?: string;
 }
 
@@ -250,12 +284,11 @@ export async function publishConcept(
   fixtures: Fixtures,
   options: PublishConceptOptions,
 ): Promise<{ conceptId: string; versionId: string }> {
-  const domainId = options.domainId ?? fixtures.domainId;
   const authorId = fixtures.users.author.id;
 
   const concept = await db
     .insertInto("concept")
-    .values({ domain_id: domainId, slug: options.slug })
+    .values({ slug: options.slug })
     .returning("id")
     .executeTakeFirstOrThrow();
 
@@ -306,7 +339,6 @@ export async function publishConcept(
 
   await db.transaction().execute((trx) =>
     appendGraphEvent(trx, {
-      domainId,
       proposalId: proposal.id,
       entityType: "concept",
       entityId: concept.id,
@@ -320,11 +352,10 @@ export async function publishConcept(
 
 /** Payload minimo valido para create_concept, con los campos que se quieran pisar. */
 export function createPayload(
-  fixtures: Fixtures,
+  _fixtures: Fixtures,
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> {
   return {
-    domain: fixtures.domainCode,
     slug: "concepto-nuevo",
     name: "Concepto nuevo",
     kind: "widget",
@@ -358,13 +389,11 @@ export async function publishRelation(
     db
       .selectFrom("concept")
       .select("id")
-      .where("domain_id", "=", fixtures.domainId)
       .where("slug", "=", options.sourceSlug)
       .executeTakeFirstOrThrow(),
     db
       .selectFrom("concept")
       .select("id")
-      .where("domain_id", "=", fixtures.domainId)
       .where("slug", "=", options.targetSlug)
       .executeTakeFirstOrThrow(),
     db
@@ -425,7 +454,6 @@ export async function publishRelation(
 
   await db.transaction().execute((trx) =>
     appendGraphEvent(trx, {
-      domainId: fixtures.domainId,
       proposalId: proposal.id,
       entityType: "relation",
       entityId: relation.id,
@@ -435,4 +463,76 @@ export async function publishRelation(
   );
 
   return { relationId: relation.id, versionId: version.id };
+}
+
+export interface PublishRouteOptions {
+  domainId: string;
+  slug: string;
+  title?: string;
+  status?: "draft" | "published";
+  blocks: Array<{
+    title: string;
+    concepts: Array<{
+      conceptId: string;
+      role?: "primary" | "support";
+      context?: string;
+      required?: boolean;
+    }>;
+  }>;
+}
+
+/**
+ * Crea una ruta con sus bloques directamente.
+ *
+ * Existe para los tests del refactor: lo que hay que poder montar en dos lineas
+ * es "dos rutas de dominios distintos que usan el mismo concepto", que es el
+ * caso que antes era imposible.
+ */
+export async function publishRoute(
+  fixtures: Fixtures,
+  options: PublishRouteOptions,
+): Promise<{ routeId: string }> {
+  const route = await db
+    .insertInto("learning_path")
+    .values({
+      domain_id: options.domainId,
+      slug: options.slug,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const routeVersion = await db.insertInto("learning_path_version").values({
+    path_id: route.id, version_num: 1, title: options.title ?? options.slug,
+    description: "Ruta de fixture.", status: options.status ?? "published",
+    created_by: fixtures.users.admin.id,
+  }).returning("id").executeTakeFirstOrThrow();
+  await db.insertInto("learning_path_head").values({ path_id: route.id, current_version_id: routeVersion.id }).execute();
+
+  for (const [index, block] of options.blocks.entries()) {
+    const inserted = await db
+      .insertInto("learning_path_block")
+      .values({
+        path_version_id: routeVersion.id,
+        position: index + 1,
+        title: block.title,
+        intro: "",
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+
+    await db
+      .insertInto("learning_path_block_concept")
+      .values(
+        block.concepts.map((concept, conceptIndex) => ({
+          learning_path_block_id: inserted.id,
+          concept_id: concept.conceptId,
+          role: concept.role ?? ("primary" as const),
+          position: conceptIndex + 1,
+          context: concept.context ?? "",
+          required: concept.required ?? true,
+        })),
+      )
+      .execute();
+  }
+
+  return { routeId: route.id };
 }

@@ -8,13 +8,15 @@
  *
  *  1. Bloquea la propuesta y exige que este aprobada.
  *  2. Exige que quien fusiona no sea el autor (principio 6).
- *  3. Bloquea el DOMINIO antes de leer nada del grafo. Eso da event_seq denso,
+ *  3. Bloquea el GRAFO antes de leer nada de el. Eso da event_seq denso,
  *     version_num sin colisiones y una revalidacion que ve un grafo estable.
+ *     Antes se bloqueaban los dominios afectados; con conceptos globales no hay
+ *     particion posible y el lock es uno solo (ver locks.ts).
  *  4. REVALIDA dentro de la transaccion. El informe guardado al aprobar solo
  *     informaba al revisor: entre aprobar y fusionar, otra propuesta pudo tomar
  *     el slug, deprecar un extremo o crear la misma arista.
  *  5. Delega la escritura en el merge especifico de la entidad.
- *  6. Anota exactamente un graph_event y cierra la propuesta como `merged`.
+ *  6. Anota un graph_event y cierra la propuesta como `merged`.
  *
  * Lo que no hace: UPDATE sobre una version ya existente. Nunca.
  */
@@ -29,19 +31,12 @@ import {
 } from "../lib/errors.js";
 import { runRules } from "../validation/registry.js";
 import type { ValidationReport } from "../validation/types.js";
-import {
-  mergeConcept,
-  resolveConceptProposalDomain,
-  type ConceptProposalForMerge,
-} from "./conceptMerge.js";
+import { mergeConcept, type ConceptProposalForMerge } from "./conceptMerge.js";
 import { appendGraphEvent } from "./graphEvent.js";
-import { lockDomain } from "./locks.js";
+import { lockGraph } from "./locks.js";
 import { getProposalDetail, type ProposalDetail } from "./proposals.js";
-import {
-  mergeRelation,
-  resolveRelationProposalDomain,
-  type RelationProposalForMerge,
-} from "./relationMerge.js";
+import { mergeRelation, type RelationProposalForMerge } from "./relationMerge.js";
+import { mergePath, type PathProposalForMerge } from "./pathMerge.js";
 import { assertCanReview, assertNotSelfReview, type CurrentUser } from "./users.js";
 
 /** Descripcion legible de lo que el merge dejo en el grafo. */
@@ -54,6 +49,11 @@ export interface MergeOutcome {
   toVersionId: string;
   versionNum: number;
   status: EntityStatus;
+  /**
+   * Posicion de este merge en la historia del grafo. Vuelve a ser un solo numero
+   * por merge: la 0012 habia tenido que devolver una lista porque una arista
+   * cruzada dejaba un evento en cada dominio, con numeracion propia.
+   */
   eventSeq: number;
   /** Solo en relaciones: el trio resultante, ya resuelto. */
   relation?: { sourceSlug: string; relationType: string; targetSlug: string };
@@ -74,6 +74,8 @@ interface ProposalRow {
   status: string;
   target_concept_id: string | null;
   target_relation_id: string | null;
+  target_path_id: string | null;
+  base_version_id: string | null;
 }
 
 function isRelationKind(kind: ProposalKind): boolean {
@@ -83,6 +85,7 @@ function isRelationKind(kind: ProposalKind): boolean {
 function isConceptKind(kind: ProposalKind): boolean {
   return kind.endsWith("_concept");
 }
+function isPathKind(kind: ProposalKind): boolean { return kind.endsWith("_path"); }
 
 export async function mergeProposal(
   proposalId: string,
@@ -107,6 +110,8 @@ export async function mergeProposal(
           "status",
           "target_concept_id",
           "target_relation_id",
+          "target_path_id",
+          "base_version_id",
         ])
         .where("id", "=", proposalId)
         .forUpdate()
@@ -126,8 +131,15 @@ export async function mergeProposal(
         );
       }
 
-      const domainId = await resolveDomain(trx, proposal);
-      await lockDomain(trx, domainId);
+      await lockGraph(trx);
+
+      const currentBase = await currentTargetVersionId(trx, proposal);
+      if (proposal.base_version_id !== null && currentBase !== proposal.base_version_id) {
+        throw new ConflictError(
+          "La propuesta esta obsoleta: la entidad cambio desde que el autor preparo el cambio.",
+          { baseVersionId: proposal.base_version_id, currentVersionId: currentBase },
+        );
+      }
 
       const report = await runRules(trx, {
         id: proposal.id,
@@ -135,6 +147,7 @@ export async function mergeProposal(
         authorId: proposal.author_id,
         targetConceptId: proposal.target_concept_id,
         targetRelationId: proposal.target_relation_id,
+        targetPathId: proposal.target_path_id,
         payload: proposal.payload,
       });
 
@@ -148,7 +161,6 @@ export async function mergeProposal(
       const merged = await writeToGraph(trx, proposal);
 
       const eventSeq = await appendGraphEvent(trx, {
-        domainId,
         proposalId: proposal.id,
         entityType: merged.entityType,
         entityId: merged.entityId,
@@ -169,6 +181,7 @@ export async function mergeProposal(
           ...(proposal.kind === "create_relation"
             ? { target_relation_id: merged.entityId }
             : {}),
+          ...(proposal.kind === "create_path" ? { target_path_id: merged.entityId } : {}),
         })
         .where("id", "=", proposalId)
         .execute();
@@ -190,6 +203,13 @@ export async function mergeProposal(
     proposal: await getProposalDetail(proposalId, actor, database),
     merged: outcome.merged,
   };
+}
+
+async function currentTargetVersionId(trx: Transaction<Database>, proposal: ProposalRow): Promise<string | null> {
+  if (proposal.target_concept_id) return (await trx.selectFrom("concept_head").select("current_version_id").where("concept_id", "=", proposal.target_concept_id).executeTakeFirst())?.current_version_id ?? null;
+  if (proposal.target_relation_id) return (await trx.selectFrom("relation_head").select("current_version_id").where("relation_id", "=", proposal.target_relation_id).executeTakeFirst())?.current_version_id ?? null;
+  if (proposal.target_path_id) return (await trx.selectFrom("learning_path_head").select("current_version_id").where("path_id", "=", proposal.target_path_id).executeTakeFirst())?.current_version_id ?? null;
+  return null;
 }
 
 /** Convierte los errores de integridad de Postgres en AppError antes de propagarlos. */
@@ -215,26 +235,10 @@ async function persistReport(
     .execute();
 }
 
-async function resolveDomain(
-  trx: Transaction<Database>,
-  proposal: ProposalRow,
-): Promise<string> {
-  if (isConceptKind(proposal.kind)) {
-    return resolveConceptProposalDomain(trx, proposal as ConceptProposalForMerge);
-  }
-  if (isRelationKind(proposal.kind)) {
-    return resolveRelationProposalDomain(trx, proposal as RelationProposalForMerge);
-  }
-  throw new ConflictError(
-    `Las propuestas de tipo "${proposal.kind}" no se pueden fusionar todavia.`,
-    { kind: proposal.kind },
-  );
-}
-
 async function writeToGraph(
   trx: Transaction<Database>,
   proposal: ProposalRow,
-): Promise<Omit<MergeOutcome, "eventSeq">> {
+): Promise<Omit<MergeOutcome, "eventSeq" | "events">> {
   if (isConceptKind(proposal.kind)) {
     const merged = await mergeConcept(trx, proposal as ConceptProposalForMerge);
     return {
@@ -265,6 +269,13 @@ async function writeToGraph(
         targetSlug: merged.targetSlug,
       },
     };
+  }
+
+  if (isPathKind(proposal.kind)) {
+    const merged = await mergePath(trx, proposal as PathProposalForMerge);
+    return { entityType: "learning_path", entityId: merged.pathId, label: merged.slug,
+      fromVersionId: merged.fromVersionId, toVersionId: merged.versionId,
+      versionNum: merged.versionNum, status: merged.status };
   }
 
   throw new ConflictError(

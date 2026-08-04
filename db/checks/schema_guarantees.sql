@@ -14,18 +14,16 @@ BEGIN;
 
 DO $check$
 DECLARE
-    dom_a       UUID;   -- dominio principal
-    dom_b       UUID;   -- dominio ajeno, para las pruebas de coherencia
+    dom_a       UUID;   -- dominio, solo para las rutas: ya no contiene conceptos
     author      UUID;
     reviewer    UUID;
-    kind_a      UUID;   -- clasificacion de dom_a
-    kind_b      UUID;   -- clasificacion de dom_b
-    type_a      UUID;   -- tipo de relacion de dom_a
-    type_b      UUID;   -- tipo de relacion de dom_b
-    type_c      UUID;   -- tipo generico, para la prueba de inversa
+    kind_a      UUID;
+    type_a      UUID;
+    type_b      UUID;
+    type_c      UUID;   -- para la prueba de inversa mutua
     c_one       UUID;
     c_two       UUID;
-    c_foreign   UUID;   -- concepto de dom_b
+    c_three     UUID;
     v_one       UUID;
     v_two       UUID;
     rel_one     UUID;
@@ -41,39 +39,37 @@ DECLARE
 BEGIN
     -- ---------- montaje ----------
     INSERT INTO domain (code, name) VALUES ('chk_a', 'Comprobacion A') RETURNING id INTO dom_a;
-    INSERT INTO domain (code, name) VALUES ('chk_b', 'Comprobacion B') RETURNING id INTO dom_b;
 
     INSERT INTO app_user (username, email, role)
         VALUES ('chk_autor', 'chk_autor@check.local', 'contributor') RETURNING id INTO author;
     INSERT INTO app_user (username, email, role)
         VALUES ('chk_revisor', 'chk_revisor@check.local', 'reviewer') RETURNING id INTO reviewer;
 
-    INSERT INTO concept_kind (domain_id, code, label)
-        VALUES (dom_a, 'chk_kind_a', 'Kind A') RETURNING id INTO kind_a;
-    INSERT INTO concept_kind (domain_id, code, label)
-        VALUES (dom_b, 'chk_kind_b', 'Kind B') RETURNING id INTO kind_b;
+    INSERT INTO concept_kind (code, label)
+        VALUES ('chk_kind_a', 'Kind A') RETURNING id INTO kind_a;
 
-    INSERT INTO relation_type (domain_id, code, label)
-        VALUES (dom_a, 'chk_rel_a', 'Rel A') RETURNING id INTO type_a;
-    INSERT INTO relation_type (domain_id, code, label)
-        VALUES (dom_b, 'chk_rel_b', 'Rel B') RETURNING id INTO type_b;
-    INSERT INTO relation_type (domain_id, code, label)
-        VALUES (NULL, 'chk_rel_generic', 'Rel generica') RETURNING id INTO type_c;
+    INSERT INTO relation_type (code, label)
+        VALUES ('chk_rel_a', 'Rel A') RETURNING id INTO type_a;
+    INSERT INTO relation_type (code, label)
+        VALUES ('chk_rel_b', 'Rel B') RETURNING id INTO type_b;
+    INSERT INTO relation_type (code, label)
+        VALUES ('chk_rel_c', 'Rel C') RETURNING id INTO type_c;
 
     INSERT INTO source (title, url, source_type)
         VALUES ('Fuente de comprobacion', 'https://example.test/chk', 'other') RETURNING id INTO src_id;
 
-    -- dos conceptos publicados en dom_a y uno en dom_b
-    INSERT INTO concept (domain_id, slug) VALUES (dom_a, 'chk-uno') RETURNING id INTO c_one;
-    INSERT INTO concept (domain_id, slug) VALUES (dom_a, 'chk-dos') RETURNING id INTO c_two;
-    INSERT INTO concept (domain_id, slug) VALUES (dom_b, 'chk-ajeno') RETURNING id INTO c_foreign;
+    -- Tres conceptos, y ninguno pertenece a dom_a: desde la 0014 no hay columna
+    -- con la que atarlos a un dominio.
+    INSERT INTO concept (slug) VALUES ('chk-uno') RETURNING id INTO c_one;
+    INSERT INTO concept (slug) VALUES ('chk-dos') RETURNING id INTO c_two;
+    INSERT INTO concept (slug) VALUES ('chk-tres') RETURNING id INTO c_three;
 
     INSERT INTO concept_version (concept_id, version_num, kind_id, name, status, created_by)
         VALUES (c_one, 1, kind_a, 'Uno', 'published', author) RETURNING id INTO v_one;
     INSERT INTO concept_version (concept_id, version_num, kind_id, name, status, created_by)
         VALUES (c_two, 1, kind_a, 'Dos', 'published', author) RETURNING id INTO v_two;
     INSERT INTO concept_version (concept_id, version_num, kind_id, name, status, created_by)
-        VALUES (c_foreign, 1, kind_b, 'Ajeno', 'published', author);
+        VALUES (c_three, 1, kind_a, 'Tres', 'published', author);
 
     INSERT INTO concept_head (concept_id, current_version_id) VALUES (c_one, v_one);
     INSERT INTO concept_head (concept_id, current_version_id) VALUES (c_two, v_two);
@@ -91,42 +87,40 @@ BEGIN
 
     -- ---------- comprobaciones ----------
 
-    -- 1. relacion entre dominios distintos -> trigger check_relation_domain
+    -- Las tres primeras comprobaciones eran las de coherencia de dominio
+    -- (relacion cross-dominio, relation_type ajeno, concept_kind ajeno). La 0014
+    -- retiro los dos triggers que las sostenian, y con ellos el concepto de
+    -- "ajeno": no hay nada que pertenezca a un dominio. En su sitio van las tres
+    -- garantias que el refactor pone: identidad global de concepto, de
+    -- clasificacion y de tipo.
+
+    -- 1. slug repetido -> UNIQUE (slug), ahora GLOBAL
     BEGIN
-        INSERT INTO relation DEFAULT VALUES RETURNING id INTO rel_two;
-        INSERT INTO relation_version
-            (relation_id, version_num, source_concept_id, target_concept_id,
-             relation_type_id, status, created_by)
-        VALUES (rel_two, 1, c_one, c_foreign, type_a, 'draft', author);
-        RAISE WARNING 'FALLO 1: se acepto una relacion entre dominios distintos';
+        INSERT INTO concept (slug) VALUES ('chk-uno');
+        RAISE WARNING 'FALLO 1: se acepto un slug repetido; el principio 1 no esta protegido';
         failed := failed + 1;
     EXCEPTION WHEN others THEN
-        RAISE NOTICE 'OK  1  relacion cross-dominio rechazada';
+        RAISE NOTICE 'OK  1  slug duplicado rechazado en todo el catalogo';
         passed := passed + 1;
     END;
 
-    -- 2. relation_type de otro dominio -> trigger check_relation_domain
+    -- 2. codigo de clasificacion repetido -> UNIQUE (code)
     BEGIN
-        INSERT INTO relation DEFAULT VALUES RETURNING id INTO rel_two;
-        INSERT INTO relation_version
-            (relation_id, version_num, source_concept_id, target_concept_id,
-             relation_type_id, status, created_by)
-        VALUES (rel_two, 1, c_one, c_two, type_b, 'draft', author);
-        RAISE WARNING 'FALLO 2: se acepto un relation_type de otro dominio';
+        INSERT INTO concept_kind (code, label) VALUES ('chk_kind_a', 'Kind A bis');
+        RAISE WARNING 'FALLO 2: se acepto un concept_kind con codigo repetido';
         failed := failed + 1;
     EXCEPTION WHEN others THEN
-        RAISE NOTICE 'OK  2  relation_type de otro dominio rechazado';
+        RAISE NOTICE 'OK  2  concept_kind duplicado rechazado';
         passed := passed + 1;
     END;
 
-    -- 3. concept_kind de otro dominio -> trigger check_concept_kind_domain
+    -- 3. codigo de tipo de relacion repetido -> UNIQUE (code)
     BEGIN
-        INSERT INTO concept_version (concept_id, version_num, kind_id, name, status, created_by)
-        VALUES (c_one, 99, kind_b, 'Uno', 'draft', author);
-        RAISE WARNING 'FALLO 3: se acepto un concept_kind de otro dominio';
+        INSERT INTO relation_type (code, label) VALUES ('chk_rel_a', 'Rel A bis');
+        RAISE WARNING 'FALLO 3: se acepto un relation_type con codigo repetido';
         failed := failed + 1;
     EXCEPTION WHEN others THEN
-        RAISE NOTICE 'OK  3  concept_kind de otro dominio rechazado';
+        RAISE NOTICE 'OK  3  relation_type duplicado rechazado';
         passed := passed + 1;
     END;
 
@@ -239,38 +233,51 @@ BEGIN
         passed := passed + 1;
     END;
 
-    -- 11. event_seq repetido dentro del dominio -> UNIQUE (domain_id, event_seq)
+    -- 11. event_seq repetido -> UNIQUE (event_seq), ahora GLOBAL
     BEGIN
         INSERT INTO graph_event
-            (domain_id, event_seq, proposal_id, entity_type, entity_id, to_version_id)
-        VALUES (dom_a, 1, prop_id, 'concept', c_one, v_one);
+            (event_seq, proposal_id, entity_type, entity_id, to_version_id)
+        VALUES (1, prop_id, 'concept', c_one, v_one);
         INSERT INTO graph_event
-            (domain_id, event_seq, proposal_id, entity_type, entity_id, to_version_id)
-        VALUES (dom_a, 1, prop_id, 'concept', c_two, v_two);
-        RAISE WARNING 'FALLO 11: se acepto un event_seq repetido en el dominio';
+            (event_seq, proposal_id, entity_type, entity_id, to_version_id)
+        VALUES (1, prop_id, 'concept', c_two, v_two);
+        RAISE WARNING 'FALLO 11: se acepto un event_seq repetido';
         failed := failed + 1;
     EXCEPTION WHEN others THEN
         RAISE NOTICE 'OK 11  event_seq duplicado rechazado';
         passed := passed + 1;
     END;
 
-    -- 12. slug repetido en el mismo dominio -> UNIQUE (domain_id, slug)
+    -- 12. una arista une dos conceptos cualesquiera del catalogo
+    --
+    -- Es el reverso de la comprobacion 1 de antes: lo que entonces tenia que
+    -- fallar (unir conceptos "de dominios distintos") ahora tiene que funcionar,
+    -- porque ya no hay dominios que separen nada.
     BEGIN
-        INSERT INTO concept (domain_id, slug) VALUES (dom_a, 'chk-uno');
-        RAISE WARNING 'FALLO 12: se acepto un slug repetido en el dominio';
-        failed := failed + 1;
-    EXCEPTION WHEN others THEN
-        RAISE NOTICE 'OK 12  slug duplicado rechazado';
+        INSERT INTO relation DEFAULT VALUES RETURNING id INTO rel_two;
+        INSERT INTO relation_version
+            (relation_id, version_num, source_concept_id, target_concept_id,
+             relation_type_id, status, created_by)
+        VALUES (rel_two, 1, c_two, c_three, type_b, 'draft', author);
+        RAISE NOTICE 'OK 12  una arista une dos conceptos cualesquiera';
         passed := passed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE WARNING 'FALLO 12: queda una frontera que no deberia existir: %', SQLERRM;
+        failed := failed + 1;
     END;
 
-    -- 12b. el mismo slug en otro dominio SI se permite
+    -- 12b. borrar un dominio no se lleva ningun concepto
     BEGIN
-        INSERT INTO concept (domain_id, slug) VALUES (dom_b, 'chk-uno');
-        RAISE NOTICE 'OK 12b el mismo slug en otro dominio se permite';
-        passed := passed + 1;
+        DELETE FROM domain WHERE id = dom_a;
+        IF (SELECT count(*) FROM concept WHERE id IN (c_one, c_two, c_three)) = 3 THEN
+            RAISE NOTICE 'OK 12b borrar un dominio no toca el catalogo';
+            passed := passed + 1;
+        ELSE
+            RAISE WARNING 'FALLO 12b: borrar un dominio se llevo conceptos por delante';
+            failed := failed + 1;
+        END IF;
     EXCEPTION WHEN others THEN
-        RAISE WARNING 'FALLO 12b: el slug se comporta como global: %', SQLERRM;
+        RAISE WARNING 'FALLO 12b: no se pudo comprobar: %', SQLERRM;
         failed := failed + 1;
     END;
 

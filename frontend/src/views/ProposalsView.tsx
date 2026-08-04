@@ -15,7 +15,12 @@ import { hrefFor } from "../router.js";
 import { KIND_LABEL, STATUS_LABEL, describeTarget } from "../proposalLabels.js";
 
 interface Props {
-  domain: string;
+  /**
+   * La lista se ve con o sin sesion — es la prueba de que nada entro sin
+   * revisarse. Lo que cambia es el texto que invita a abrir una propuesta, que
+   * sin cuenta no lleva a ninguna parte.
+   */
+  canEdit: boolean;
 }
 
 const FILTERS: Array<{ value: ProposalStatus | "todas"; label: string }> = [
@@ -27,7 +32,7 @@ const FILTERS: Array<{ value: ProposalStatus | "todas"; label: string }> = [
   { value: "rejected", label: "Rechazadas" },
 ];
 
-export function ProposalsView({ domain }: Props) {
+export function ProposalsView({ canEdit }: Props) {
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [filter, setFilter] = useState<ProposalStatus | "todas">("todas");
   const [error, setError] = useState<ApiError | null>(null);
@@ -81,8 +86,8 @@ export function ProposalsView({ domain }: Props) {
 
       {proposals !== null && proposals.length === 0 && (
         <p className="empty">
-          No hay propuestas con ese filtro. Abre una desde el articulo de un
-          concepto o creando uno nuevo.
+          No hay propuestas con ese filtro.
+          {canEdit && " Abre una desde el articulo de un concepto o creando uno nuevo."}
         </p>
       )}
 
@@ -96,7 +101,7 @@ export function ProposalsView({ domain }: Props) {
               <li key={proposal.id}>
                 <a
                   className="proposal-row"
-                  href={hrefFor({ view: "proposal", domain, id: proposal.id })}
+                  href={hrefFor({ view: "proposal", id: proposal.id })}
                 >
                   <span className={`state state-badge-${proposal.status}`}>
                     {STATUS_LABEL[proposal.status]}

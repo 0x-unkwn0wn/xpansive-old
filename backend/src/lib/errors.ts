@@ -35,10 +35,17 @@ export class BadRequestError extends AppError {
   }
 }
 
-/** 401 — falta la cabecera X-User-Id o no corresponde a un usuario. */
+/** 401 — no hay sesion, o las credenciales no son correctas. */
 export class UnauthorizedError extends AppError {
   constructor(message: string, details?: AppErrorDetails) {
     super(401, "unauthorized", message, details);
+  }
+}
+
+/** 429 — el cliente ha repetido demasiadas veces una operacion costosa. */
+export class TooManyRequestsError extends AppError {
+  constructor(message: string, retryAfterSeconds: number) {
+    super(429, "too_many_requests", message, { retryAfterSeconds });
   }
 }
 
@@ -146,8 +153,7 @@ export function translateHttpError(error: unknown): AppError | null {
 /**
  * Traduce los errores de integridad de Postgres que el usuario puede provocar
  * en errores legibles. El esquema es la ultima linea de defensa: si un trigger o
- * un indice unico salta, el cliente merece un 409 con contexto, no un 500 crudo
- * (requisito de la regla 6 de la seccion de validacion).
+ * un indice unico salta, el cliente merece un 409 con contexto, no un 500 crudo.
  */
 export function translateDatabaseError(error: unknown): AppError | null {
   if (typeof error !== "object" || error === null) return null;
@@ -155,33 +161,27 @@ export function translateDatabaseError(error: unknown): AppError | null {
   const pgError = error as { code?: string; constraint?: string; message?: string };
   const message = pgError.message ?? "";
 
-  // Triggers de coherencia de dominio: RAISE EXCEPTION -> clase P0001.
+  // Triggers que lanzan RAISE EXCEPTION -> clase P0001.
+  //
+  // Aqui se traducian tambien los tres de coherencia de dominio
+  // (check_relation_domain y check_concept_kind_domain). La 0014 los elimino, asi
+  // que sus ramas eran codigo que no podia ejecutarse: se retiran en vez de
+  // dejarlas como red de un trigger que ya no existe.
   if (pgError.code === "P0001") {
-    if (message.includes("dominios distintos")) {
-      return new ConflictError(
-        "El origen y el destino de la relacion pertenecen a dominios distintos.",
-        { constraint: "check_relation_domain" },
-      );
-    }
-    if (message.includes("concept_kind no pertenece")) {
-      return new ConflictError(
-        "La clasificacion elegida pertenece a otro dominio.",
-        { constraint: "check_concept_kind_domain" },
-      );
-    }
-    if (message.includes("relation_type no pertenece")) {
-      return new ConflictError(
-        "El tipo de relacion pertenece a otro dominio.",
-        { constraint: "check_relation_domain" },
-      );
-    }
     if (message.includes("inverse_type_id inconsistente")) {
       return new ConflictError(
         "El tipo inverso ya apunta a otro tipo distinto.",
         { constraint: "check_inverse_consistency" },
       );
     }
-    return new ConflictError(message, { pgCode: "P0001" });
+    if (message.includes("el head no puede apuntar a una version")) {
+      return new ConflictError(message, { constraint: "check_head_points_to_current" });
+    }
+    // P0001 es tambien el codigo generico de cualquier RAISE EXCEPTION de
+    // PL/pgSQL. Solo los triggers de negocio conocidos son conflictos que el
+    // cliente puede corregir; traducir cualquier otro ocultaria un fallo interno
+    // como 409 (por ejemplo, una excepcion al revocar sesiones).
+    return null;
   }
 
   // 23505 unique_violation

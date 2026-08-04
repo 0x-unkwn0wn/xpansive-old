@@ -64,6 +64,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Contrato API generado al dia
+        run: npm run contract:check
+
       - name: Build
         run: npm run build
 

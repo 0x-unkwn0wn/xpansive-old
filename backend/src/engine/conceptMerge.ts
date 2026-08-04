@@ -14,8 +14,9 @@
  */
 import type { Transaction } from "kysely";
 import type { Database, EntityStatus } from "../db/schema.js";
+import { putMarkdown } from "../content/contentStore.js";
 import { ConflictError } from "../lib/errors.js";
-import { findConceptKindByCode, getCurrentVersion, getDomainByCode } from "./concepts.js";
+import { findConceptKindByCode, getCurrentVersion } from "./concepts.js";
 import {
   parseCreateConceptPayload,
   parseDeprecateConceptPayload,
@@ -23,6 +24,7 @@ import {
 } from "./conceptPayload.js";
 import { attachEvidence, carryForwardEvidence } from "./evidence.js";
 import { lockHead, moveHead, supersedeVersion } from "./versionTransition.js";
+import { enqueueTranslation } from "../translation/jobs.js";
 
 export interface MergedConcept {
   conceptId: string;
@@ -57,54 +59,24 @@ export async function mergeConcept(
   }
 }
 
-/** El dominio sale del payload al crear, y del concepto objetivo al editar o deprecar. */
-export async function resolveConceptProposalDomain(
-  trx: Transaction<Database>,
-  proposal: ConceptProposalForMerge,
-): Promise<string> {
-  if (proposal.kind === "create_concept") {
-    const payload = parseCreateConceptPayload(proposal.payload);
-    const domain = await getDomainByCode(trx, payload.domain);
-    return domain.id;
-  }
-
-  if (proposal.target_concept_id === null) {
-    throw new ConflictError(
-      "La propuesta no indica sobre que concepto actua (target_concept_id vacio).",
-    );
-  }
-
-  const concept = await trx
-    .selectFrom("concept")
-    .select("domain_id")
-    .where("id", "=", proposal.target_concept_id)
-    .executeTakeFirst();
-
-  if (concept === undefined) {
-    throw new ConflictError("El concepto objetivo de la propuesta no existe.");
-  }
-  return concept.domain_id;
-}
-
 async function mergeCreate(
   trx: Transaction<Database>,
   proposal: ConceptProposalForMerge,
 ): Promise<MergedConcept> {
   const payload = parseCreateConceptPayload(proposal.payload);
-  const domain = await getDomainByCode(trx, payload.domain);
 
-  const kind = await findConceptKindByCode(trx, domain.id, payload.kind);
+  const kind = await findConceptKindByCode(trx, payload.kind);
   if (kind === undefined) {
-    throw new ConflictError(
-      `La clasificacion "${payload.kind}" no existe en el dominio "${payload.domain}".`,
-    );
+    throw new ConflictError(`La clasificacion "${payload.kind}" no existe.`);
   }
 
   const concept = await trx
     .insertInto("concept")
-    .values({ domain_id: domain.id, slug: payload.slug })
+    .values({ slug: payload.slug })
     .returning("id")
     .executeTakeFirstOrThrow();
+
+  const contentHash = payload.body === undefined ? null : await putMarkdown(trx, payload.body);
 
   const version = await trx
     .insertInto("concept_version")
@@ -115,7 +87,8 @@ async function mergeCreate(
       name: payload.name,
       aliases: payload.aliases,
       summary: payload.summary,
-      body: payload.body ?? null,
+      body: null,
+      content_hash: contentHash,
       status: "published",
       // El autor de la version es quien la propuso, no quien la fusiona: el
       // credito del contenido es del contribuidor.
@@ -130,6 +103,7 @@ async function mergeCreate(
     .execute();
 
   await attachEvidence(trx, "concept", version.id, payload.evidence);
+  await enqueueTranslation(trx, "concept", version.id);
 
   return {
     conceptId: concept.id,
@@ -151,11 +125,9 @@ async function mergeEdit(
 
   let kindId = current.kindId;
   if (payload.kind !== undefined) {
-    const kind = await findConceptKindByCode(trx, current.domainId, payload.kind);
+    const kind = await findConceptKindByCode(trx, payload.kind);
     if (kind === undefined) {
-      throw new ConflictError(
-        `La clasificacion "${payload.kind}" no existe en este dominio.`,
-      );
+      throw new ConflictError(`La clasificacion "${payload.kind}" no existe.`);
     }
     kindId = kind.id;
   }
@@ -163,6 +135,10 @@ async function mergeEdit(
   // La version vigente deja de serlo ANTES de insertar la nueva: el indice
   // uniq_published_concept_version solo admite una publicada por concepto.
   await supersedeVersion(trx, "concept", current.versionId);
+
+  const contentHash = payload.body === undefined
+    ? current.contentHash
+    : await putMarkdown(trx, payload.body);
 
   const version = await trx
     .insertInto("concept_version")
@@ -175,7 +151,8 @@ async function mergeEdit(
       name: payload.name ?? current.name,
       aliases: payload.aliases ?? current.aliases,
       summary: payload.summary ?? current.summary,
-      body: payload.body ?? current.body,
+      body: contentHash === null ? current.body : null,
+      content_hash: contentHash,
       status: "published",
       created_by: proposal.author_id,
     })
@@ -185,6 +162,7 @@ async function mergeEdit(
   await moveHead(trx, "concept", current.conceptId, version.id);
   await carryForwardEvidence(trx, "concept", current.versionId, version.id);
   await attachEvidence(trx, "concept", version.id, payload.evidence);
+  await enqueueTranslation(trx, "concept", version.id);
 
   return {
     conceptId: current.conceptId,
@@ -217,6 +195,7 @@ async function mergeDeprecate(
       aliases: current.aliases,
       summary: current.summary,
       body: current.body,
+      content_hash: current.contentHash,
       status: "deprecated",
       created_by: proposal.author_id,
     })
@@ -225,6 +204,7 @@ async function mergeDeprecate(
 
   await moveHead(trx, "concept", current.conceptId, version.id);
   await carryForwardEvidence(trx, "concept", current.versionId, version.id);
+  await enqueueTranslation(trx, "concept", version.id);
 
   return {
     conceptId: current.conceptId,

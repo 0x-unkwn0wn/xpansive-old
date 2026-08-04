@@ -2,21 +2,29 @@ import { config } from "../config.js";
 import { closeDb } from "../db/client.js";
 import { isEntrypoint } from "../lib/entrypoint.js";
 import { createApp } from "./app.js";
+import { errorFields, log } from "../lib/logger.js";
 
 if (isEntrypoint(import.meta.url)) {
   const app = createApp();
   const server = app.listen(config.port, () => {
-    console.log(`Phoenix-Knowledge API escuchando en http://localhost:${config.port}`);
-    console.log(`  OpenAPI  http://localhost:${config.port}/api/openapi.json`);
-    console.log(`  Salud    http://localhost:${config.port}/api/health`);
+    log("info", {
+      event: "server_started",
+      port: config.port,
+      environment: config.nodeEnv,
+      openApi: "/api/openapi.json",
+      health: "/api/health",
+    });
   });
 
   const shutdown = (signal: string): void => {
-    console.log(`\n${signal} recibido, cerrando...`);
+    log("info", { event: "server_shutdown", signal });
     server.close(() => {
       closeDb()
         .then(() => process.exit(0))
-        .catch(() => process.exit(1));
+        .catch((error: unknown) => {
+          log("error", { event: "database_close_failed", ...errorFields(error) });
+          process.exit(1);
+        });
     });
   };
 

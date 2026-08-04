@@ -22,6 +22,10 @@ export type EntityStatus =
 
 export type UserRole = "contributor" | "reviewer" | "admin";
 
+export type LearningPathStatus = "draft" | "published";
+export type LearningPathDifficulty = "beginner" | "intermediate" | "advanced";
+export type LearningPathConceptRole = "primary" | "support";
+
 export type Cardinality = "one-to-one" | "one-to-many" | "many-to-many";
 
 export type SourceType =
@@ -53,11 +57,14 @@ export type ProposalStatus =
 export type ReviewDecision = "approve" | "request_changes" | "reject";
 
 export type EntityType = "concept" | "relation" | "learning_path";
+export type TranslationStatus = "published" | "needs_review" | "manual";
+export type TranslationJobStatus = "pending" | "processing" | "completed" | "failed";
 
 export interface DomainTable {
   id: Generated<string>;
   code: string;
   name: string;
+  description: Generated<string>;
   created_at: Generated<Timestamp>;
 }
 
@@ -66,13 +73,37 @@ export interface AppUserTable {
   username: string;
   email: string;
   role: Generated<UserRole>;
+  bio: Generated<string>;
+  /** NULL = la cuenta existe y firma versiones, pero no puede iniciar sesion. */
+  password_hash: string | null;
+  password_updated_at: Timestamp | null;
   created_at: Generated<Timestamp>;
 }
 
+/** Sesion abierta. Se guarda el hash del token, nunca el token. */
+export interface UserSessionTable {
+  id: Generated<string>;
+  user_id: string;
+  token_hash: string;
+  /**
+   * Las tres sin `Generated`, aunque dos tengan DEFAULT: `Generated<T>` es
+   * `ColumnType<T, T | undefined, T>`, y anidarlo sobre `Timestamp` — que ya es
+   * un `ColumnType` — deja el tipo de actualizacion sin desenvolver, asi que la
+   * columna no se puede escribir. `Timestamp` a secas ya admite omitirla al
+   * insertar, que era lo unico que aportaba `Generated` aqui.
+   */
+  created_at: Timestamp;
+  last_seen_at: Timestamp;
+  expires_at: Timestamp;
+}
+
+/**
+ * Vocabulario de aristas. Desde la 0014 no hay tipos propios de un dominio: una
+ * arista une dos conceptos globales, asi que un tipo que solo valiera "dentro de
+ * cs" no tendria donde aplicarse.
+ */
 export interface RelationTypeTable {
   id: Generated<string>;
-  /** NULL = tipo generico del motor, compartido por todos los dominios. */
-  domain_id: string | null;
   code: string;
   label: string;
   inverse_type_id: string | null;
@@ -82,19 +113,36 @@ export interface RelationTypeTable {
   cardinality: Generated<Cardinality>;
 }
 
+/** Clasificacion de conceptos. Global desde la 0014, por el mismo motivo. */
 export interface ConceptKindTable {
   id: Generated<string>;
-  domain_id: string | null;
   code: string;
   label: string;
 }
 
+/**
+ * Identidad de un concepto. **No pertenece a ningun dominio** (0014): TCP es el
+ * mismo registro lo use la ruta que lo use. Los dominios agrupan rutas, y una
+ * ruta usa conceptos; la pertenencia se deriva de ahi, no al reves.
+ */
 export interface ConceptTable {
   id: Generated<string>;
-  domain_id: string;
-  /** Fijo de por vida: es la URL publica (/cs/tcp). */
+  /** Fijo de por vida y unico globalmente: es la URL publica (/conceptos/tcp). */
   slug: string;
   created_at: Generated<Timestamp>;
+}
+
+/**
+ * De que dominio salio cada concepto antes de la 0014. Historico: nadie lo
+ * consulta en caliente. Existe porque el ALTER borraba el unico sitio donde
+ * constaba, y esa informacion es la que haria falta para dar marcha atras o para
+ * construir algun dia una pertenencia multiple de verdad.
+ */
+export interface ConceptDomainLegacyTable {
+  concept_id: string;
+  domain_id: string;
+  slug: string;
+  migrated_at: Generated<Timestamp>;
 }
 
 export interface ConceptVersionTable {
@@ -106,6 +154,8 @@ export interface ConceptVersionTable {
   aliases: Generated<string[]>;
   summary: string | null;
   body: string | null;
+  /** SHA-256 del Markdown externo; body solo permanece como compatibilidad. */
+  content_hash: Generated<string | null>;
   status: Generated<EntityStatus>;
   created_by: string;
   created_at: Generated<Timestamp>;
@@ -158,6 +208,23 @@ export interface EvidenceTable {
 export interface LearningPathTable {
   id: Generated<string>;
   domain_id: string;
+  slug: string;
+  created_at: Generated<Timestamp>;
+}
+
+export interface ConceptVersionTranslationTable {
+  concept_version_id: string; locale: string; name: string; aliases: string[];
+  summary: string | null; body: string | null; status: TranslationStatus;
+  source_hash: string; translated_by: string; manually_edited: boolean;
+  created_at: Generated<Timestamp>; updated_at: Timestamp;
+}
+
+export interface ContentBlobTable {
+  hash: string;
+  storage_key: string;
+  media_type: "text/markdown";
+  byte_size: number;
+  storage_backend: "filesystem";
   created_at: Generated<Timestamp>;
 }
 
@@ -166,9 +233,12 @@ export interface LearningPathVersionTable {
   path_id: string;
   version_num: number;
   title: string;
-  audience: string | null;
-  auto_generated: Generated<boolean>;
-  status: Generated<Exclude<EntityStatus, "rejected">>;
+  description: string;
+  difficulty: Generated<LearningPathDifficulty>;
+  estimated_minutes: Generated<number>;
+  prerequisites: Generated<string[]>;
+  learning_outcome: Generated<string>;
+  status: LearningPathStatus | "superseded";
   created_by: string;
   created_at: Generated<Timestamp>;
 }
@@ -178,13 +248,47 @@ export interface LearningPathHeadTable {
   current_version_id: string;
 }
 
-export interface LearningPathNodeTable {
+export interface LearningPathBlockTable {
   id: Generated<string>;
   path_version_id: string;
-  concept_id: string;
   position: number;
-  is_optional: Generated<boolean>;
+  title: string;
+  /** Texto editorial breve: por que toca abrir estos conceptos ahora. */
+  intro: string;
 }
+
+/**
+ * El USO de un concepto dentro de un bloque.
+ *
+ * Desde la 0014 es la unica capa donde puede diferir algo entre dos rutas que
+ * comparten concepto: el contenido estable vive en `concept_version` y es el
+ * mismo para todas. `context` responde "por que este concepto en esta ruta".
+ */
+export interface LearningPathBlockConceptTable {
+  id: Generated<string>;
+  learning_path_block_id: string;
+  concept_id: string;
+  role: LearningPathConceptRole;
+  position: Generated<number>;
+  context: Generated<string>;
+  required: Generated<boolean>;
+}
+
+export interface LearningPathVersionTranslationTable {
+  path_version_id: string; locale: string; title: string; description: string;
+  prerequisites: string[]; learning_outcome: string; status: TranslationStatus;
+  source_hash: string; translated_by: string; manually_edited: boolean;
+  created_at: Generated<Timestamp>; updated_at: Timestamp;
+}
+export interface LearningPathBlockTranslationTable { block_id: string; locale: string; title: string; intro: string; }
+export interface LearningPathBlockConceptTranslationTable { block_concept_id: string; locale: string; context: string; }
+export interface TranslationJobTable {
+  id: Generated<string>; target_type: "concept" | "learning_path"; target_version_id: string;
+  source_locale: string; target_locale: string; status: Generated<TranslationJobStatus>;
+  attempts: Generated<number>; available_at: Timestamp; last_error: string | null;
+  created_at: Generated<Timestamp>; updated_at: Timestamp;
+}
+export interface TranslationGlossaryTable { source_locale: string; target_locale: string; source_text: string; target_text: string; updated_by: string | null; updated_at: Timestamp; }
 
 export interface ProposalTable {
   id: Generated<string>;
@@ -195,6 +299,7 @@ export interface ProposalTable {
   target_concept_id: string | null;
   target_relation_id: string | null;
   target_path_id: string | null;
+  base_version_id: string | null;
   status: Generated<ProposalStatus>;
   validation_report: unknown | null;
   created_at: Generated<Timestamp>;
@@ -209,9 +314,13 @@ export interface ReviewTable {
   created_at: Generated<Timestamp>;
 }
 
+/**
+ * Log de merges. Global desde la 0014: al no tener dominio los conceptos, un
+ * merge no tiene un dominio en el que anotarse, asi que `event_seq` es una
+ * unica secuencia densa para todo el grafo.
+ */
 export interface GraphEventTable {
   id: Generated<string>;
-  domain_id: string;
   /** BIGINT: pg lo devuelve como string salvo que se parsee. Ver db/client.ts. */
   event_seq: number;
   proposal_id: string;
@@ -224,7 +333,6 @@ export interface GraphEventTable {
 
 export interface GraphSnapshotTable {
   id: Generated<string>;
-  domain_id: string;
   up_to_event_seq: number;
   created_at: Generated<Timestamp>;
 }
@@ -241,12 +349,6 @@ export interface SnapshotRelationStateTable {
   version_id: string;
 }
 
-export interface SnapshotPathStateTable {
-  snapshot_id: string;
-  path_id: string;
-  version_id: string;
-}
-
 /** Tabla del runner de migraciones (no forma parte del modelo de conocimiento). */
 export interface SchemaMigrationTable {
   filename: string;
@@ -257,10 +359,14 @@ export interface SchemaMigrationTable {
 export interface Database {
   domain: DomainTable;
   app_user: AppUserTable;
+  user_session: UserSessionTable;
   relation_type: RelationTypeTable;
   concept_kind: ConceptKindTable;
   concept: ConceptTable;
+  concept_domain_legacy: ConceptDomainLegacyTable;
   concept_version: ConceptVersionTable;
+  concept_version_translation: ConceptVersionTranslationTable;
+  content_blob: ContentBlobTable;
   concept_head: ConceptHeadTable;
   relation: RelationTable;
   relation_version: RelationVersionTable;
@@ -270,13 +376,18 @@ export interface Database {
   learning_path: LearningPathTable;
   learning_path_version: LearningPathVersionTable;
   learning_path_head: LearningPathHeadTable;
-  learning_path_node: LearningPathNodeTable;
+  learning_path_block: LearningPathBlockTable;
+  learning_path_block_concept: LearningPathBlockConceptTable;
+  learning_path_version_translation: LearningPathVersionTranslationTable;
+  learning_path_block_translation: LearningPathBlockTranslationTable;
+  learning_path_block_concept_translation: LearningPathBlockConceptTranslationTable;
+  translation_job: TranslationJobTable;
+  translation_glossary: TranslationGlossaryTable;
   proposal: ProposalTable;
   review: ReviewTable;
   graph_event: GraphEventTable;
   graph_snapshot: GraphSnapshotTable;
   snapshot_concept_state: SnapshotConceptStateTable;
   snapshot_relation_state: SnapshotRelationStateTable;
-  snapshot_path_state: SnapshotPathStateTable;
   schema_migration: SchemaMigrationTable;
 }

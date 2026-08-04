@@ -11,6 +11,7 @@ import {
   getProposalDetail,
   listProposals,
   updateProposalPayload,
+  rebaseProposal,
   validateProposal,
 } from "../../engine/proposals.js";
 import { submitReview } from "../../engine/reviews.js";
@@ -79,7 +80,7 @@ proposalsRouter.post(
       kind,
       payload: body["payload"],
       targetSlug: optionalString(body, "targetSlug", { max: 120 }),
-      domain: optionalString(body, "domain", { max: 40 }),
+      targetPathSlug: optionalString(body, "targetPathSlug", { max: 120 }),
       targetRelationId:
         rawRelationId === undefined || rawRelationId === null
           ? undefined
@@ -96,6 +97,7 @@ proposalsRouter.post(
 proposalsRouter.get(
   "/proposals",
   handler(async (req, res) => {
+    requireUser(req);
     const limit = parsePositiveInt(req.query["limit"], 50, { max: 200, path: "limit" });
     const offset = parsePositiveInt(req.query["offset"], 1, { path: "offset" }) - 1;
 
@@ -135,8 +137,9 @@ proposalsRouter.get(
 proposalsRouter.get(
   "/proposals/:id",
   handler(async (req, res) => {
+    const actor = requireUser(req);
     const id = requireUuid(pathParam(req, "id"), "id");
-    res.json(await getProposalDetail(id, req.currentUser ?? null));
+    res.json(await getProposalDetail(id, actor));
   }),
 );
 
@@ -159,13 +162,25 @@ proposalsRouter.patch(
 /**
  * Revalidacion manual. Util porque un informe puede quedarse rancio: el grafo
  * cambia con cada merge de otra propuesta.
+ *
+ * Exige sesion aunque no cambie el grafo: reescribe `validation_report` y hace
+ * trabajar al motor. Consultar el informe guardado es lo que se hace sin cuenta,
+ * leyendo la propuesta.
  */
 proposalsRouter.post(
   "/proposals/:id/validate",
   handler(async (req, res) => {
+    requireUser(req);
     const id = requireUuid(pathParam(req, "id"), "id");
     const report = await validateProposal(id);
     res.json({ report, proposal: await getProposalDetail(id, req.currentUser ?? null) });
+  }),
+);
+
+proposalsRouter.post(
+  "/proposals/:id/rebase",
+  handler(async (req, res) => {
+    res.json(await rebaseProposal(requireUuid(pathParam(req, "id"), "id"), requireUser(req)));
   }),
 );
 

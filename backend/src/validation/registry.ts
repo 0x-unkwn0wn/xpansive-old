@@ -12,6 +12,7 @@ import type { Database, ProposalKind } from "../db/schema.js";
 import { conceptRules } from "./rules/concept.js";
 import { relationRules } from "./rules/relation.js";
 import { relationCoreRules } from "./rules/relationCore.js";
+import { pathRules } from "./rules/path.js";
 import type { Rule, RuleContext, ValidationReport, Violation } from "./types.js";
 
 /**
@@ -26,6 +27,7 @@ export const rules: readonly Rule[] = [
   ...conceptRules,
   ...relationRules,
   ...relationCoreRules,
+  ...pathRules,
 ];
 
 export function rulesFor(kind: ProposalKind): readonly Rule[] {

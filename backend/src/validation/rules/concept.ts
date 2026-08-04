@@ -12,91 +12,33 @@
  * dejando aristas colgando.
  */
 import { sql } from "kysely";
-import {
-  findConceptKindByCode,
-  getCurrentVersion,
-  getDomainByCode,
-} from "../../engine/concepts.js";
+import { findConceptKindByCode, getCurrentVersion } from "../../engine/concepts.js";
 import {
   parseCreateConceptPayload,
   parseEditConceptPayload,
   type EvidenceInput,
 } from "../../engine/conceptPayload.js";
-import type { Rule, RuleContext, Violation } from "../types.js";
-
-/** Resuelve el dominio implicado por la propuesta, venga del payload o del target. */
-async function resolveDomainId(
-  context: RuleContext,
-): Promise<{ domainId: string } | { error: Violation }> {
-  const { db, proposal } = context;
-
-  if (proposal.kind === "create_concept") {
-    const payload = parseCreateConceptPayload(proposal.payload);
-    try {
-      const domain = await getDomainByCode(db, payload.domain);
-      return { domainId: domain.id };
-    } catch {
-      return {
-        error: {
-          rule: "concept_domain_exists",
-          severity: "error",
-          message: `El dominio "${payload.domain}" no existe.`,
-          context: { domain: payload.domain },
-        },
-      };
-    }
-  }
-
-  if (proposal.targetConceptId === null) {
-    return {
-      error: {
-        rule: "concept_target_present",
-        severity: "error",
-        message:
-          "La propuesta no indica sobre que concepto actua (target_concept_id vacio).",
-      },
-    };
-  }
-
-  const concept = await db
-    .selectFrom("concept")
-    .select("domain_id")
-    .where("id", "=", proposal.targetConceptId)
-    .executeTakeFirst();
-
-  if (concept === undefined) {
-    return {
-      error: {
-        rule: "concept_target_exists",
-        severity: "error",
-        message: "El concepto sobre el que actua la propuesta no existe.",
-        context: { conceptId: proposal.targetConceptId },
-      },
-    };
-  }
-
-  return { domainId: concept.domain_id };
-}
+import type { Rule } from "../types.js";
 
 /**
- * El slug es la URL publica y es unico por dominio (UNIQUE (domain_id, slug)).
- * Si esta tomado, la propuesta no puede fusionarse: seria un segundo concepto
- * para la misma identidad, justo lo que prohibe el principio 1.
+ * El slug es la URL publica y desde la 0014 es unico GLOBALMENTE. Si esta
+ * tomado, la propuesta no puede fusionarse: seria un segundo concepto para la
+ * misma identidad, justo lo que prohibe el principio 1.
+ *
+ * Antes la unicidad era `(domain_id, slug)`, y eso dejaba coexistir "cs/tcp" y
+ * "sec/tcp" como conceptos distintos. El principio 1 dependia entonces de la
+ * disciplina editorial; ahora vuelve a sostenerlo un indice.
  */
 const slugAvailable: Rule = {
   name: "concept_slug_available",
   appliesTo: ["create_concept"],
-  description:
-    "El slug propuesto no puede estar ya usado por otro concepto del dominio.",
+  description: "El slug propuesto no puede estar ya usado por otro concepto.",
   async run(context) {
     const payload = parseCreateConceptPayload(context.proposal.payload);
-    const resolved = await resolveDomainId(context);
-    if ("error" in resolved) return [resolved.error];
 
     const existing = await context.db
       .selectFrom("concept")
       .select("id")
-      .where("domain_id", "=", resolved.domainId)
       .where("slug", "=", payload.slug)
       .executeTakeFirst();
 
@@ -106,7 +48,7 @@ const slugAvailable: Rule = {
       {
         rule: "concept_slug_available",
         severity: "error",
-        message: `Ya existe un concepto con el slug "${payload.slug}" en el dominio "${payload.domain}".`,
+        message: `Ya existe un concepto con el slug "${payload.slug}".`,
         context: { slug: payload.slug, conceptId: existing.id },
       },
     ];
@@ -114,15 +56,15 @@ const slugAvailable: Rule = {
 };
 
 /**
- * La clasificacion debe existir y ser generica o del propio dominio. El trigger
- * check_concept_kind_domain lo fuerza en base de datos; aqui se reporta legible
- * antes de llegar a el.
+ * La clasificacion debe existir, y ya no hay nada mas que comprobar. Hasta la
+ * 0014 habia que verificar ademas que fuera generica o del dominio del concepto,
+ * y el trigger `check_concept_kind_domain` lo reimponia en base de datos; sin
+ * dominios, toda clasificacion vale para todo concepto.
  */
 const kindResolvable: Rule = {
   name: "concept_kind_resolvable",
   appliesTo: ["create_concept", "edit_concept"],
-  description:
-    "La clasificacion (concept_kind) debe existir y ser generica o del dominio del concepto.",
+  description: "La clasificacion (concept_kind) debe existir.",
   async run(context) {
     const { proposal } = context;
     const kindCode =
@@ -133,18 +75,12 @@ const kindResolvable: Rule = {
     // En una edicion la clasificacion es opcional: si no se toca, se arrastra.
     if (kindCode === undefined) return [];
 
-    const resolved = await resolveDomainId(context);
-    if ("error" in resolved) return [resolved.error];
-
-    const kind = await findConceptKindByCode(context.db, resolved.domainId, kindCode);
+    const kind = await findConceptKindByCode(context.db, kindCode);
     if (kind !== undefined) return [];
 
     const available = await context.db
       .selectFrom("concept_kind")
       .select("code")
-      .where((eb) =>
-        eb.or([eb("domain_id", "is", null), eb("domain_id", "=", resolved.domainId)]),
-      )
       .orderBy("code", "asc")
       .execute();
 
@@ -152,7 +88,7 @@ const kindResolvable: Rule = {
       {
         rule: "concept_kind_resolvable",
         severity: "error",
-        message: `La clasificacion "${kindCode}" no existe en este dominio.`,
+        message: `La clasificacion "${kindCode}" no existe.`,
         context: { kind: kindCode, available: available.map((k) => k.code) },
       },
     ];
@@ -246,11 +182,8 @@ const editChangesSomething: Rule = {
       changed.push("aliases");
     }
     if (payload.kind !== undefined) {
-      const resolved = await resolveDomainId(context);
-      if (!("error" in resolved)) {
-        const kind = await findConceptKindByCode(db, resolved.domainId, payload.kind);
-        if (kind !== undefined && kind.id !== current.kindId) changed.push("kind");
-      }
+      const kind = await findConceptKindByCode(db, payload.kind);
+      if (kind !== undefined && kind.id !== current.kindId) changed.push("kind");
     }
 
     if (changed.length > 0) return [];
@@ -270,19 +203,21 @@ const editChangesSomething: Rule = {
 
 /**
  * Principio 1: cada concepto existe una unica vez. Un nombre o alias que ya usa
- * otro concepto del dominio suele significar duplicado, pero no siempre (hay
- * homonimos legitimos), asi que avisa en vez de bloquear y deja decidir al
- * revisor.
+ * otro concepto suele significar duplicado, pero no siempre (hay homonimos
+ * legitimos), asi que avisa en vez de bloquear y deja decidir al revisor.
+ *
+ * Gana peso con la 0014. Antes solo miraba dentro de un dominio, asi que un
+ * "TCP" propuesto en ciberseguridad no chocaba con el de informatica y el
+ * duplicado entraba sin que nadie lo viera. Ahora el catalogo es uno solo, y
+ * este aviso es la primera linea contra volver a duplicar lo que la migracion
+ * acaba de unificar.
  */
 const nameNotTaken: Rule = {
   name: "concept_name_looks_duplicated",
   appliesTo: ["create_concept", "edit_concept"],
-  description:
-    "Avisa si el nombre o algun alias ya lo usa otro concepto vigente del dominio.",
+  description: "Avisa si el nombre o algun alias ya lo usa otro concepto vigente.",
   async run(context) {
     const { db, proposal } = context;
-    const resolved = await resolveDomainId(context);
-    if ("error" in resolved) return [];
 
     const candidates: string[] = [];
     if (proposal.kind === "create_concept") {
@@ -302,7 +237,6 @@ const nameNotTaken: Rule = {
       .innerJoin("concept_head as h", "h.concept_id", "c.id")
       .innerJoin("concept_version as cv", "cv.id", "h.current_version_id")
       .select(["c.id as conceptId", "c.slug as slug", "cv.name as name"])
-      .where("c.domain_id", "=", resolved.domainId)
       .$if(proposal.targetConceptId !== null, (qb) =>
         qb.where("c.id", "!=", proposal.targetConceptId!),
       )

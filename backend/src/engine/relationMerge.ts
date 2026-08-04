@@ -5,14 +5,14 @@
  * relation_version, cada merge deja un graph_event, se revalida dentro de la
  * transaccion con el dominio bloqueado, y la evidencia se arrastra.
  *
- * Particularidad de las relaciones: `relation` no tiene domain_id. El dominio se
- * deriva de los conceptos de sus extremos, que el trigger check_relation_domain
- * garantiza que coinciden.
+ * Particularidad de las relaciones: no tienen slug. Se identifican por su id o
+ * por su trio (origen, tipo, destino), que desde la 0014 vuelve a ser univoco en
+ * todo el grafo porque los slugs son globales.
  */
 import type { Transaction } from "kysely";
 import type { Database, EntityStatus } from "../db/schema.js";
 import { ConflictError } from "../lib/errors.js";
-import { getDomainByCode, findConceptBySlug } from "./concepts.js";
+import { findConceptBySlug } from "./concepts.js";
 import { attachEvidence, carryForwardEvidence } from "./evidence.js";
 import { lockHead, moveHead, supersedeVersion } from "./versionTransition.js";
 import {
@@ -40,30 +40,6 @@ export interface RelationProposalForMerge {
   author_id: string;
   payload: unknown;
   target_relation_id: string | null;
-}
-
-/** El dominio sale del payload al crear, y de los extremos de la relacion al editar. */
-export async function resolveRelationProposalDomain(
-  trx: Transaction<Database>,
-  proposal: RelationProposalForMerge,
-): Promise<string> {
-  if (proposal.kind === "create_relation") {
-    const payload = parseCreateRelationPayload(proposal.payload);
-    const domain = await getDomainByCode(trx, payload.domain);
-    return domain.id;
-  }
-
-  if (proposal.target_relation_id === null) {
-    throw new ConflictError(
-      "La propuesta no indica sobre que relacion actua (target_relation_id vacio).",
-    );
-  }
-
-  const current = await getCurrentRelationVersion(trx, proposal.target_relation_id);
-  if (current === undefined) {
-    throw new ConflictError("La relacion objetivo no existe o no tiene version vigente.");
-  }
-  return current.domainId;
 }
 
 /**
@@ -133,12 +109,11 @@ async function mergeCreateRelation(
   proposal: RelationProposalForMerge,
 ): Promise<MergedRelation> {
   const payload = parseCreateRelationPayload(proposal.payload);
-  const domain = await getDomainByCode(trx, payload.domain);
 
   const [source, target, type] = await Promise.all([
-    findConceptBySlug(trx, domain.id, payload.sourceSlug),
-    findConceptBySlug(trx, domain.id, payload.targetSlug),
-    findRelationTypeByCode(trx, domain.id, payload.relationType),
+    findConceptBySlug(trx, payload.sourceSlug),
+    findConceptBySlug(trx, payload.targetSlug),
+    findRelationTypeByCode(trx, payload.relationType),
   ]);
 
   if (source === undefined) {
@@ -149,7 +124,7 @@ async function mergeCreateRelation(
   }
   if (type === undefined) {
     throw new ConflictError(
-      `El tipo de relacion "${payload.relationType}" no existe en este dominio.`,
+      `El tipo de relacion "${payload.relationType}" no existe.`,
     );
   }
 
@@ -209,11 +184,9 @@ async function mergeEditRelation(
 
   let relationTypeId = current.relationTypeId;
   if (payload.relationType !== undefined) {
-    const type = await findRelationTypeByCode(trx, current.domainId, payload.relationType);
+    const type = await findRelationTypeByCode(trx, payload.relationType);
     if (type === undefined) {
-      throw new ConflictError(
-        `El tipo de relacion "${payload.relationType}" no existe en este dominio.`,
-      );
+      throw new ConflictError(`El tipo de relacion "${payload.relationType}" no existe.`);
     }
     relationTypeId = type.id;
   }

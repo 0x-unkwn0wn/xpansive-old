@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as cs from "../src/domain/seed/csDomain.js";
+import * as sec from "../src/domain/seed/secDomain.js";
 
 const conceptSlugs = new Set(cs.concepts.map((c) => c.slug));
 const kindCodes = new Set(cs.conceptKinds.map((k) => k.code));
@@ -63,9 +64,9 @@ function findCycle(adjacency: Map<string, string[]>): string[] | null {
 }
 
 describe("dataset: conceptos", () => {
-  it("tiene entre 15 y 25 conceptos", () => {
-    expect(cs.concepts.length).toBeGreaterThanOrEqual(15);
-    expect(cs.concepts.length).toBeLessThanOrEqual(25);
+  it("tiene un catalogo sustancial sin convertirse en un volcado enciclopedico", () => {
+    expect(cs.concepts.length).toBeGreaterThanOrEqual(50);
+    expect(cs.concepts.length).toBeLessThanOrEqual(75);
   });
 
   it("no repite slugs (UNIQUE (domain_id, slug))", () => {
@@ -120,6 +121,23 @@ describe("dataset: conceptos", () => {
     for (const kind of cs.conceptKinds) {
       expect(used, `clasificacion "${kind.code}" sin usar`).toContain(kind.code);
     }
+  });
+
+  /**
+   * Aqui se fijaba el reparto entre clasificaciones genericas del motor y
+   * propias de "cs", porque mover una de lado era una decision de modelado que
+   * no debia colarse en un commit de otra cosa. La 0014 disolvio el reparto: no
+   * hay clasificaciones de un dominio, porque no hay conceptos de un dominio.
+   *
+   * Lo que queda por fijar es que el dataset no reintroduzca por la puerta de
+   * atras una taxonomia paralela: las clasificaciones que declara son las que
+   * usa, ni una mas.
+   */
+  it("declara exactamente las clasificaciones que usan sus conceptos", () => {
+    const declared = cs.conceptKinds.map((kind) => kind.code).sort();
+    const used = [...new Set(cs.concepts.map((concept) => concept.kind))].sort();
+
+    expect(declared).toEqual(used);
   });
 });
 
@@ -264,6 +282,67 @@ describe("dataset: usuarios y fuentes", () => {
     const used = new Set(cs.concepts.flatMap((c) => c.sources ?? []));
     for (const key of sourceKeys) {
       expect(used, `fuente "${key}" sin usar`).toContain(key);
+    }
+  });
+});
+
+describe("dataset: rutas de aprendizaje", () => {
+  const allPaths = [...cs.learningPaths, ...sec.learningPaths];
+  const blocks = allPaths.flatMap((path) =>
+    path.blocks.map((block, index) => ({
+      path,
+      block,
+      label: `${path.slug} bloque ${index + 1}`,
+    })),
+  );
+
+  it("no repite slug de ruta (UNIQUE del DDL)", () => {
+    const slugs = allPaths.map((path) => path.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+  });
+
+  it("SEC conserva su identidad editorial y ofrece varias rutas", () => {
+    expect(sec.domainCode).toBe("sec");
+    expect(sec.domainName).toBe("Ciberseguridad");
+    expect(sec.learningPaths.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("cada bloque apunta a conceptos sembrados y tiene al menos un primary", () => {
+    for (const { block, label } of blocks) {
+      expect(block.concepts, `${label}: sin conceptos`).not.toHaveLength(0);
+      expect(
+        block.concepts.some((concept) => concept.role === "primary"),
+        `${label}: sin ningun concepto primary`,
+      ).toBe(true);
+      for (const concept of block.concepts) {
+        expect(conceptSlugs, `${label}: concepto "${concept.slug}"`).toContain(concept.slug);
+      }
+    }
+  });
+
+  it("no repite un concepto dentro del mismo bloque (uniq_block_concept)", () => {
+    for (const { block, label } of blocks) {
+      const slugs = block.concepts.map((concept) => concept.slug);
+      expect(new Set(slugs).size, `${label}: concepto repetido`).toBe(slugs.length);
+    }
+  });
+
+  it("cada bloque es una introduccion editorial breve", () => {
+    for (const { block, label } of blocks) {
+      const words = block.intro.trim().split(/\s+/).filter(Boolean);
+      expect(block.intro, `${label}: sin texto editorial`).not.toBe("");
+      expect(words.length, `${label}: intro demasiado corta`).toBeGreaterThanOrEqual(35);
+      expect(words.length, `${label}: intro demasiado larga`).toBeLessThanOrEqual(120);
+      expect(block.intro, `${label}: no debe tener varios parrafos`).not.toMatch(/\n\s*\n/);
+    }
+  });
+
+  it("la introduccion no usa sintaxis de articulo ni preguntas de cierre", () => {
+    for (const { block, label } of blocks) {
+      expect(block.intro, `${label}: no debe enlazar como cuerpo de articulo`).not.toMatch(
+        /\[\[[a-z0-9-]+\]\]/,
+      );
+      expect(block.intro, `${label}: no debe contener lista de preguntas`).not.toMatch(/\?/);
     }
   });
 });

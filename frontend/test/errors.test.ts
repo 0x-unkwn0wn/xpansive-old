@@ -5,8 +5,15 @@
  * `asApiError` dejara de envolver, el 422 perderia el informe por el camino y el
  * revisor veria "no se pudo completar" sin saber que regla le bloquea.
  */
-import { describe, expect, it } from "vitest";
-import { ApiError, NO_RESPONSE, asApiError, describeError } from "../src/api/client.js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  api,
+  ApiError,
+  NO_RESPONSE,
+  SESSION_EXPIRED_EVENT,
+  asApiError,
+  describeError,
+} from "../src/api/client.js";
 
 describe("asApiError", () => {
   it("no toca un ApiError: conserva status, code y el informe del 422", () => {
@@ -51,5 +58,24 @@ describe("describeError", () => {
   it("prefiere siempre el mensaje del backend", () => {
     const message = "El concepto destino esta deprecado.";
     expect(describeError(new ApiError(409, "conflict", message))).toBe(message);
+  });
+});
+
+describe("sesion caducada", () => {
+  it("un 401 de escritura avisa al shell y da un mensaje util", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: { code: "unauthorized", message: "Hace falta una sesion para esto." },
+    }), { status: 401, headers: { "Content-Type": "application/json" } })));
+    const expired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+
+    await expect(api.createDomain({ code: "sec", name: "Seguridad" })).rejects.toMatchObject({
+      status: 401,
+      message: "Tu sesion ha caducado o se ha cerrado. Vuelve a entrar para continuar.",
+    });
+    expect(expired).toHaveBeenCalledOnce();
+
+    window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+    vi.unstubAllGlobals();
   });
 });

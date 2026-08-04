@@ -25,7 +25,6 @@ import {
 import { parseEvidenceList, type EvidenceInput } from "./evidence.js";
 
 export interface CreateRelationPayload {
-  domain: string;
   sourceSlug: string;
   relationType: string;
   targetSlug: string;
@@ -44,9 +43,23 @@ export interface DeprecateRelationPayload {
 
 export function parseCreateRelationPayload(raw: unknown): CreateRelationPayload {
   const payload = asObject(raw, "payload");
+
+  // `domain`, `sourceDomain` y `targetDomain` desaparecieron con la 0014. Los
+  // tres existian para desambiguar un slug entre dominios; con unicidad global
+  // un slug ya identifica un concepto y solo uno.
+  for (const obsolete of ["domain", "sourceDomain", "targetDomain"]) {
+    if (obsolete in payload) {
+      throw new BadRequestError(
+        `"${obsolete}" ya no forma parte de una relacion: los conceptos son globales, ` +
+          `asi que el slug basta para identificar cada extremo.`,
+        { field: obsolete },
+      );
+    }
+  }
+
   rejectUnknownKeys(
     payload,
-    ["domain", "sourceSlug", "relationType", "targetSlug", "evidence"],
+    ["sourceSlug", "relationType", "targetSlug", "evidence"],
     "payload",
   );
 
@@ -57,6 +70,10 @@ export function parseCreateRelationPayload(raw: unknown): CreateRelationPayload 
   // Es un error de forma, no una incoherencia con el grafo: no depende del
   // estado y no hay nada que un revisor pueda valorar. El CHECK del DDL lo
   // vuelve a impedir como ultima linea de defensa.
+  //
+  // Vuelve a bastar el slug. La 0012 habia tenido que comparar el par
+  // (dominio, slug) porque "cs/tcp" y "sec/tcp" eran conceptos distintos; con un
+  // solo "tcp" posible, dos slugs iguales son el mismo concepto por definicion.
   if (sourceSlug === targetSlug) {
     throw new BadRequestError(
       "El origen y el destino de una relacion no pueden ser el mismo concepto.",
@@ -65,7 +82,6 @@ export function parseCreateRelationPayload(raw: unknown): CreateRelationPayload 
   }
 
   return {
-    domain: requireString(payload, "domain", { max: 40 }),
     sourceSlug,
     relationType: requireString(payload, "relationType", { max: 60 }),
     targetSlug,
@@ -85,8 +101,13 @@ export function parseEditRelationPayload(raw: unknown): EditRelationPayload {
       );
     }
   }
-  if ("domain" in payload) {
-    throw new BadRequestError("Una relacion no puede cambiar de dominio.");
+  for (const obsolete of ["domain", "sourceDomain", "targetDomain"]) {
+    if (obsolete in payload) {
+      throw new BadRequestError(
+        `"${obsolete}" ya no forma parte de una relacion: los conceptos son globales.`,
+        { field: obsolete },
+      );
+    }
   }
 
   rejectUnknownKeys(payload, ["relationType", "evidence"], "payload");

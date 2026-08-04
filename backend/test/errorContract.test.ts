@@ -19,7 +19,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/api/app.js";
 import { closeDb } from "../src/db/client.js";
 import type { CurrentUser } from "../src/engine/users.js";
-import { createPayload, setupFixtures, type Fixtures } from "./helpers/fixtures.js";
+import {
+  createPayload,
+  sessionCookie,
+  setupFixtures,
+  type Fixtures,
+} from "./helpers/fixtures.js";
+import { SESSION_COOKIE } from "../src/api/cookies.js";
 
 let fx: Fixtures;
 let server: Server;
@@ -46,8 +52,10 @@ interface Response {
 }
 
 interface CallOptions {
-  /** Va en X-User-Id. Un string permite mandar una cabecera invalida a proposito. */
-  user?: CurrentUser | string;
+  /** Abre una sesion para ese usuario y manda su cookie. */
+  user?: CurrentUser;
+  /** Cookie cruda, para probar una sesion que no vale. */
+  cookie?: string;
   body?: unknown;
   /** Cuerpo crudo, para probar el JSON mal formado. */
   rawBody?: string;
@@ -60,8 +68,9 @@ async function call(
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   if (options.user !== undefined) {
-    headers["X-User-Id"] =
-      typeof options.user === "string" ? options.user : options.user.id;
+    headers["Cookie"] = await sessionCookie(options.user);
+  } else if (options.cookie !== undefined) {
+    headers["Cookie"] = options.cookie;
   }
   if (options.body !== undefined || options.rawBody !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -121,7 +130,7 @@ async function openProposal(
 }
 
 describe("el sobre de error", () => {
-  it("401 sin la cabecera de identidad", async () => {
+  it("401 al escribir sin sesion", async () => {
     const response = await call("POST", "/api/proposals", {
       body: { kind: "create_concept", payload: createPayload(fx) },
     });
@@ -130,21 +139,28 @@ describe("el sobre de error", () => {
     expect(expectEnvelope(response).code).toBe("unauthorized");
   });
 
-  it("401 con una cabecera que no es un UUID, incluso leyendo", async () => {
-    // La identidad se resuelve antes de enrutar, asi que una cabecera mala
-    // rompe hasta una ruta publica. Es deliberado: mandarla mal es un error del
-    // cliente, y devolver la lectura en silencio ocultaria que no se aplico.
-    const response = await call("GET", "/api/domains", { user: "no-soy-un-uuid" });
+  it("401 al escribir con una sesion que no existe", async () => {
+    const response = await call("POST", "/api/proposals", {
+      cookie: `${SESSION_COOKIE}=token-que-nadie-emitio`,
+      body: { kind: "create_concept", payload: createPayload(fx) },
+    });
 
     expect(response.status).toBe(401);
     expect(expectEnvelope(response).code).toBe("unauthorized");
   });
 
-  it("401 con el UUID de un usuario que no existe", async () => {
-    const response = await call("GET", "/api/domains", { user: randomUUID() });
-
-    expect(response.status).toBe(401);
-    expect(expectEnvelope(response).code).toBe("unauthorized");
+  it("una sesion que no vale NO rompe la lectura", async () => {
+    // Leer es publico y anonimo. Devolver 401 a quien solo queria leer, porque
+    // su cookie caduco anoche, seria castigarle por haber tenido cuenta: la
+    // sesion invalida se ignora y la peticion sigue como anonima.
+    for (const cookie of [
+      `${SESSION_COOKIE}=token-que-nadie-emitio`,
+      `${SESSION_COOKIE}=`,
+      "otra_cookie=algo",
+    ]) {
+      const response = await call("GET", "/api/domains", { cookie });
+      expect(response.status).toBe(200);
+    }
   });
 
   it("400 cuando falta un campo obligatorio del cuerpo", async () => {
@@ -158,7 +174,9 @@ describe("el sobre de error", () => {
   });
 
   it("400 cuando un filtro no vale", async () => {
-    const response = await call("GET", "/api/proposals?status=inventado");
+    const response = await call("GET", "/api/proposals?status=inventado", {
+      user: fx.users.author,
+    });
 
     expect(response.status).toBe(400);
     expect(expectEnvelope(response).code).toBe("bad_request");
@@ -206,7 +224,9 @@ describe("el sobre de error", () => {
     // devolvia 404 y revisar o fusionar devolvian 409, que hacia parecer un
     // choque de estado lo que era un recurso ausente.
     for (const response of [
-      await call("GET", `/api/proposals/${missing}`),
+      await call("GET", `/api/proposals/${missing}`, {
+        user: fx.users.author,
+      }),
       await call("POST", `/api/proposals/${missing}/reviews`, {
         user: fx.users.reviewer,
         body: { decision: "approve" },

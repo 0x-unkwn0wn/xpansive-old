@@ -8,13 +8,12 @@
  * autor debe ver ese error arriba y no una cascada de reglas que no pudieron
  * comprobarse.
  *
- * Las seis reglas core de la seccion 5 (duplicado, auto-relacion, ciclo ilegal,
- * cardinalidad one-to-one, huerfano, coherencia de dominio) NO estan aqui: viven
- * en `relationCore.ts`, porque razonan sobre el grafo publicado y no sobre si la
- * propuesta se puede resolver. La unica que se reparte entre los dos ficheros es
- * la de huerfano: los extremos inexistentes o deprecados se cortan aqui.
+ * Las reglas core de la seccion 5 que razonan sobre el grafo publicado (duplicado,
+ * auto-relacion, ciclo ilegal, cardinalidad one-to-one) NO estan aqui: viven en
+ * `relationCore.ts`. La unica que se reparte entre los dos ficheros es la de
+ * huerfano: los extremos inexistentes o deprecados se cortan aqui.
  */
-import { getCurrentVersion, getDomainByCode } from "../../engine/concepts.js";
+import { findConceptBySlug, getCurrentVersion } from "../../engine/concepts.js";
 import { referencedSourceIds, type EvidenceInput } from "../../engine/evidence.js";
 import {
   parseCreateRelationPayload,
@@ -35,43 +34,27 @@ const endpointsUsable: Rule = {
   name: "relation_endpoints_usable",
   appliesTo: ["create_relation"],
   description:
-    "El origen y el destino deben existir en el dominio, tener version vigente y no estar deprecados.",
+    "El origen y el destino deben existir, tener version vigente y no estar deprecados.",
   async run(context) {
     const { db, proposal } = context;
     const payload = parseCreateRelationPayload(proposal.payload);
 
-    let domainId: string;
-    try {
-      domainId = (await getDomainByCode(db, payload.domain)).id;
-    } catch {
-      return [
-        {
-          rule: "relation_endpoints_usable",
-          severity: "error",
-          message: `El dominio "${payload.domain}" no existe.`,
-          context: { domain: payload.domain },
-        },
-      ];
-    }
-
     const violations: Violation[] = [];
 
+    // El slug basta para localizar cada extremo: es unico en todo el catalogo
+    // desde la 0014. Antes habia que resolver primero el dominio de cada uno,
+    // porque el mismo slug podia existir en varios.
     for (const [role, slug] of [
       ["origen", payload.sourceSlug],
       ["destino", payload.targetSlug],
     ] as const) {
-      const concept = await db
-        .selectFrom("concept")
-        .select("id")
-        .where("domain_id", "=", domainId)
-        .where("slug", "=", slug)
-        .executeTakeFirst();
+      const concept = await findConceptBySlug(db, slug);
 
       if (concept === undefined) {
         violations.push({
           rule: "relation_endpoints_usable",
           severity: "error",
-          message: `El concepto ${role} "${slug}" no existe en el dominio "${payload.domain}".`,
+          message: `El concepto ${role} "${slug}" no existe.`,
           context: { role, slug },
         });
         continue;
@@ -103,48 +86,35 @@ const endpointsUsable: Rule = {
 };
 
 /**
- * El tipo debe existir y ser generico o del dominio. El trigger
- * check_relation_domain lo fuerza; aqui se reporta legible antes de llegar a el.
+ * El tipo debe existir. Con la 0014 el vocabulario de aristas es unico, asi que
+ * ya no hay que comprobar ademas de quien es el tipo ni si el otro extremo lo
+ * ha aceptado — eso era lo que la 0012 habia dejado en pie y lo que el trigger
+ * `check_relation_domain` reimponia.
  */
 const typeResolvable: Rule = {
   name: "relation_type_resolvable",
   appliesTo: ["create_relation", "edit_relation"],
-  description:
-    "El tipo de relacion debe existir y ser generico o del dominio de los conceptos.",
+  description: "El tipo de relacion debe existir.",
   async run(context) {
     const { db, proposal } = context;
 
-    let typeCode: string | undefined;
-    let domainId: string | undefined;
+    let typeCode: string;
 
     if (proposal.kind === "create_relation") {
-      const payload = parseCreateRelationPayload(proposal.payload);
-      typeCode = payload.relationType;
-      try {
-        domainId = (await getDomainByCode(db, payload.domain)).id;
-      } catch {
-        // Ya lo reporta relation_endpoints_usable; no se duplica el aviso.
-        return [];
-      }
+      typeCode = parseCreateRelationPayload(proposal.payload).relationType;
     } else {
-      typeCode = parseEditRelationPayload(proposal.payload).relationType;
+      const edited = parseEditRelationPayload(proposal.payload).relationType;
       // En una edicion el tipo es opcional: si no se toca, se arrastra.
-      if (typeCode === undefined) return [];
-      if (proposal.targetRelationId === null) return [];
-      const current = await getCurrentRelationVersion(db, proposal.targetRelationId);
-      if (current === undefined) return [];
-      domainId = current.domainId;
+      if (edited === undefined) return [];
+      typeCode = edited;
     }
 
-    const type = await findRelationTypeByCode(db, domainId, typeCode);
+    const type = await findRelationTypeByCode(db, typeCode);
     if (type !== undefined) return [];
 
     const available = await db
       .selectFrom("relation_type")
       .select("code")
-      .where((eb) =>
-        eb.or([eb("domain_id", "is", null), eb("domain_id", "=", domainId!)]),
-      )
       .orderBy("code", "asc")
       .execute();
 
@@ -152,7 +122,7 @@ const typeResolvable: Rule = {
       {
         rule: "relation_type_resolvable",
         severity: "error",
-        message: `El tipo de relacion "${typeCode}" no existe en este dominio.`,
+        message: `El tipo de relacion "${typeCode}" no existe.`,
         context: { relationType: typeCode, available: available.map((t) => t.code) },
       },
     ];
@@ -230,7 +200,7 @@ const editChangesType: Rule = {
     const current = await getCurrentRelationVersion(db, proposal.targetRelationId);
     if (current === undefined) return [];
 
-    const type = await findRelationTypeByCode(db, current.domainId, payload.relationType);
+    const type = await findRelationTypeByCode(db, payload.relationType);
     if (type === undefined || type.id !== current.relationTypeId) return [];
 
     return [

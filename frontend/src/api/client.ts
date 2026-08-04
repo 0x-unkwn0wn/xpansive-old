@@ -1,9 +1,14 @@
 /**
  * Cliente de la API.
  *
- * Manda `X-User-Id` cuando hay un usuario seleccionado. Leer es publico, asi que
- * la cabecera no es obligatoria; lo que cambia al mandarla es que las respuestas
- * traigan resueltos los permisos de ese usuario (canReview, canMerge...).
+ * La identidad no la pone este fichero: viaja en una cookie httpOnly que el
+ * navegador adjunta solo. Por eso no hay ningun token guardado aqui ni en
+ * `localStorage` — el JavaScript de la pagina no puede leer esa cookie, que es
+ * justamente lo que se quiere.
+ *
+ * Leer sigue siendo publico: sin sesion, todo lo de lectura responde igual. Lo
+ * que cambia al haber sesion es que el servidor resuelve los permisos de esa
+ * persona (canReview, canMerge...) y deja escribir.
  */
 import type {
   ConceptDetail,
@@ -17,12 +22,19 @@ import type {
   ConceptSummary,
   ConceptVersionEntry,
   Domain,
-  DomainGraph,
+  Graph,
   GraphEventEntry,
+  LearningPathDetail,
+  LearningPathConceptRole,
+  LearningPathStatus,
+  LearningPathSummary,
   Paged,
   RelationType,
   User,
+  UserAccount,
+  UserRole,
 } from "./types.js";
+import { requestedLocale } from "../i18n.js";
 
 /**
  * Status de un fallo que no llego a ser una respuesta HTTP: la API no responde,
@@ -30,6 +42,9 @@ import type {
  * usuario, pero el resto del sobre vale igual.
  */
 export const NO_RESPONSE = 0;
+
+/** Aviso interno: una accion autenticada descubrio que la sesion ya no existe. */
+export const SESSION_EXPIRED_EVENT = "phoenix:session-expired";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -87,20 +102,13 @@ export function describeError(cause: unknown): string {
   return asApiError(cause).message;
 }
 
-/** Id del usuario "actuando como". Lo fija el selector de la cabecera. */
-let actingUserId: string | null = null;
-
-export function setActingUser(userId: string | null): void {
-  actingUserId = userId;
-}
-
 async function request<T>(
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "PUT",
   path: string,
   body?: unknown,
 ): Promise<T> {
   const headers: Record<string, string> = {};
-  if (actingUserId !== null) headers["X-User-Id"] = actingUserId;
+  headers["Accept-Language"] = requestedLocale();
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   // Si la API no esta levantada, fetch rechaza antes de haber una respuesta. Sin
@@ -111,6 +119,10 @@ async function request<T>(
     response = await fetch(`/api${path}`, {
       method,
       headers,
+      // Con el proxy de Vite todo es del mismo origen y "same-origin" bastaria,
+      // pero explicitarlo hace que la aplicacion siga funcionando si algun dia
+      // el frontend se sirve desde otro dominio que el backend.
+      credentials: "include",
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
@@ -139,8 +151,21 @@ async function request<T>(
     } catch {
       /* respuesta no-JSON: se queda el mensaje generico */
     }
+
+    // Un login fallido tambien es 401, pero no significa que una sesion previa
+    // haya caducado. En cualquier otra accion, sincronizamos inmediatamente el
+    // shell con el servidor en vez de seguir mostrando un usuario fantasma.
+    if (response.status === 401 && path !== "/auth/login") {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      message = "Tu sesion ha caducado o se ha cerrado. Vuelve a entrar para continuar.";
+    }
     throw new ApiError(response.status, code, message, details);
   }
+
+  // 204 en las acciones que no tienen nada que contar (salir, cambiar la
+  // contrasena). Pedirle `json()` a un cuerpo vacio revienta, y seria un fallo
+  // del cliente sobre una peticion que ha ido bien.
+  if (response.status === 204) return undefined as T;
 
   return (await response.json()) as T;
 }
@@ -148,50 +173,143 @@ async function request<T>(
 const get = <T,>(path: string): Promise<T> => request<T>("GET", path);
 
 export const api = {
-  users: () => get<{ items: User[] }>("/users").then((r) => r.items),
+  // ---------- sesion ----------
+
+  /**
+   * Quien soy, o null. Responde 200 con `user: null` cuando no hay sesion: no
+   * tener cuenta es el estado normal de un visitante, no un error que la
+   * interfaz tenga que gestionar como tal.
+   */
+  me: () => get<{ user: User | null }>("/auth/me").then((r) => r.user),
+
+  login: (identifier: string, password: string) =>
+    request<{ user: User; expiresAt: string }>("POST", "/auth/login", {
+      identifier,
+      password,
+    }),
+
+  logout: () => request<void>("POST", "/auth/logout"),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>("POST", "/auth/password", { currentPassword, newPassword }),
+
+  updateProfile: (body: { username?: string; email?: string; bio?: string }) =>
+    request<User>("PATCH", "/auth/profile", body),
+
+  users: () => get<{ items: UserAccount[] }>("/users").then((r) => r.items),
+
+  createUser: (body: {
+    username: string;
+    email: string;
+    role: UserRole;
+    password: string;
+  }) => request<UserAccount>("POST", "/users", body),
+
+  updateUser: (
+    id: string,
+    body: {
+      username?: string;
+      email?: string;
+      role?: UserRole;
+      password?: string;
+      canSignIn?: boolean;
+    },
+  ) => request<UserAccount>("PATCH", `/users/${id}`, body),
+
+  // ---------- catalogo ----------
 
   domains: () => get<{ items: Domain[] }>("/domains").then((r) => r.items),
 
-  conceptKinds: (domain: string) =>
-    get<{ items: ConceptKind[] }>(`/domains/${domain}/concept-kinds`).then((r) => r.items),
+  createDomain: (body: { code: string; name: string; description?: string }) =>
+    request<Domain>("POST", "/domains", body),
 
-  relationTypes: (domain: string) =>
-    get<{ items: RelationType[] }>(`/domains/${domain}/relation-types`).then((r) => r.items),
+  updateDomain: (code: string, body: { description: string }) =>
+    request<Pick<Domain, "id" | "code" | "name" | "description">>(
+      "PATCH",
+      `/domains/${code}`,
+      body,
+    ),
 
-  concepts: (domain: string, options: { q?: string; kind?: string; status?: string } = {}) => {
+  // El catalogo es unico: ni las clasificaciones, ni los tipos, ni los conceptos
+  // cuelgan ya de un dominio. Lo unico que sigue haciendolo son las rutas.
+
+  conceptKinds: () =>
+    get<{ items: ConceptKind[] }>("/concept-kinds").then((r) => r.items),
+
+  createConceptKind: (body: { code: string; label: string }) =>
+    request<ConceptKind>("POST", "/concept-kinds", body),
+
+  relationTypes: () =>
+    get<{ items: RelationType[] }>("/relation-types").then((r) => r.items),
+
+  concepts: (
+    options: { q?: string; kind?: string; status?: string; usedByDomain?: string } = {},
+  ) => {
     const params = new URLSearchParams({ limit: "500" });
     if (options.q) params.set("q", options.q);
     if (options.kind) params.set("kind", options.kind);
     if (options.status) params.set("status", options.status);
-    return get<Paged<ConceptSummary> & { domain: Domain }>(
-      `/domains/${domain}/concepts?${params}`,
-    );
+    // Lente, no pertenencia: acota a lo que estudian las rutas de ese dominio.
+    if (options.usedByDomain) params.set("usedByDomain", options.usedByDomain);
+    return get<Paged<ConceptSummary>>(`/concepts?${params}`);
   },
 
-  concept: (domain: string, slug: string) =>
-    get<ConceptDetail>(`/domains/${domain}/concepts/${slug}`),
+  concept: (slug: string) => get<ConceptDetail>(`/concepts/${slug}`),
 
-  conceptVersions: (domain: string, slug: string) =>
-    get<{ items: ConceptVersionEntry[] }>(`/domains/${domain}/concepts/${slug}/versions`).then(
+  correctConceptTranslation: (slug: string, locale: "en", name: string) =>
+    request<{ name: string; locale: string; status: "manual" }>("PATCH", `/concepts/${slug}/translations/${locale}`, { name }),
+
+  conceptVersions: (slug: string) =>
+    get<{ items: ConceptVersionEntry[] }>(`/concepts/${slug}/versions`).then(
       (r) => r.items,
     ),
 
-  graph: (domain: string) => get<DomainGraph>(`/domains/${domain}/graph`),
+  graph: () => get<Graph>("/graph"),
 
-  events: (domain: string, limit = 25) =>
-    get<Paged<GraphEventEntry>>(`/domains/${domain}/events?limit=${limit}`),
+  events: (limit = 25) => get<Paged<GraphEventEntry>>(`/events?limit=${limit}`),
 
-  relations: (
-    domain: string,
-    options: { concept?: string; status?: string } = {},
-  ) => {
+  relations: (options: { concept?: string; status?: string } = {}) => {
     const params = new URLSearchParams({ limit: "500" });
     if (options.concept) params.set("concept", options.concept);
     // Sin `status` la API devuelve solo las vigentes. "deprecated" es lo que
     // hace falta para poder contar lo que dejo de ser cierto.
     if (options.status) params.set("status", options.status);
-    return get<Paged<RelationSummary>>(`/domains/${domain}/relations?${params}`);
+    return get<Paged<RelationSummary>>(`/relations?${params}`);
   },
+
+  routes: (domain: string) =>
+    get<{ items: LearningPathSummary[] }>(`/domains/${domain}/routes`).then((r) => r.items),
+
+  route: (slug: string) => get<LearningPathDetail>(`/routes/${slug}`),
+
+  createRoute: (body: {
+    domain: string;
+    title: string;
+    slug: string;
+    description: string;
+    status: LearningPathStatus;
+  }) => request<LearningPathDetail>("POST", "/routes", body),
+
+  updateRoute: (
+    id: string,
+    body: { title?: string; description?: string; status?: LearningPathStatus },
+  ) => request<LearningPathDetail>("PATCH", `/routes/${id}`, body),
+
+  replaceRouteBlocks: (
+    id: string,
+    blocks: Array<{
+      position: number;
+      title: string;
+      intro: string;
+      concepts: Array<{
+        conceptId: string;
+        role: LearningPathConceptRole;
+        /** Encuadre de ESTE uso. No toca el concepto, que es compartido. */
+        context?: string;
+        required?: boolean;
+      }>;
+    }>,
+  ) => request<LearningPathDetail>("PUT", `/routes/${id}/blocks`, { blocks }),
 
   // ---------- propuestas ----------
 
@@ -207,9 +325,9 @@ export const api = {
   createProposal: (body: {
     kind: ProposalKind;
     payload: unknown;
-    domain?: string;
     targetSlug?: string;
     targetRelationId?: string;
+    targetPathSlug?: string;
     target?: { sourceSlug: string; relationType: string; targetSlug: string };
   }) => request<Proposal>("POST", "/proposals", body),
 
@@ -221,6 +339,8 @@ export const api = {
       "POST",
       `/proposals/${id}/validate`,
     ),
+
+  rebase: (id: string) => request<Proposal>("POST", `/proposals/${id}/rebase`),
 
   review: (id: string, decision: ReviewDecision, comment?: string) =>
     request<Proposal>("POST", `/proposals/${id}/reviews`, {

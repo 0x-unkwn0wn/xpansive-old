@@ -5,6 +5,9 @@ coverage/
 *.log
 .env
 .env.local
+.env.production
 .DS_Store
 frontend/dist/
 *.tsbuildinfo
+var/content/
+var/transfer/

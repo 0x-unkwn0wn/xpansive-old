@@ -11,7 +11,7 @@ import { getConceptDetail } from "../src/engine/concepts.js";
 import { mergeProposal } from "../src/engine/merge.js";
 import { createProposal, getProposalDetail } from "../src/engine/proposals.js";
 import {
-  getDomainGraph,
+  getGraph,
   getRelationDetail,
   listRelationVersions,
   listRelations,
@@ -65,7 +65,6 @@ async function proposeRelation(
   return createProposal(author, {
     kind: "create_relation",
     payload: {
-      domain: fx.domainCode,
       sourceSlug: "alfa",
       relationType: "depends_on",
       targetSlug: "beta",
@@ -150,7 +149,6 @@ describe("identificacion de la relacion objetivo", () => {
 
     const proposal = await createProposal(fx.users.author, {
       kind: "deprecate_relation",
-      domain: fx.domainCode,
       targetTriple: {
         sourceSlug: "alfa",
         relationType: "depends_on",
@@ -165,7 +163,6 @@ describe("identificacion de la relacion objetivo", () => {
     const failure = await failsWith(() =>
       createProposal(fx.users.author, {
         kind: "deprecate_relation",
-        domain: fx.domainCode,
         targetTriple: {
           sourceSlug: "alfa",
           relationType: "depends_on",
@@ -227,24 +224,24 @@ describe("regla relation_endpoints_usable", () => {
     expect(from(proposal.validationReport, "relation_endpoints_usable")).toHaveLength(2);
   });
 
-  it("no cruza dominios: un concepto de otro dominio no vale como extremo", async () => {
-    await publishConcept(fx, { slug: "ajeno", domainId: fx.otherDomainId });
-    const proposal = await proposeRelation({ targetSlug: "ajeno" });
-    expect(from(proposal.validationReport, "relation_endpoints_usable")[0]?.severity).toBe(
-      "error",
-    );
+  /**
+   * Este test comprobaba lo contrario: que un concepto "de otro dominio" no
+   * valiera como extremo. La 0014 lo invierte, y esa inversion es el refactor:
+   * cualquier concepto publicado vale, porque no hay ninguno que sea de otro.
+   */
+  it("cualquier concepto publicado vale como extremo", async () => {
+    await publishConcept(fx, { slug: "de-otra-parte" });
+    const proposal = await proposeRelation({ targetSlug: "de-otra-parte" });
+    expect(from(proposal.validationReport, "relation_endpoints_usable")).toHaveLength(0);
   });
 });
 
 describe("regla relation_type_resolvable", () => {
-  it("acepta un tipo del dominio", async () => {
-    const proposal = await proposeRelation({ relationType: "depends_on" });
-    expect(from(proposal.validationReport, "relation_type_resolvable")).toHaveLength(0);
-  });
-
-  it("acepta un tipo generico del motor", async () => {
-    const proposal = await proposeRelation({ relationType: "relates_to" });
-    expect(from(proposal.validationReport, "relation_type_resolvable")).toHaveLength(0);
+  it("acepta cualquier tipo declarado", async () => {
+    for (const code of ["depends_on", "relates_to"]) {
+      const proposal = await proposeRelation({ relationType: code });
+      expect(from(proposal.validationReport, "relation_type_resolvable")).toHaveLength(0);
+    }
   });
 
   it("da error si el tipo no existe, y lista los validos", async () => {
@@ -258,12 +255,10 @@ describe("regla relation_type_resolvable", () => {
     );
   });
 
-  it("da error si el tipo pertenece a otro dominio", async () => {
-    const proposal = await proposeRelation({ relationType: "tipo_ajeno" });
-    expect(from(proposal.validationReport, "relation_type_resolvable")[0]?.severity).toBe(
-      "error",
-    );
-  });
+  // Aqui habia un caso mas: un tipo "de otro dominio" tenia que dar error. Se
+  // retira porque el vocabulario de aristas es unico desde la 0014 — un tipo o
+  // existe, y entonces vale en cualquier arista, o no existe, y eso ya lo cubre
+  // el caso de arriba.
 });
 
 describe("regla relation_target_editable", () => {
@@ -397,7 +392,7 @@ describe("merge de una relacion", () => {
       targetSlug: "beta",
     });
 
-    const detail = await getRelationDetail(db, fx.domainId, result.merged.entityId);
+    const detail = await getRelationDetail(db, result.merged.entityId);
     expect(detail.source.slug).toBe("alfa");
     expect(detail.target.slug).toBe("beta");
     expect(detail.sources).toHaveLength(1);
@@ -424,7 +419,7 @@ describe("merge de una relacion", () => {
     const proposal = await proposeRelation({}, fx.users.otherAuthor);
     const result = await mergeNow(proposal.id);
 
-    const detail = await getRelationDetail(db, fx.domainId, result.merged.entityId);
+    const detail = await getRelationDetail(db, result.merged.entityId);
     expect(detail.createdBy.username).toBe("otro_autor");
   });
 
@@ -432,7 +427,6 @@ describe("merge de una relacion", () => {
     const proposal = await createProposal(fx.users.admin, {
       kind: "create_relation",
       payload: {
-        domain: fx.domainCode,
         sourceSlug: "alfa",
         relationType: "depends_on",
         targetSlug: "beta",
@@ -485,7 +479,7 @@ describe("merge de una reclasificacion", () => {
     });
     const result = await mergeNow(edit.id);
 
-    const detail = await getRelationDetail(db, fx.domainId, created.merged.entityId);
+    const detail = await getRelationDetail(db, created.merged.entityId);
     expect(detail.versionNum).toBe(2);
     expect(detail.sources).toHaveLength(1);
 
@@ -513,7 +507,7 @@ describe("merge de una deprecacion", () => {
     expect(result.merged.status).toBe("deprecated");
     expect(result.merged.versionNum).toBe(2);
 
-    const published = await listRelations(db, fx.domainId, {
+    const published = await listRelations(db, {
       status: "published",
       limit: 50,
       offset: 0,
@@ -521,7 +515,7 @@ describe("merge de una deprecacion", () => {
     expect(published.total).toBe(0);
 
     // Pero la historia sigue ahi.
-    const all = await listRelations(db, fx.domainId, { limit: 50, offset: 0 });
+    const all = await listRelations(db, { limit: 50, offset: 0 });
     expect(all.total).toBe(1);
     expect(all.items[0]?.status).toBe("deprecated");
   });
@@ -545,7 +539,7 @@ describe("merge de una deprecacion", () => {
     // Es una relacion nueva: la deprecada sigue en la historia con la suya.
     expect(again.merged.entityId).not.toBe(created.merged.entityId);
 
-    const published = await listRelations(db, fx.domainId, {
+    const published = await listRelations(db, {
       status: "published",
       limit: 50,
       offset: 0,
@@ -620,7 +614,7 @@ describe("estado superseded", () => {
       targetSlug: "beta",
     });
 
-    const detail = await getRelationDetail(db, fx.domainId, created.merged.entityId);
+    const detail = await getRelationDetail(db, created.merged.entityId);
     expect(detail.sources).toHaveLength(1);
   });
 
@@ -684,7 +678,6 @@ describe("revalidacion al fusionar una relacion", () => {
     // Otra propuesta depreca gamma y se fusiona antes.
     const deprecate = await createProposal(fx.users.otherAuthor, {
       kind: "deprecate_concept",
-      domain: fx.domainCode,
       targetSlug: "gamma",
       payload: { reason: "Resulto ser un duplicado de otro concepto." },
     });
@@ -741,12 +734,12 @@ describe("lectura del grafo", () => {
     await mergeNow((await proposeRelation()).id);
     await mergeNow((await proposeRelation({ sourceSlug: "gamma", targetSlug: "beta" })).id);
 
-    const beta = await getConceptDetail(db, fx.domainId, "beta");
+    const beta = await getConceptDetail(db, "beta");
     expect(beta.relations).toHaveLength(2);
     expect(beta.relations.every((r) => r.direction === "incoming")).toBe(true);
     expect(beta.relations.map((r) => r.other.slug).sort()).toEqual(["alfa", "gamma"]);
 
-    const alfa = await getConceptDetail(db, fx.domainId, "alfa");
+    const alfa = await getConceptDetail(db, "alfa");
     expect(alfa.relations).toHaveLength(1);
     expect(alfa.relations[0]?.direction).toBe("outgoing");
     // La etiqueta inversa permite escribir "es requerido por" en la otra punta.
@@ -762,7 +755,7 @@ describe("lectura del grafo", () => {
     });
     await mergeNow(deprecate.id);
 
-    const alfa = await getConceptDetail(db, fx.domainId, "alfa");
+    const alfa = await getConceptDetail(db, "alfa");
     expect(alfa.relations).toHaveLength(0);
   });
 
@@ -770,7 +763,7 @@ describe("lectura del grafo", () => {
     await mergeNow((await proposeRelation()).id);
     await mergeNow((await proposeRelation({ targetSlug: "gamma" })).id);
 
-    const graph = await getDomainGraph(db, fx.domainId);
+    const graph = await getGraph(db);
     expect(graph.nodes).toHaveLength(3);
     expect(graph.edges).toHaveLength(2);
 
@@ -785,7 +778,7 @@ describe("lectura del grafo", () => {
       (await proposeRelation({ sourceSlug: "gamma", relationType: "relates_to" })).id,
     );
 
-    const byType = await listRelations(db, fx.domainId, {
+    const byType = await listRelations(db, {
       type: "relates_to",
       limit: 50,
       offset: 0,
@@ -793,7 +786,7 @@ describe("lectura del grafo", () => {
     expect(byType.total).toBe(1);
     expect(byType.items[0]?.source.slug).toBe("gamma");
 
-    const byConcept = await listRelations(db, fx.domainId, {
+    const byConcept = await listRelations(db, {
       concept: "beta",
       limit: 50,
       offset: 0,

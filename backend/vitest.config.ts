@@ -14,7 +14,7 @@ import { defineConfig } from "vitest/config";
  */
 process.env.DATABASE_URL =
   process.env.TEST_DATABASE_URL ??
-  "postgres://phoenix:phoenix@localhost:5433/phoenix_knowledge_test";
+  "postgres://phoenix:phoenix@127.0.0.1:5433/phoenix_knowledge_test";
 
 export default defineConfig({
   test: {

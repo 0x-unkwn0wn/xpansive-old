@@ -17,5 +17,19 @@ services:
       timeout: 3s
       retries: 20
 
+  translator:
+    image: libretranslate/libretranslate:latest
+    container_name: phoenix-knowledge-translator
+    restart: unless-stopped
+    profiles: ["translation"]
+    environment:
+      LT_LOAD_ONLY: es,en
+      LT_DISABLE_WEB_UI: "true"
+    ports:
+      - "5000:5000"
+    volumes:
+      - phoenix_translation_models:/home/libretranslate/.local
+
 volumes:
   phoenix_pgdata:
+  phoenix_translation_models:

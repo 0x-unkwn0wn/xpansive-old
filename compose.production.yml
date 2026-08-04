@@ -1,0 +1,89 @@
+name: phoenix-knowledge
+
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: phoenix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: phoenix_knowledge
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phoenix -d phoenix_knowledge"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [internal]
+
+  migrate:
+    build:
+      context: .
+      dockerfile: deploy/backend.Dockerfile
+    environment: &backend_environment
+      NODE_ENV: production
+      PGHOST: database
+      PGPORT: 5432
+      PGUSER: phoenix
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: phoenix_knowledge
+      PORT: 3001
+      FRONTEND_ORIGIN: ${PUBLIC_ORIGIN:?Define PUBLIC_ORIGIN in .env.production}
+      COOKIE_SECURE: "true"
+      TRUST_PROXY_HOPS: "1"
+      LOGIN_RATE_LIMIT_WINDOW_MS: 900000
+      LOGIN_RATE_LIMIT_IDENTIFIER_MAX: 10
+      LOGIN_RATE_LIMIT_IP_MAX: 50
+      CONTENT_DIR: /app/var/content
+    command: ["node", "backend/dist/src/db/migrate.js"]
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
+    networks: [internal]
+
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/backend.Dockerfile
+    restart: unless-stopped
+    environment: *backend_environment
+    depends_on:
+      content-migrate:
+        condition: service_completed_successfully
+    volumes:
+      - content_data:/app/var
+    expose: ["3001"]
+    networks: [internal]
+
+  content-migrate:
+    build:
+      context: .
+      dockerfile: deploy/backend.Dockerfile
+    environment: *backend_environment
+    command: ["node", "backend/dist/src/content/migrateContent.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    volumes:
+      - content_data:/app/var
+    networks: [internal]
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/frontend.Dockerfile
+    restart: unless-stopped
+    depends_on: [backend]
+    ports:
+      - "127.0.0.1:${PHOENIX_HTTP_PORT:-18080}:80"
+    networks: [internal]
+
+volumes:
+  postgres_data:
+  content_data:
+
+networks:
+  internal:

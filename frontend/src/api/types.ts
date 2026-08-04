@@ -1,8 +1,7 @@
-/**
- * Formas que devuelve la API. Escritas a mano y en paralelo con el backend: no
- * hay generacion desde el OpenAPI para no meter una dependencia de build por
- * cuatro pantallas.
- */
+/** Formas generadas desde OpenAPI y extensiones aun no promovidas a schemas. */
+import type { components } from "./generated.js";
+
+type ApiSchemas = components["schemas"];
 
 export type EntityStatus =
   | "draft"
@@ -27,29 +26,27 @@ export interface User {
   username: string;
   email: string;
   role: UserRole;
+  bio: string;
 }
 
 export interface Domain {
   id: string;
   code: string;
   name: string;
+  description: string;
+  publishedRouteCount: number;
+  draftRouteCount: number;
+  conceptCount: number;
+  lastUpdatedAt: string | null;
 }
 
 export interface ConceptKind {
+  id: string;
   code: string;
   label: string;
 }
 
-export interface ConceptSummary {
-  id: string;
-  slug: string;
-  name: string;
-  aliases: string[];
-  summary: string | null;
-  status: EntityStatus;
-  versionNum: number;
-  kind: ConceptKind | null;
-}
+export type ConceptSummary = ApiSchemas["ConceptSummary"];
 
 export interface SourceRef {
   id: string;
@@ -68,6 +65,21 @@ export interface AdjacentRelation {
   status: EntityStatus;
 }
 
+/**
+ * Una ruta que usa este concepto, con el encuadre que le da.
+ *
+ * Es lo que responde "de que area es esto" ahora que ningun campo lo dice: de
+ * las que lo estudian, que pueden ser varias y de dominios distintos.
+ */
+export interface ConceptUsage {
+  domain: { code: string; name: string };
+  route: { id: string; slug: string; title: string; status: LearningPathStatus };
+  block: { id: string; position: number; title: string };
+  role: LearningPathConceptRole;
+  context: string;
+  required: boolean;
+}
+
 export interface ConceptDetail extends ConceptSummary {
   body: string | null;
   versionId: string;
@@ -76,7 +88,30 @@ export interface ConceptDetail extends ConceptSummary {
   sources: SourceRef[];
   versionCount: number;
   relations: AdjacentRelation[];
+  usedIn: ConceptUsage[];
+  contentLocale?: "es" | "en";
+  translationFallback?: boolean;
 }
+
+export type LearningPathStatus = "draft" | "published";
+export type LearningPathConceptRole = "primary" | "support";
+
+export type LearningPathSummary = ApiSchemas["LearningPathSummary"] & {
+  contentLocale?: "es" | "en"; translationFallback?: boolean;
+};
+
+export type LearningPathBlockConcept =
+  ApiSchemas["LearningPathDetail"]["blocks"][number]["concepts"][number];
+
+export type LearningPathBlock = ApiSchemas["LearningPathDetail"]["blocks"][number];
+
+export interface UserAccount extends User {
+  canSignIn: boolean;
+}
+
+export type LearningPathDetail = ApiSchemas["LearningPathDetail"] & {
+  contentLocale?: "es" | "en"; translationFallback?: boolean;
+};
 
 export interface ConceptVersionEntry {
   versionId: string;
@@ -98,11 +133,11 @@ export interface RelationType {
   isTransitive: boolean;
   allowCycles: boolean;
   cardinality: "one-to-one" | "one-to-many" | "many-to-many";
-  generic: boolean;
 }
 
 export interface GraphNode {
   id: string;
+  /** Identidad del nodo, y unica en todo el grafo. */
   slug: string;
   name: string;
   kind: string | null;
@@ -118,8 +153,8 @@ export interface GraphEdge {
   label: string;
 }
 
-export interface DomainGraph {
-  domain: { code: string; name: string };
+/** El grafo entero. Uno solo, porque el catalogo tambien lo es. */
+export interface Graph {
   nodes: GraphNode[];
   edges: GraphEdge[];
 }
@@ -155,7 +190,9 @@ export type ProposalKind =
   | "deprecate_concept"
   | "create_relation"
   | "edit_relation"
-  | "deprecate_relation";
+  | "deprecate_relation"
+  | "create_path"
+  | "edit_path";
 
 export type ProposalStatus =
   | "open"
@@ -169,47 +206,13 @@ export type ReviewDecision = "approve" | "request_changes" | "reject";
 
 export type Severity = "error" | "warning";
 
-export interface Violation {
-  rule: string;
-  severity: Severity;
-  message: string;
-  context?: Record<string, unknown>;
-}
+export type Violation = ApiSchemas["ValidationReport"]["violations"][number];
 
-export interface ValidationReport {
-  checkedAt: string;
-  rulesRun: string[];
-  violations: Violation[];
-  errorCount: number;
-  warningCount: number;
-  ok: boolean;
-}
+export type ValidationReport = ApiSchemas["ValidationReport"];
 
-export interface Review {
-  id: string;
-  reviewer: { id: string; username: string };
-  decision: ReviewDecision;
-  comment: string | null;
-  createdAt: string;
-}
+export type Review = ApiSchemas["Proposal"]["reviews"][number];
 
-export interface Proposal {
-  id: string;
-  kind: ProposalKind;
-  status: ProposalStatus;
-  author: { id: string; username: string };
-  payload: unknown;
-  targetConceptId: string | null;
-  targetRelationId: string | null;
-  targetConceptSlug: string | null;
-  validationReport: ValidationReport | null;
-  reviews: Review[];
-  /** Resueltos por el servidor para el usuario de la cabecera. */
-  canReview: boolean;
-  canMerge: boolean;
-  canEditPayload: boolean;
-  createdAt: string;
-}
+export type Proposal = ApiSchemas["Proposal"];
 
 export interface MergeOutcome {
   entityType: "concept" | "relation" | "learning_path";
@@ -217,16 +220,10 @@ export interface MergeOutcome {
   label: string;
   versionNum: number;
   status: EntityStatus;
+  /** Posicion de este merge en la historia del grafo. */
   eventSeq: number;
   relation?: { sourceSlug: string; relationType: string; targetSlug: string };
   concept?: { slug: string };
 }
 
-export interface RelationSummary {
-  id: string;
-  versionNum: number;
-  status: EntityStatus;
-  source: { id: string; slug: string; name: string };
-  target: { id: string; slug: string; name: string };
-  type: { code: string; label: string };
-}
+export type RelationSummary = ApiSchemas["RelationSummary"];

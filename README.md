@@ -7,10 +7,16 @@ Cada concepto existe una sola vez, las relaciones entre ellos son semanticas y
 tipadas, y nada entra en el grafo publicado sin pasar por propuesta, validacion
 automatica y revision humana.
 
-> Estado: **MVP completo (fase 6)**. Backend con conceptos, relaciones y el
-> motor de validacion; frontend con selector de usuario, vista articulo, mapa
-> interactivo y el flujo de propuestas. Las fases y su alcance estan en
-> [CLAUDE.md](CLAUDE.md); lo que queda fuera del MVP, mas abajo.
+> Estado: **MVP completo (fase 6)**, mas cuentas reales (fase 7) y rutas de
+> aprendizaje editoriales (fase 8), conceptos globales (fase 10) y rutas
+> versionadas/revisadas (fase 11). Backend con conceptos, relaciones, motor de
+> validacion y rutas; frontend con vista articulo, mapa interactivo, rutas y el
+> flujo de propuestas. Las fases y su alcance estan en [CLAUDE.md](CLAUDE.md).
+
+**Leer es publico; escribir exige cuenta.** Cualquiera puede consultar el grafo,
+sin identificarse; las propuestas y la historia de versiones y eventos exigen
+una cuenta. En la vista pública no aparece nada
+que proponga cambiar el contenido. Proponer, revisar y fusionar exigen entrar.
 
 ## Requisitos
 
@@ -22,10 +28,14 @@ automatica y revision humana.
 ```bash
 npm install                # instala backend y frontend (workspaces)
 cp .env.example .env       # DATABASE_URL y PORT
-npm run db:up              # levanta Postgres en localhost:5433
+npm run db:up              # levanta Postgres en 127.0.0.1:5433
 npm run migrate            # aplica db/migrations/*.sql
-npm run seed               # siembra el dominio cs
+npm run seed               # siembra el dominio cs (solo si la base esta vacia)
 ```
+
+> `npm run seed` **nunca destruye nada**. Si el catalogo principal ya existe lo
+> conserva; ademas restaura de forma aditiva el dominio editorial `sec` y las
+> rutas de seguridad que falten. Se puede repetir sin duplicar contenido.
 
 Hacen falta **dos procesos**, cada uno en su terminal:
 
@@ -34,13 +44,54 @@ npm run dev        # API en http://localhost:3001
 npm run web        # interfaz en http://localhost:5173
 ```
 
+### Traduccion automatica local
+
+La interfaz permite elegir ES/EN. El espanol es el contenido editorial
+canonico; cada merge crea un trabajo persistente para obtener la version
+inglesa sin bloquear la publicacion ni modificar el original.
+
+El traductor es local y se arranca en un perfil separado (la primera descarga
+del modelo puede tardar):
+
+```bash
+npm run translator:up     # LibreTranslate en http://localhost:5000
+npm run translate:watch   # worker continuo, en otra terminal
+```
+
+Para procesar solamente el lote pendiente y salir se puede ejecutar
+`npm run translate`. Si el servicio no esta disponible, los trabajos se
+reintentan y la API sirve el espanol como fallback.
+
 Y abre <http://localhost:5173>. El frontend habla con la API por un proxy de
 Vite, asi que pide siempre a `/api` y no depende de CORS.
 
-Para empezar de cero en cualquier momento:
+Desde otro dispositivo del mismo tailnet puede abrirse en
+`http://<IP-o-hostname-Tailscale>:5173`. Vite escucha en la interfaz de
+Tailscale y mantiene `/api` bajo el mismo origen mediante el proxy local.
+
+Se entra desde la cabecera con cualquiera de las cuentas sembradas y la
+contrasena **`phoenix-local-dev`** (ver [Cuentas y sesiones](#cuentas-y-sesiones)).
+Sin entrar se ve todo el contenido, en solo lectura.
+
+El seed crea rutas publicadas de informatica, ciberseguridad y bases de datos.
+Las dos rutas de datos —**Fundamentos de bases de datos** y **De una consulta a
+una transaccion**— estan en <http://localhost:5173/#/db/rutas>; las de
+informatica, en <http://localhost:5173/#/cs/rutas>. Para crear o editar rutas entra como admin:
+`0x-unkwn0wn` / `phoenix-local-dev`.
+
+> Si vienes de una base creada antes de `0003_auth.sql`, sus cuentas se quedan
+> sin contrasena y no pueden entrar: la migracion no puede inventarles una. Sin
+> perder los datos:
+>
+> ```bash
+> npm run set-password -- 0x-unkwn0wn phoenix-local-dev
+> ```
+>
+Para empezar de cero en cualquier momento — y esta es la **unica** forma de
+hacerlo, a proposito:
 
 ```bash
-npm run db:reset           # destruye el volumen, migra y siembra otra vez
+npm run db:reset           # reinicia contenido, conserva cuentas y vuelve a sembrar
 ```
 
 El puerto del host es **5433**, no 5432, para no chocar con un Postgres
@@ -52,9 +103,15 @@ instalado localmente.
 | --- | --- |
 | `npm run db:up` | Levanta Postgres y espera a que este listo |
 | `npm run db:down` | Para el contenedor (conserva los datos) |
-| `npm run db:reset` | Borra el volumen, migra y siembra |
+| `npm run db:reset` | Reinicia contenido y sesiones, conserva cuentas y contrasenas, y siembra |
+| `npm run content:migrate` | Externaliza cuerpos legacy al almacén Markdown sin perder versiones |
+| `npm run translator:up` | Arranca el traductor local ES/EN (perfil Docker opcional) |
+| `npm run translate:watch` | Procesa continuamente la cola de traducciones |
+| `npm run translate` | Procesa un lote de traducciones pendientes y sale |
 | `npm run migrate` | Aplica las migraciones pendientes |
-| `npm run seed` | Siembra el dominio `cs` (`-- --reset` para resembrar) |
+| `npm run seed` | Siembra el dominio `cs` si la base esta vacia. Nunca borra nada |
+| `npm run db:seed` | Alias de `npm run seed` |
+| `npm run set-password` | Fija la contrasena de una cuenta: `-- ana una-contrasena-larga` |
 | `npm run dev` | Arranca la API con recarga en caliente |
 | `npm run web` | Arranca la interfaz (necesita la API en marcha) |
 | `npm run build` | Compila backend y frontend (`frontend/dist`) |
@@ -85,7 +142,7 @@ sigue pasando las reglas de validacion del motor.
 phoenix-knowledge/
 ├── backend/
 │   └── src/
-│       ├── engine/      # motor genérico: identidad, versión, propuesta, revisión
+│       ├── engine/      # motor genérico: identidad, versión, propuesta, revisión, rutas
 │       ├── domain/      # datos de dominio (solo el seed sabe qué es "Docker")
 │       ├── validation/  # reglas core como funciones independientes + registro
 │       ├── api/         # rutas Express y controladores
@@ -96,8 +153,8 @@ phoenix-knowledge/
 └── frontend/
     ├── src/
     │   ├── api/         # cliente HTTP tipado
-    │   ├── views/       # ArticleView, GraphMapView, OverviewView, propuestas
-    │   ├── components/  # UserSwitcher, Connection, ConceptIndex, ErrorNotice
+    │   ├── views/       # ArticleView, GraphMapView, OverviewView, rutas, propuestas
+    │   ├── components/  # SessionPanel, Connection, ConceptIndex, ErrorNotice
     │   ├── router.ts    # router propio sobre el hash
     │   └── relationStyle.ts  # lenguaje visual de los tipos de relación
     └── test/            # lógica pura: router, estilos, traducción de errores
@@ -111,7 +168,7 @@ de informatica es [backend/src/domain/seed/csDomain.ts](backend/src/domain/seed/
 
 El esquema esta en [db/migrations/0001_init.sql](db/migrations/0001_init.sql) y
 se apoya deliberadamente en garantias de Postgres que un ORM no modela bien:
-triggers de coherencia de dominio, indices unicos parciales y claves ajenas
+triggers de coherencia del `head`, indices unicos parciales y claves ajenas
 compuestas. Por eso el acceso a datos es `pg` + [Kysely](https://kysely.dev)
 sobre SQL propio, y no Prisma ni TypeORM.
 
@@ -123,9 +180,10 @@ npm run db:check
 
 Ejecuta [db/checks/schema_guarantees.sql](db/checks/schema_guarantees.sql): 25
 comprobaciones que intentan violar cada restriccion del DDL y verifican que
-salta. Cubre los triggers de coherencia de dominio y de coherencia del `head`,
-las FKs compuestas de `*_head`, los indices unicos parciales (incluida "una sola
-version publicada por entidad") y los `CHECK` de estado y evidencia.
+salta. Cubre la unicidad global de `slug`, `concept_kind.code` y
+`relation_type.code`, el trigger de coherencia del `head`, las FKs compuestas de
+`*_head`, los indices unicos parciales (incluida "una sola version publicada por
+entidad") y los `CHECK` de estado y evidencia.
 
 No es un test de la aplicacion: verifica que la ultima linea de defensa esta
 viva, para que tocar la migracion y romper un trigger no pase inadvertido. Es
@@ -147,6 +205,11 @@ vigente. Nunca se edita in-place: cada cambio aprobado crea una version nueva y
 mueve el head. `graph_event` registra cada movimiento, asi que la historia del
 dominio es reproducible.
 
+Las **rutas de aprendizaje** separan identidad (`learning_path`) de contenido
+versionado (`learning_path_version` + `learning_path_head`). Sus bloques y usos
+de conceptos pertenecen a una version completa: una propuesta publica
+metadatos y estructura atomicamente. No hay progreso de usuario.
+
 ## La API
 
 Contrato completo en `GET /api/openapi.json` (OpenAPI 3.1). Resumen:
@@ -154,24 +217,35 @@ Contrato completo en `GET /api/openapi.json` (OpenAPI 3.1). Resumen:
 | Metodo | Ruta | Que hace |
 | --- | --- | --- |
 | GET | `/api/health` | Comprueba API y Postgres |
-| GET | `/api/users` | Usuarios para el selector de "actuar como" |
+| POST | `/api/auth/login` | Entra con usuario o email y contrasena |
+| POST | `/api/auth/logout` | Cierra la sesion |
+| GET | `/api/auth/me` | Quien eres, o `null` |
+| POST | `/api/auth/password` | Cambia tu contrasena (cierra todas las sesiones) |
+| GET | `/api/users` | Cuentas y roles. **Solo admin** |
+| POST | `/api/users` | Crea una cuenta. **Solo admin** |
 | GET | `/api/domains` | Dominios registrados |
-| GET | `/api/domains/:code/concepts` | Conceptos publicados (`q`, `kind`, `status`) |
-| GET | `/api/domains/:code/concepts/:slug` | Version vigente con sus fuentes |
-| GET | `/api/domains/:code/concepts/:slug/versions` | Historia completa |
-| GET | `/api/domains/:code/concept-kinds` | Clasificaciones del dominio + genericas |
-| GET | `/api/domains/:code/relation-types` | Tipos de relacion y su politica |
-| GET | `/api/domains/:code/relations` | Aristas vigentes (`type`, `concept`, `status`) |
-| GET | `/api/domains/:code/relations/:id` | Version vigente de una arista |
-| GET | `/api/domains/:code/relations/:id/versions` | Historia de la arista |
-| GET | `/api/domains/:code/graph` | Nodos + aristas para la vista mapa |
-| GET | `/api/domains/:code/events` | Log de eventos del grafo |
+| POST | `/api/domains` | Crea un dominio vacio. **Solo admin** |
+| GET | `/api/concepts` | Catalogo publicado (`q`, `kind`, `status`, `usedByDomain`) |
+| GET | `/api/concepts/:slug` | Version vigente, con sus fuentes y sus usos |
+| GET | `/api/concepts/:slug/versions` | Historia completa |
+| GET | `/api/concept-kinds` | Clasificaciones |
+| POST | `/api/concept-kinds` | Declara una clasificacion. **Solo admin** |
+| GET | `/api/relation-types` | Tipos de relacion y su politica |
+| GET | `/api/relations` | Aristas vigentes (`type`, `concept`, `status`) |
+| GET | `/api/relations/:id` | Version vigente de una arista |
+| GET | `/api/relations/:id/versions` | Historia de la arista |
+| GET | `/api/graph` | Nodos + aristas para la vista mapa |
+| GET | `/api/events` | Log de eventos del grafo |
+| GET | `/api/domains/:code/routes` | Rutas publicadas del dominio |
+| GET | `/api/routes/:slug` | Detalle de una ruta con bloques y conceptos |
+| POST/PATCH/PUT | `/api/routes...` | Escritura directa cerrada; las rutas cambian mediante propuestas |
 | GET | `/api/validation-rules` | Reglas de validacion activas |
 | POST | `/api/proposals` | Abre una propuesta y la valida al instante |
 | GET | `/api/proposals` | Lista propuestas (`status`, `kind`, `author`) |
 | GET | `/api/proposals/:id` | Detalle con revisiones e informe |
 | PATCH | `/api/proposals/:id` | El autor corrige el payload y se revalida |
 | POST | `/api/proposals/:id/validate` | Revalida contra el estado actual |
+| POST | `/api/proposals/:id/rebase` | Reaplica el payload sobre la version vigente y revalida |
 | POST | `/api/proposals/:id/reviews` | Aprueba / pide cambios / rechaza |
 | POST | `/api/proposals/:id/merge` | Fusiona: version + head + evento |
 
@@ -187,7 +261,7 @@ parser del cuerpo:
 | Codigo | HTTP | Cuando |
 | --- | --- | --- |
 | `bad_request` | 400 | La peticion no tiene la forma esperada |
-| `unauthorized` | 401 | Falta `X-User-Id` o no corresponde a un usuario |
+| `unauthorized` | 401 | No hay sesion, o las credenciales no valen |
 | `forbidden` | 403 | El rol no permite la accion |
 | `not_found` | 404 | El recurso no existe |
 | `conflict` | 409 | Choca con el estado actual del grafo |
@@ -204,23 +278,150 @@ acabaria tratando los errores como texto libre. Por eso hay un unico manejador
 que los serializa, y un test —`backend/test/errorContract.test.ts`— que
 comprueba la forma para cada codigo.
 
-### Autenticacion simulada
+### Rutas de aprendizaje
 
-No hay login en el MVP. Coge un id de `GET /api/users` y mandalo en la cabecera
-`X-User-Id`. El backend se lo cree, asi que **esta API no debe exponerse fuera
-de local**: cualquiera puede declararse admin.
+**Una ruta guia, no ensena.** Cada capa tiene una responsabilidad y no repite la
+de al lado:
 
-Leer es publico; escribir exige la cabecera.
+| Capa | Responde |
+| --- | --- |
+| Ruta | El recorrido: que se estudia y en que orden |
+| Bloque | Por que toca estudiar estos conceptos ahora |
+| Concepto | La explicacion tecnica, con sus fuentes y su historia |
+| Grafo | Explorar relaciones fuera de la ruta |
+
+Una ruta pertenece a un dominio y tiene `title`, `slug`, `description`, `status`
+(`draft` o `published`) y una lista ordenada de bloques. Un bloque no es una
+leccion ni un capitulo: es una introduccion editorial corta.
+
+**Los conceptos que usa no son suyos.** Son globales, y el mismo TCP aparece en
+las rutas de todas las areas que lo estudien. Lo unico que decide la ruta sobre
+cada uno es el orden, el rol (`primary` / `support`), si es imprescindible y una
+linea de `context` que responde "por que este concepto aqui". Anadirlo a una ruta
+lo enlaza: nunca lo copia.
+
+| Campo | Que es | Tope |
+| --- | --- | --- |
+| `title` | Como se llama el bloque | 180 |
+| `intro` | Texto editorial: por que abrir estos conceptos ahora | 120 palabras |
+| `concepts` | Conceptos principales y de apoyo | - |
+
+Ejemplo de bloque:
+
+```text
+#/cs/rutas/fundamentos-redes
+
+  2   Elegir como viajar
+
+  Una vez existe una forma de llegar al destino, toca decidir que
+  clase de viaje necesita la aplicacion. No todas las conversaciones
+  valoran lo mismo: algunas prefieren esperar para no perder nada;
+  otras aceptan perdidas si eso mantiene el ritmo.
+
+  CONCEPTOS PRINCIPALES
+    TCP                                         Protocolo
+    UDP                                         Protocolo
+  APOYO
+    IP                                          Protocolo
+
+```
+
+Regla editorial: si al leer el bloque el usuario ya ha aprendido el concepto,
+el bloque contiene demasiado. El usuario debe necesitar abrir los conceptos para
+aprender. La ruta solo debe preparar ese salto.
+
+No hay progreso de usuario, recomendaciones, prerrequisitos automaticos, IA,
+ramas, gamificacion, rutas personalizadas ni ejercicios corregidos. Tampoco
+La ruta completa pasa por `create_path`/`edit_path`: validacion automatica,
+revision humana y merge crean una version nueva y un evento.
+
+Al abrir un concepto desde un bloque, la ficha muestra arriba una miga de pan —
+`Fundamentos de redes › Transporte › TCP` — y nada mas. Los dos primeros saltos
+vuelven a la ruta, y el del bloque cae en el bloque exacto. Ese hilo viaja en la
+query del hash (`#/conceptos/tcp?dominio=cs&ruta=fundamentos-redes&bloque=2`),
+asi que la URL canonica del concepto sigue siendo `#/conceptos/tcp` y quitar la
+query lleva al mismo sitio. El hilo lleva tambien el dominio, porque la ruta si
+tiene uno y una ficha compartida no sabria a cual volver.
+
+La interfaz esta en la pestana **Rutas** del dominio:
+
+```text
+http://localhost:5173/#/cs/rutas
+```
+
+El seed crea la ruta publicada `fundamentos-redes`. Para editar o crear rutas,
+entra como `0x-unkwn0wn` con `phoenix-local-dev` y usa el boton **Nueva ruta** o
+**Editar**. El editor reemplaza siempre la estructura completa de bloques y valida
+que la ruta no este vacia, que ningun bloque quede sin conceptos, que cada bloque
+tenga al menos un `primary`, que un concepto no se repita dentro del mismo bloque
+y que la introduccion no supere 120 palabras.
+
+El seed incluye ocho rutas publicadas: **Fundamentos de redes**, **De una URL a
+una respuesta web**, **Como funciona un contenedor**, **Como funciona Git**,
+**De Python a un proceso**, **El viaje de un paquete**, **Web moderna y
+confianza** y **De Dockerfile a aplicacion**. Reutilizan un unico catalogo global
+de conceptos: por ejemplo, sistema de ficheros aparece en Git, Python y
+contenedores sin duplicar su contenido.
+
+El vocabulario de relaciones tambien distingue responsabilidades concretas.
+Ademas de dependencias, uso, implementacion, composicion, comparacion y sucesion,
+el grafo expresa ejecucion (`runs_on`), produccion (`produces`), encapsulado
+(`encapsulates`), proteccion (`secures`), exposicion de interfaces (`exposes`) y
+alternativas (`alternative_to`). Los tipos dirigidos declaran su inversa para
+que la interfaz pueda recorrerlos en ambos sentidos sin duplicar aristas.
+
+### Cuentas y sesiones
+
+Quien edita tiene cuenta y entra con contrasena. El servidor abre una sesion
+(una fila en `user_session`) y devuelve una cookie:
+
+- **httpOnly**: ningun script de la pagina puede leerla. Guardar el token en
+  `localStorage` lo dejaria al alcance de cualquier script inyectado.
+- **SameSite=Lax**: el navegador no la adjunta en peticiones POST nacidas en
+  otro sitio. Esa es la defensa CSRF de esta API, y por eso no hay ademas un
+  token anti-CSRF: sin cookie, la peticion falsificada llega como anonima.
+- **Secure** cuando `COOKIE_SECURE=true`. Apagado en local, donde se sirve por
+  HTTP y el navegador descartaria una cookie Secure.
+
+La sesion dura una semana y se renueva sola mientras se usa. **Salir borra la
+fila**, asi que el token deja de valer en la siguiente peticion — que es lo que
+un JWT no permitiria sin montar una lista de revocacion.
+
+Las contrasenas se guardan derivadas con **scrypt** (`node:crypto`, sin
+dependencias), con sal por contrasena y los parametros dentro del propio hash
+para poder endurecerlos sin invalidar lo ya guardado. El unico requisito es una
+longitud minima de 10 caracteres: las reglas de composicion empujan a la gente
+hacia contrasenas cortas y previsibles que ademas apunta en un papel.
+
+**No hay registro publico**: las cuentas las crea un admin con `POST /api/users`.
+El flujo de revision supone que detras de cada propuesta hay alguien conocido.
+
+Las cuentas nuevas que crea el seed entran con `phoenix-local-dev` (cambiable
+con `SEED_PASSWORD` antes de sembrar). `npm run db:reset` conserva todas las
+cuentas y sus contrasenas; **no uses la clave predeterminada en una maquina
+compartida**.
+
+Lo que **no** hay todavia, y se sabe: recuperar una contrasena olvidada por email
+(hoy se hace con `npm run set-password`, desde la maquina), verificacion de
+email, cambiar el rol de una cuenta o desactivarla por API (se desactiva poniendo
+`password_hash` a NULL, que conserva su autoria y le quita el acceso), y limite
+de intentos de login.
 
 ### El flujo, de principio a fin
 
+`-c/-b` guarda y reenvia la cookie de sesion, igual que hace un navegador:
+
 ```bash
 API=http://localhost:3001/api
-ANA=$(curl -s $API/users | grep -o '"id":"[^"]*","username":"ana"' | cut -d'"' -f4)
-CARLA=$(curl -s $API/users | grep -o '"id":"[^"]*","username":"carla"' | cut -d'"' -f4)
+
+# 0. ana entra. La cookie queda en ana.cookies.
+curl -s -c ana.cookies -X POST $API/auth/login -H 'Content-Type: application/json' \
+     -d '{"identifier":"ana","password":"phoenix-local-dev"}'
+curl -s -c carla.cookies -X POST $API/auth/login -H 'Content-Type: application/json' \
+     -d '{"identifier":"carla","password":"phoenix-local-dev"}'
 
 # 1. ana (contributor) propone un concepto nuevo. Se valida al crearse.
-P=$(curl -s -X POST $API/proposals -H 'Content-Type: application/json' -H "X-User-Id: $ANA" -d '{
+P=$(curl -s -X POST $API/proposals -H 'Content-Type: application/json' -b ana.cookies -d '{
   "kind": "create_concept",
   "payload": {
     "domain": "cs", "slug": "quic", "name": "QUIC", "kind": "protocol",
@@ -232,12 +433,12 @@ P=$(curl -s -X POST $API/proposals -H 'Content-Type: application/json' -H "X-Use
 
 # 2. carla (reviewer) aprueba. ana no podria: nadie revisa lo suyo.
 curl -s -X POST $API/proposals/$P/reviews -H 'Content-Type: application/json' \
-     -H "X-User-Id: $CARLA" -d '{"decision":"approve"}'
+     -b carla.cookies -d '{"decision":"approve"}'
 
 # 3. carla fusiona. Aqui, y solo aqui, se escribe sobre el grafo publicado.
-curl -s -X POST $API/proposals/$P/merge -H "X-User-Id: $CARLA"
+curl -s -X POST $API/proposals/$P/merge -b carla.cookies
 
-# 4. el concepto ya existe, y el evento quedo en el log
+# 4. el concepto ya existe, y el evento quedo en el log. Sin cookie: leer es publico.
 curl -s $API/domains/cs/concepts/quic
 curl -s "$API/domains/cs/events?limit=1"
 ```
@@ -246,7 +447,7 @@ curl -s "$API/domains/cs/events?limit=1"
 
 ```bash
 # 1. ana propone la arista. Se identifica por el trio, no por un UUID.
-R=$(curl -s -X POST $API/proposals -H 'Content-Type: application/json' -H "X-User-Id: $ANA" -d '{
+R=$(curl -s -X POST $API/proposals -H 'Content-Type: application/json' -b ana.cookies -d '{
   "kind": "create_relation",
   "payload": {
     "domain": "cs", "sourceSlug": "quic", "relationType": "requires", "targetSlug": "udp",
@@ -256,11 +457,11 @@ R=$(curl -s -X POST $API/proposals -H 'Content-Type: application/json' -H "X-Use
   }}' | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 curl -s -X POST $API/proposals/$R/reviews -H 'Content-Type: application/json' \
-     -H "X-User-Id: $CARLA" -d '{"decision":"approve"}'
-curl -s -X POST $API/proposals/$R/merge -H "X-User-Id: $CARLA"
+     -b carla.cookies -d '{"decision":"approve"}'
+curl -s -X POST $API/proposals/$R/merge -b carla.cookies
 
 # 2. reclasificarla: "esto es uses, no requires"
-curl -s -X POST $API/proposals -H 'Content-Type: application/json' -H "X-User-Id: $ANA" -d '{
+curl -s -X POST $API/proposals -H 'Content-Type: application/json' -b ana.cookies -d '{
   "kind": "edit_relation", "domain": "cs",
   "target": { "sourceSlug": "quic", "relationType": "requires", "targetSlug": "udp" },
   "payload": { "relationType": "uses" }}'
@@ -290,7 +491,9 @@ Comprobado con tests (`backend/test/conceptFlow.test.ts`), no solo por diseno:
 
 - Un `contributor` no puede revisar ni fusionar → **403**.
 - Nadie revisa ni fusiona su propia propuesta, **ni siendo admin** → 403.
-- Escribir sin `X-User-Id` → **401**.
+- Escribir sin sesion → **401**. Leer sin sesion → **200**: son cosas distintas
+  y se comprueban ruta a ruta en `backend/test/authFlow.test.ts`.
+- Crear o listar cuentas sin ser admin → **403**.
 - Fusionar algo que no esta aprobado → **409**.
 - Aprobar con errores de validacion → **409**. Rechazarlo si → no tiene sentido
   obligar a arreglar lo que se descarta.
@@ -301,6 +504,13 @@ Comprobado con tests (`backend/test/conceptFlow.test.ts`), no solo por diseno:
   solo informaba al revisor.
 
 ### Estados de una propuesta
+
+Cada edicion o deprecacion guarda `base_version_id`: la version vigente cuando
+el autor abrio la propuesta. La API calcula un diff legible contra esa base y
+compara la referencia con el `head` actual. Si difieren, la propuesta esta
+obsoleta y no puede aprobarse ni fusionarse. El autor puede actualizar el
+payload —lo que captura una base nueva— o usar `/rebase` para conservarlo,
+reaplicarlo explicitamente y volver a validar. Las creaciones no tienen base.
 
 ```
 open ──────────────► approved ──────► merged
@@ -361,6 +571,114 @@ cascada de reglas de grafo que no pudieron comprobarse.
 | 4 | Cardinalidad one-to-one | `relation_respects_cardinality` | error |
 | 5 | Huerfano | `relation_endpoints_usable` + `concept_deprecate_has_no_relations` | error |
 | 6 | Coherencia de dominio | `relation_domain_coherent` | error |
+
+### Relaciones entre dominios
+
+Desde la migracion `0012`, una arista **puede** unir conceptos de dos dominios
+distintos. Antes no podia: el trigger `check_relation_domain` exigia que los dos
+extremos compartieran `domain_id`, y cada dominio era un grafo incomunicado que
+obligaba a duplicar un concepto para poder decir algo sobre el desde otro sitio.
+
+La condicion que ocupa el sitio de la que se retiro:
+
+> Si los extremos pertenecen a dominios distintos, el tipo de relacion tiene que
+> ser **generico del motor** (`relation_type.domain_id IS NULL`).
+
+Un tipo propio de un dominio no significa nada fuera de el. Los genericos
+(`requires`, `uses`, `implements`...) valen en cualquier parte.
+
+El payload de `create_relation` acepta `sourceDomain` y `targetDomain`, ambos
+opcionales y con `domain` por defecto, asi que los payloads anteriores siguen
+significando exactamente lo mismo:
+
+```json
+{
+  "kind": "create_relation",
+  "payload": {
+    "domain": "sec",
+    "sourceSlug": "ataque-mitm",
+    "relationType": "requires",
+    "targetSlug": "tcp",
+    "targetDomain": "cs"
+  }
+}
+```
+
+Efectos que conviene conocer:
+
+- El merge **bloquea los dos dominios** y deja **un `graph_event` en cada uno**,
+  con su propia numeracion densa. Cada dominio sigue siendo reconstruible desde
+  su propio log.
+- El listado y el mapa de un dominio incluyen las aristas que salen de el. En el
+  mapa, el concepto del otro extremo aparece como **nodo frontera**: hueco y con
+  borde punteado.
+- La identidad de un nodo en el grafo pasa a ser `dominio/slug`.
+
+**Hueco conocido:** la unicidad de slug sigue siendo `(domain_id, slug)`, asi que
+`cs/tcp` y `sec/tcp` pueden coexistir como dos conceptos distintos. Sin jerarquia
+de dominios no hay ambito en el que imponer unicidad global, de modo que el
+principio 1 depende aqui de la disciplina editorial y no de un indice.
+
+### Crear un dominio nuevo
+
+Un dominio y sus clasificaciones **no pasan por el flujo de propuestas**: una
+propuesta se valida *contra* un dominio, asi que el dominio tiene que existir
+antes de que haya nada que proponer. Se dan de alta por administracion, igual
+que las cuentas. Leerlos sigue siendo publico.
+
+Desde la interfaz, como admin: **Administracion › Dominios**
+(<http://localhost:5173/#/cs/admin/dominios>). Las dos mitades estan en la misma
+pantalla a proposito — un concepto no se puede publicar sin clasificacion, asi
+que separarlas dejaria al admin con un dominio a medias sin decirle por que.
+
+Un dominio nuevo **hereda cuatro clasificaciones genericas** del motor —
+`abstract_concept`, `protocol`, `algorithm` y `tool`— y todos los tipos de
+relacion genericos. Con eso ya puede publicar y conectarse con los dominios que
+existan; lo que declara son las categorias que solo tienen sentido en el
+(`vulnerability`, `attack`...). El reparto entre genericas y propias se decidio
+en la migracion `0013`, que razona por que `operating_system` y `language` se
+quedaron en `cs`.
+
+Cuando hay mas de un dominio aparece un **selector en la cabecera**. Cambiar de
+dominio lleva al indice del nuevo y no a la misma vista: un slug de concepto no
+significa nada en otro dominio.
+
+Lo mismo por API:
+
+```bash
+# 1. Entra como admin y guarda la cookie de sesion
+curl -c cookies.txt -X POST http://localhost:3001/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"identifier":"0x-unkwn0wn","password":"phoenix-local-dev"}'
+
+# 2. El dominio
+curl -b cookies.txt -X POST http://localhost:3001/api/domains \
+  -H 'Content-Type: application/json' \
+  -d '{"code":"sec","name":"Ciberseguridad"}'
+
+# 3. Las clasificaciones que sean SUYAS. Las genericas del motor
+#    (abstract_concept, protocol, algorithm, tool) ya las hereda
+for k in '{"code":"vulnerability","label":"Vulnerabilidad"}' \
+         '{"code":"attack","label":"Ataque"}' \
+         '{"code":"security_control","label":"Control de seguridad"}'; do
+  curl -b cookies.txt -X POST http://localhost:3001/api/domains/sec/concept-kinds \
+    -H 'Content-Type: application/json' -d "$k"
+done
+```
+
+A partir de ahi el dominio esta vivo en <http://localhost:5173/#/sec> y todo lo
+demas es el flujo normal: se proponen conceptos, se revisan y se fusionan. El
+dominio nuevo **hereda todos los tipos de relacion genericos** del motor, asi que
+puede conectarse con `cs` desde el primer dia — el desplegable "Dominio del
+destino" aparece solo en el formulario de conectar en cuanto existe mas de un
+dominio.
+
+Dos cosas que no hay, y son deliberadas: un dominio **no se borra ni se
+renombra** (su codigo es la URL publica de todos sus conceptos, y otros dominios
+pueden tener aristas apuntando dentro), y no hay endpoint para crear **tipos de
+relacion propios** de un dominio: los genericos cubren el caso, y un tipo propio
+no puede cruzar dominios, asi que declararlo es una decision de modelado que
+conviene acordar antes y no una de fontaneria.
 
 **Las reglas 3 y 4 son las unicas sin ninguna red en la base de datos.** Nada en
 el DDL impide un ciclo ni una violacion de one-to-one; solo existen aqui. Las
@@ -460,12 +778,16 @@ Tres vistas sobre la misma fuente de datos, en <http://localhost:5173>.
 | `#/cs` | Portada del dominio: cifras y log de eventos |
 | `#/cs/tcp` | Vista articulo de un concepto |
 | `#/cs/mapa` | Mapa interactivo del grafo |
+| `#/cs/rutas` | Rutas publicadas del dominio |
+| `#/cs/rutas/fundamentos-redes` | Una ruta: sus bloques y transiciones |
 | `#/cs/propuestas` | Todas las propuestas, filtrables por estado |
 | `#/cs/propuestas/<id>` | Detalle: informe de validacion, payload, revision |
 | `#/cs/nuevo` | Proponer un concepto |
 | `#/cs/tcp/editar` | Proponer una edicion |
 | `#/cs/tcp/conectar` | Conectar con otro concepto |
 | `#/cs/tcp/deprecar` | Proponer deprecarlo |
+| `#/cs/admin/usuarios` | Cuentas y roles. **Solo admin** |
+| `#/cs/admin/dominios` | Dominios y sus clasificaciones. **Solo admin** |
 
 Las rutas siguen la identidad publica del modelo: `#/cs/tcp` usa el slug estable
 del concepto, que es fijo de por vida.
@@ -520,15 +842,30 @@ ip -> http -> tcp -> ip.
 
 Igual con la lista de aristas que hay que deprecar antes de retirar un concepto.
 
-### El selector de usuario
+### Lo que ve quien no ha entrado
 
-Manda `X-User-Id` en cada peticion, y de el depende lo que se puede hacer:
+La vista anonima no es una version recortada: es la plataforma entera menos las
+acciones. Se lee el articulo completo — conexiones, fuentes, historia —, el mapa
+y **las propuestas, con su informe de validacion y quien las reviso**. Eso
+ultimo a proposito: el principio 3 dice que nada se publica sin revision, y esa
+afirmacion solo es creible si se puede comprobar desde fuera, como en un PR
+publico.
+
+Lo que desaparece sin sesion, no se deshabilita: proponer un concepto, editar,
+conectar, deprecar, reclasificar y retirar una arista, y los botones de revisar,
+fusionar y revalidar. Quien llegue por URL a `#/cs/tcp/editar` recibe una nota
+explicando que hace falta cuenta; la ruta no se redirige, para que entrar y
+volver siga funcionando.
+
+### Que puede cada rol
 
 | Usuario | Puede |
 | --- | --- |
-| `ana`, `bruno` (contribuyen) | Abrir propuestas |
+| sin cuenta | Leer el estado vigente del grafo |
+| con cuenta | Consultar propuestas, revisiones, validaciones e historia |
+| `ana`, `bruno` (contribuyen) | Ademas abrir propuestas |
 | `carla` (revisa) | Ademas revisar y fusionar |
-| `0x-unkwn0wn` (admin) | Todo, salvo revisar lo suyo |
+| `0x-unkwn0wn` (admin) | Todo, salvo revisar lo suyo. Crea cuentas |
 
 **Los permisos no se calculan en el cliente.** El servidor devuelve `canReview`,
 `canMerge` y `canEditPayload` ya resueltos, y la interfaz obedece. Replicar las
@@ -568,8 +905,9 @@ llevan `payload.origin = "seed"`. Es la unica forma de distinguir el punto de
 partida de lo que se anada despues, porque ambos viven en las mismas tablas:
 el grafo evoluciona **desde** el seed, no junto a el.
 
-Usuarios de prueba (no hay login real en el MVP; el frontend elegira "actuar
-como" uno de ellos y lo enviara en la cabecera `X-User-Id`):
+Cuentas de prueba. Las cuatro entran con la misma contrasena,
+**`phoenix-local-dev`** (o la de `SEED_PASSWORD`), que es lo que se quiere de
+unas cuentas de prueba y exactamente lo que no se quiere fuera de local:
 
 | Usuario | Rol |
 | --- | --- |
