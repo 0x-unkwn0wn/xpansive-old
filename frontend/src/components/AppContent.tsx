@@ -31,6 +31,7 @@ interface Props {
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
   onUserUpdated: (user: User) => void;
+  onSignedOut: () => void;
   onDomainsChanged: () => void;
 }
 
@@ -75,7 +76,7 @@ function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
     case "route-editor": return <RouteEditorView domain={route.domain} slug={route.slug} />;
     case "users": return <><AdminTabs view="users" /><UserAdminView actingUserId={user!.id} /></>;
     case "domains": return <><AdminTabs view="domains" /><DomainAdminView onDomainsChanged={props.onDomainsChanged} /></>;
-    case "profile": return <ProfileView user={user!} onUpdated={props.onUserUpdated} />;
+    case "profile": return <ProfileView user={user!} onUpdated={props.onUserUpdated} onSignedOut={props.onSignedOut} />;
     case "propose": return <ProposeView kind={route.kind} slug={route.slug} actingUser={user ?? null} />;
     case "propose-relation": return <ProposeView kind={route.kind} slug={null} triple={route.triple} actingUser={user ?? null} />;
     default: return <OverviewView canViewHistory={canEdit} domains={props.domains} />;

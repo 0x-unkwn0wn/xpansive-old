@@ -89,30 +89,12 @@ export async function logIn(
   return { user: { id, username, email, role, bio }, session: await createSession(id, db) };
 }
 
-/**
- * Cambio de contrasena por su propio dueno. Exige la actual: una sesion robada no
- * debe poder quedarse con la cuenta, y sin este paso bastaria con estar dentro.
- *
- * Al terminar cierra TODAS las sesiones, incluida la que hizo el cambio. Si la
- * contrasena se cambia porque alguien mas la sabia, dejar vivas sus sesiones
- * vaciaria el gesto; que quien lo hace tenga que volver a entrar es el precio.
- */
+/** Cambio autorizado por la sesion vigente; al terminar cierra TODAS las sesiones. */
 export async function changeOwnPassword(
   user: CurrentUser,
-  currentPassword: string,
   newPassword: string,
   db: Kysely<Database> = defaultDb,
 ): Promise<void> {
-  const row = await db
-    .selectFrom("app_user")
-    .select("password_hash")
-    .where("id", "=", user.id)
-    .executeTakeFirst();
-
-  if (row === undefined || !(await verifyPassword(currentPassword, row.password_hash))) {
-    throw new UnauthorizedError("La contrasena actual no es correcta.");
-  }
-
   assertPasswordAcceptable(newPassword);
 
   const passwordHash = await hashPassword(newPassword);

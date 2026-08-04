@@ -92,6 +92,7 @@ export function App() {
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebar={toggleSidebar}
         onUserUpdated={setUser}
+        onSignedOut={() => setUser(null)}
         onDomainsChanged={loadDomains}
       />
     </div>

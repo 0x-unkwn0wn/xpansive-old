@@ -399,19 +399,13 @@ describe("cuentas", () => {
 });
 
 describe("cambiar la contrasena", () => {
-  it("exige la actual, y cierra todas las sesiones abiertas", async () => {
+  it("usa la sesion vigente y cierra todas las sesiones abiertas", async () => {
     const first = cookieFrom(await login("autor"));
     const second = cookieFrom(await login("autor"));
 
-    const wrong = await call("POST", "/api/auth/password", {
-      cookie: first,
-      body: { currentPassword: "no-es-esta", newPassword: "otra-contrasena-larga" },
-    });
-    expect(wrong.status).toBe(401);
-
     const changed = await call("POST", "/api/auth/password", {
       cookie: first,
-      body: { currentPassword: TEST_PASSWORD, newPassword: "otra-contrasena-larga" },
+      body: { newPassword: "otra-contrasena-larga" },
     });
     expect(changed.status).toBe(204);
 
@@ -444,7 +438,7 @@ describe("cambiar la contrasena", () => {
     try {
       const result = await call("POST", "/api/auth/password", {
         cookie,
-        body: { currentPassword: TEST_PASSWORD, newPassword: "otra-contrasena-larga" },
+        body: { newPassword: "otra-contrasena-larga" },
       });
       expect(result.status).toBe(500);
     } finally {

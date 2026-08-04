@@ -513,7 +513,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           tags: ["sesion"],
           summary: "Cambia tu propia contrasena.",
           description:
-            "Exige la actual: una sesion robada no debe poder quedarse con la cuenta. " +
+            "La sesion vigente autoriza el cambio, sin pedir la contrasena anterior. " +
             "Al terminar cierra TODAS las sesiones, incluida la que hizo el cambio.",
           security: [{ session: [] }],
           requestBody: {
@@ -522,9 +522,8 @@ export function buildOpenApiDocument(): Record<string, unknown> {
               "application/json": {
                 schema: {
                   type: "object",
-                  required: ["currentPassword", "newPassword"],
+                  required: ["newPassword"],
                   properties: {
-                    currentPassword: { type: "string", format: "password" },
                     newPassword: { type: "string", format: "password", minLength: 10 },
                   },
                 },

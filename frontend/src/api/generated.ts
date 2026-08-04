@@ -249,7 +249,7 @@ export interface paths {
         put?: never;
         /**
          * Cambia tu propia contrasena.
-         * @description Exige la actual: una sesion robada no debe poder quedarse con la cuenta. Al terminar cierra TODAS las sesiones, incluida la que hizo el cambio.
+         * @description La sesion vigente autoriza el cambio, sin pedir la contrasena anterior. Al terminar cierra TODAS las sesiones, incluida la que hizo el cambio.
          */
         post: {
             parameters: {
@@ -261,8 +261,6 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** Format: password */
-                        currentPassword: string;
                         /** Format: password */
                         newPassword: string;
                     };
