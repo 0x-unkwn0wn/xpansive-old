@@ -190,8 +190,8 @@ export const api = {
 
   logout: () => request<void>("POST", "/auth/logout"),
 
-  changePassword: (currentPassword: string, newPassword: string) =>
-    request<void>("POST", "/auth/password", { currentPassword, newPassword }),
+  changePassword: (newPassword: string) =>
+    request<void>("POST", "/auth/password", { newPassword }),
 
   updateProfile: (body: { username?: string; email?: string; bio?: string }) =>
     request<User>("PATCH", "/auth/profile", body),

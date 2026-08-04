@@ -146,11 +146,10 @@ authRouter.post(
   handler(async (req, res) => {
     const actor = requireUser(req);
     const body = asObject(req.body, "body");
-    rejectUnknownKeys(body, ["currentPassword", "newPassword"], "body");
+    rejectUnknownKeys(body, ["newPassword"], "body");
 
     await changeOwnPassword(
       actor,
-      requireString(body, "currentPassword", { max: 500 }),
       requireString(body, "newPassword", { max: 500 }),
     );
 

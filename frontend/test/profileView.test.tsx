@@ -21,7 +21,7 @@ describe("ProfileView", () => {
     vi.spyOn(api, "updateProfile").mockResolvedValue(updated);
     const onUpdated = vi.fn();
     const interaction = userEvent.setup();
-    render(<ProfileView user={user} onUpdated={onUpdated} />);
+    render(<ProfileView user={user} onUpdated={onUpdated} onSignedOut={vi.fn()} />);
 
     const username = screen.getByLabelText(/Nombre de usuario/);
     const bio = screen.getByLabelText(/Biografía/);
@@ -45,7 +45,7 @@ describe("ProfileView", () => {
       new ApiError(409, "conflict", "Ese nombre de usuario ya existe."),
     );
     const interaction = userEvent.setup();
-    render(<ProfileView user={user} onUpdated={vi.fn()} />);
+    render(<ProfileView user={user} onUpdated={vi.fn()} onSignedOut={vi.fn()} />);
 
     await interaction.click(screen.getByRole("button", { name: "Guardar perfil" }));
 
@@ -53,5 +53,19 @@ describe("ProfileView", () => {
       "Ese nombre de usuario ya existe.",
     );
     expect(screen.getByLabelText(/Nombre de usuario/)).toHaveValue("autor");
+  });
+
+  it("cambia la contraseña y cierra la sesión local", async () => {
+    vi.spyOn(api, "changePassword").mockResolvedValue(undefined);
+    const onSignedOut = vi.fn();
+    const interaction = userEvent.setup();
+    render(<ProfileView user={user} onUpdated={vi.fn()} onSignedOut={onSignedOut} />);
+
+    await interaction.type(screen.getByLabelText(/^Contraseña nueva/), "contrasena-nueva");
+    await interaction.type(screen.getByLabelText("Confirmar contraseña nueva"), "contrasena-nueva");
+    await interaction.click(screen.getByRole("button", { name: "Cambiar contraseña" }));
+
+    expect(api.changePassword).toHaveBeenCalledWith("contrasena-nueva");
+    expect(onSignedOut).toHaveBeenCalledOnce();
   });
 });

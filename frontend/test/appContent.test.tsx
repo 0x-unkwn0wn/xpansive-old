@@ -14,6 +14,7 @@ function renderRoute(route: Route, user: null | undefined) {
       sidebarCollapsed={false}
       onToggleSidebar={vi.fn()}
       onUserUpdated={vi.fn()}
+      onSignedOut={vi.fn()}
       onDomainsChanged={vi.fn()}
     />,
   );
