@@ -63,7 +63,7 @@ export function createApp(): express.Express {
 
   app.get("/", (_req, res) => {
     res.json({
-      name: "Phoenix-Knowledge API",
+      name: "XPanse API",
       docs: "/api/openapi.json",
       health: "/api/health",
     });

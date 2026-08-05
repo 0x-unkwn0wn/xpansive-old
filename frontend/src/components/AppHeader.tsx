@@ -20,8 +20,8 @@ export function AppHeader({ route, routesDomain, domains, user, onSignedIn, onSi
   return (
     <header className="topbar">
       <a className="wordmark" href={hrefFor({ view: "index" })}>
-        Phoenix<span className="dot">·</span>
-        <span className="wordmark-tail">Knowledge</span>
+        <img className="wordmark-symbol" src="/brand/xpanse-mark.svg" alt="" />
+        XPanse
       </a>
       <span className="topbar-divider" aria-hidden="true" />
       <nav className="topbar-nav" aria-label="Vistas">

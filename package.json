@@ -1,8 +1,10 @@
 {
-  "name": "phoenix-knowledge",
+  "name": "xpanse",
   "private": true,
   "version": "0.1.0",
   "description": "Plataforma colaborativa para modelar, verificar y explorar conocimiento tecnico como un grafo de conceptos",
+  "homepage": "https://xpanse.org",
+  "keywords": ["xpanse", "knowledge-graph", "technical-knowledge", "learning-paths"],
   "workspaces": [
     "backend",
     "frontend"

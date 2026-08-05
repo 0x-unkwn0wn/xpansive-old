@@ -1,5 +1,6 @@
 {
-  "name": "@phoenix/frontend",
+  "name": "@xpanse/frontend",
+  "description": "Interfaz web de XPanse",
   "private": true,
   "version": "0.1.0",
   "type": "module",

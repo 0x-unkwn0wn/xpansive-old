@@ -337,7 +337,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
   return {
     openapi: "3.1.0",
     info: {
-      title: "Phoenix-Knowledge API",
+      title: "XPanse API",
       version: "0.7.0",
       description:
         "Motor de conocimiento: conceptos con identidad estable, versionado " +
