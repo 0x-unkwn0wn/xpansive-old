@@ -1,4 +1,4 @@
-# Phoenix-Knowledge
+# XPanse
 
 Plataforma colaborativa para modelar, verificar y explorar el conocimiento
 tecnico (informatica) como un grafo de conceptos interconectados.
@@ -92,7 +92,7 @@ justificarlo antes: el MVP debe ser simple de leer y de extender.
 ## Estructura
 
 ```
-phoenix-knowledge/
+xpanse/
 ├── backend/
 │   ├── src/
 │   │   ├── engine/        # capa generica: identidad, version, proposal, review, validation

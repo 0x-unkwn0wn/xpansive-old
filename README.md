@@ -1,4 +1,4 @@
-# Phoenix-Knowledge
+# XPanse
 
 Plataforma colaborativa para modelar, verificar y explorar el conocimiento
 tecnico como un grafo de conceptos interconectados.
@@ -139,7 +139,7 @@ sigue pasando las reglas de validacion del motor.
 ## Estructura
 
 ```
-phoenix-knowledge/
+xpanse/
 ├── backend/
 │   └── src/
 │       ├── engine/      # motor genérico: identidad, versión, propuesta, revisión, rutas
