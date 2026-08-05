@@ -1,5 +1,5 @@
 /*
- * Phoenix-Knowledge — sistema visual.
+ * XPanse — sistema visual.
  *
  * Direccion: plano tecnico. El fondo es un fondo marino profundo con una sola
  * luz difusa cayendo desde arriba, como la de un flexo sobre una mesa de dibujo.
@@ -185,6 +185,9 @@ button {
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
   font-family: var(--display);
   font-size: 0.92rem;
   font-weight: 600;
@@ -220,6 +223,11 @@ button {
   text-decoration: none;
   color: var(--ink-dim);
   border-bottom: 2px solid transparent;
+}
+
+.wordmark-symbol {
+  width: 1.55rem;
+  height: 1.55rem;
 }
 
 .navlink:hover {
@@ -1408,10 +1416,9 @@ button {
     letter-spacing: 0.08em;
   }
 
-  /* En movil la marca se queda en "PHOENIX·": el nombre completo cuesta 90px
-     que hacen falta para que quepan la navegacion y el selector. */
-  .wordmark-tail {
-    display: none;
+  .wordmark-symbol {
+    width: 1.35rem;
+    height: 1.35rem;
   }
 
   .navlink {
