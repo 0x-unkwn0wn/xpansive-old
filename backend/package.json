@@ -1,6 +1,6 @@
 {
-  "name": "@xpanse/backend",
-  "description": "API de XPanse para conocimiento tecnico conectado",
+  "name": "@xpansive/backend",
+  "description": "API de Xpansive para conocimiento tecnico conectado",
   "private": true,
   "version": "0.1.0",
   "type": "module",

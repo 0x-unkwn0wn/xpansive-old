@@ -1,10 +1,10 @@
-# Informe de rebranding a XPanse
+# Informe de rebranding a Xpansive
 
 Fecha: 5 de agosto de 2026
 
 ## Alcance realizado
 
-El producto pasa a identificarse públicamente como **XPanse**, con dominio oficial **xpanse.org**. Se conservaron la arquitectura, la lógica de negocio, las APIs y los contratos existentes.
+El producto pasa a identificarse públicamente como **Xpansive**, con dominio oficial **xpansive.org**. Se conservaron la arquitectura, la lógica de negocio, las APIs y los contratos existentes.
 
 ## Archivos modificados
 
@@ -12,26 +12,26 @@ El producto pasa a identificarse públicamente como **XPanse**, con dominio ofic
 - Identidad de la API: `backend/src/api/app.ts`, `backend/src/api/openapi.ts`.
 - Interfaz y contenido: `frontend/src/components/AppHeader.tsx`, `frontend/src/views/OverviewView.tsx`, `frontend/src/styles.css`.
 - Metadatos web y SEO: `frontend/index.html`, `frontend/public/site.webmanifest`, `frontend/public/robots.txt`, `frontend/public/sitemap.xml`.
-- Configuración pública: `.env.production.example` usa `https://xpanse.org` como origen oficial.
+- Configuración pública: `.env.production.example` usa `https://xpansive.org` como origen oficial.
 - Documentación: `README.md`, `CLAUDE.md` y este informe.
 
 ## Recursos gráficos oficiales nuevos
 
-- `frontend/public/brand/xpanse-mark.svg`: isotipo maestro en SVG.
+- `frontend/public/brand/xpansive-mark.svg`: isotipo maestro en SVG.
 - `frontend/public/favicon.svg` y `frontend/public/favicon.ico`: favicon moderno y compatible.
 - `frontend/public/icons/icon-192.png` y `icon-512.png`: iconos PWA.
 - `frontend/public/icons/icon-maskable-512.png`: icono PWA con zona segura.
 - `frontend/public/icons/apple-touch-icon.png`: icono para dispositivos Apple.
-- `frontend/public/social/xpanse-og.png`: tarjeta Open Graph/Twitter de 1200 × 630 px.
+- `frontend/public/social/xpansive-og.png`: tarjeta Open Graph/Twitter de 1200 × 630 px.
 
 El isotipo muestra un nodo central y conexiones que se expanden en cuatro direcciones, con conexiones diagonales secundarias. Usa la paleta cian/menta existente y no se construye como dos trazos negros diagonales, por lo que mantiene una identidad distinta de X/Twitter.
 
 ## Referencias sustituidas
 
 - `Phoenix-Knowledge` en títulos, cabecera, portada, documentación y comentarios de identidad visual.
-- Nombre y ámbito de los paquetes privados: `xpanse`, `@xpanse/backend` y `@xpanse/frontend`.
-- Nombre mostrado por la API y su documento OpenAPI: `XPanse API`.
-- URL pública anterior/de ejemplo por `https://xpanse.org`.
+- Nombre y ámbito de los paquetes privados: `xpansive`, `@xpansive/backend` y `@xpansive/frontend`.
+- Nombre mostrado por la API y su documento OpenAPI: `Xpansive API`.
+- URL pública anterior/de ejemplo por `https://xpansive.org`.
 - Metadatos `title`, descripción, keywords, canonical, Open Graph, Twitter Card, PWA, Apple y datos estructurados `WebSite`.
 
 ## Elementos conservados por compatibilidad

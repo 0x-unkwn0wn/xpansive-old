@@ -1,4 +1,4 @@
-# XPanse
+# Xpansive
 
 Plataforma colaborativa para modelar, verificar y explorar el conocimiento
 tecnico como un grafo de conceptos interconectados.

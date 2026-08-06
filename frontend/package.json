@@ -1,6 +1,6 @@
 {
-  "name": "@xpanse/frontend",
-  "description": "Interfaz web de XPanse",
+  "name": "@xpansive/frontend",
+  "description": "Interfaz web de Xpansive",
   "private": true,
   "version": "0.1.0",
   "type": "module",
