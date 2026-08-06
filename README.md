@@ -35,12 +35,15 @@ que proponga cambiar el contenido. Proponer, revisar y fusionar exigen entrar.
 ## Arranque local
 
 ```bash
-npm install                # instala backend y frontend (workspaces)
-cp .env.example .env       # DATABASE_URL y PORT
+npm ci                     # instala backend y frontend desde el lockfile
 npm run db:up              # levanta Postgres en 127.0.0.1:5433
 npm run migrate            # aplica db/migrations/*.sql
 npm run seed               # siembra el dominio cs (solo si la base esta vacia)
 ```
+
+`.env.development` ya contiene los valores locales seguros. Crea un `.env`
+ignorado sólo si necesitas sobrescribirlos. La guía completa de variables,
+Docker, producción y CI está en [docs/deployment.md](docs/deployment.md).
 
 > `npm run seed` **nunca destruye nada**. Si el catalogo principal ya existe lo
 > conserva; ademas restaura de forma aditiva el dominio editorial `sec` y las

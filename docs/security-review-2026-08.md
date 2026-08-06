@@ -229,8 +229,7 @@ la conexión viene de una fuente declarada. Si el túnel deja de estar en la red
 interna, el fallo pasa a ser *perder* la IP original, no *confiar* en una
 inventada.
 
-Anotado también en `.env.production.example`, junto a la variable que lo
-sostiene.
+Anotado también en `docs/deployment.md`, junto a la variable que lo sostiene.
 
 ---
 

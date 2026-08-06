@@ -12,7 +12,7 @@ El producto pasa a identificarse públicamente como **Xpansive**, con dominio of
 - Identidad de la API: `backend/src/api/app.ts`, `backend/src/api/openapi.ts`.
 - Interfaz y contenido: `frontend/src/components/AppHeader.tsx`, `frontend/src/views/OverviewView.tsx`, `frontend/src/styles.css`.
 - Metadatos web y SEO: `frontend/index.html`, `frontend/public/site.webmanifest`, `frontend/public/robots.txt`, `frontend/public/sitemap.xml`.
-- Configuración pública: `.env.production.example` usa `https://xpansive.org` como origen oficial.
+- Configuración pública: la documentación de despliegue usa `https://xpansive.org` como origen oficial.
 - Documentación: `README.md`, `CLAUDE.md` y este informe.
 
 ## Recursos gráficos oficiales nuevos
