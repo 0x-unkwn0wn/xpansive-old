@@ -47,13 +47,19 @@ authRouter.post(
     const limiter = req.app.locals.loginRateLimiter as LoginRateLimiter;
     const ip = req.ip ?? req.socket.remoteAddress ?? "unknown";
 
-    limiter.assertAllowed(ip, identifier);
+    // Solo el cubo de IP se consulta antes: corta al que insiste sin hacerle
+    // pagar un scrypt. El del identificador se mira despues del fallo, para que
+    // llenarlo no sirva para dejar fuera a quien si sabe su contrasena.
+    limiter.assertIpAllowed(ip);
 
     let result;
     try {
       result = await logIn(identifier, password);
     } catch (error) {
-      if (error instanceof UnauthorizedError) limiter.recordFailure(ip, identifier);
+      if (error instanceof UnauthorizedError) {
+        limiter.recordFailure(ip, identifier);
+        limiter.assertIdentifierAllowed(identifier);
+      }
       throw error;
     }
     limiter.recordSuccess(identifier);

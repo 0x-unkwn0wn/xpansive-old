@@ -17,7 +17,7 @@ describe("proteccion del login", () => {
     guard.recordFailure("ip-1", " Autor ");
     guard.recordFailure("ip-2", "AUTOR");
 
-    expect(() => guard.assertAllowed("ip-3", "autor")).toThrow(TooManyRequestsError);
+    expect(() => guard.assertIdentifierAllowed("autor")).toThrow(TooManyRequestsError);
   });
 
   it("bloquea una IP que prueba identificadores distintos", () => {
@@ -26,7 +26,7 @@ describe("proteccion del login", () => {
       guard.recordFailure("ip-1", identifier);
     }
 
-    expect(() => guard.assertAllowed("ip-1", "cuatro")).toThrow(TooManyRequestsError);
+    expect(() => guard.assertIpAllowed("ip-1")).toThrow(TooManyRequestsError);
   });
 
   it("un acceso correcto limpia el contador de esa cuenta", () => {
@@ -35,7 +35,7 @@ describe("proteccion del login", () => {
     guard.recordFailure("ip-2", "autor");
     guard.recordSuccess("AUTOR");
 
-    expect(() => guard.assertAllowed("ip-3", "autor")).not.toThrow();
+    expect(() => guard.assertIdentifierAllowed("autor")).not.toThrow();
   });
 
   it("permite volver a intentar al terminar la ventana", () => {
@@ -45,6 +45,33 @@ describe("proteccion del login", () => {
     guard.recordFailure("ip-2", "autor");
     now = 11_001;
 
-    expect(() => guard.assertAllowed("ip-3", "autor")).not.toThrow();
+    expect(() => guard.assertIdentifierAllowed("autor")).not.toThrow();
+  });
+
+  /**
+   * La razon de existir de la separacion en dos comprobaciones. El cubo de una
+   * cuenta lleno NO impide seguir intentando: eso lo decide el acierto, que
+   * ocurre antes de que nadie mire este cubo. Si esto dejara de cumplirse,
+   * cualquiera podria dejar fuera a cualquiera con diez peticiones.
+   */
+  it("un identificador saturado no bloquea la comprobacion previa de IP", () => {
+    const guard = limiter(() => 1_000);
+    guard.recordFailure("ip-1", "victima");
+    guard.recordFailure("ip-2", "victima");
+
+    // La peticion de la persona legitima llega desde una IP limpia: pasa la
+    // unica comprobacion que se hace antes de verificar la contrasena.
+    expect(() => guard.assertIpAllowed("ip-victima")).not.toThrow();
+  });
+
+  it("la IP se agota contando fallos de cuentas distintas, no de una sola", () => {
+    const guard = limiter(() => 1_000);
+    guard.recordFailure("ip-1", "uno");
+    guard.recordFailure("ip-1", "dos");
+
+    expect(() => guard.assertIpAllowed("ip-1")).not.toThrow();
+
+    guard.recordFailure("ip-1", "tres");
+    expect(() => guard.assertIpAllowed("ip-1")).toThrow(TooManyRequestsError);
   });
 });
