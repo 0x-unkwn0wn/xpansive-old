@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, describeError } from "../api/client.js";
 import type { UserAccount, UserRole } from "../api/types.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
+import { useI18n } from "../i18n.js";
 
 const ROLE_LABEL: Record<UserRole, string> = {
   contributor: "Contributor",
@@ -97,6 +98,16 @@ function PasswordModal({ user, activating, onClose, onSaved }: {
 }
 
 export function UserAdminView({ actingUserId }: { actingUserId: string }) {
+  const { locale } = useI18n();
+  const heading = locale === "en" ? {
+    admin: "Administration", title: "Users", description: "Manage who can sign in and what permissions they have.", summary: "Account summary",
+    accounts: "accounts", active: "active", archived: "archived", directory: "Directory", existing: "Existing accounts",
+    newAccount: "New account", grant: "Grant access", grantDescription: "The person can sign in immediately using the initial password.",
+  } : {
+    admin: "Administración", title: "Usuarios", description: "Gestiona quién puede entrar y qué permisos tiene.", summary: "Resumen de cuentas",
+    accounts: "cuentas", active: "activas", archived: "archivadas", directory: "Directorio", existing: "Cuentas existentes",
+    newAccount: "Nueva cuenta", grant: "Dar acceso", grantDescription: "La persona podrá iniciar sesión inmediatamente con la contraseña inicial.",
+  };
   const [users, setUsers] = useState<UserAccount[] | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [username, setUsername] = useState("");
@@ -106,6 +117,7 @@ export function UserAdminView({ actingUserId }: { actingUserId: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [directoryFilter, setDirectoryFilter] = useState<"active" | "archived">("active");
   const [passwordTarget, setPasswordTarget] = useState<{ user: UserAccount; activating: boolean } | null>(null);
 
   useEffect(() => {
@@ -154,23 +166,38 @@ export function UserAdminView({ actingUserId }: { actingUserId: string }) {
     setPasswordTarget({ user, activating: false });
   }
 
+  async function toggleArchived(user: UserAccount): Promise<void> {
+    setActionError(null); setMessage(null);
+    if (!user.archived && !window.confirm(`¿Archivar «${user.username}» y cerrar sus sesiones?`)) return;
+    try {
+      const updated = await api.updateUser(user.id, { archived: !user.archived });
+      replace(updated);
+      setMessage(updated.archived
+        ? `Cuenta «${user.username}» archivada.`
+        : `Cuenta «${user.username}» restaurada.`);
+    } catch (cause) { setActionError(describeError(cause)); }
+  }
+
   if (loadError !== null) return <ErrorNotice title="No se pudieron cargar las cuentas" cause={loadError} />;
   if (users === null) return <p className="loading">Cargando cuentas…</p>;
 
-  const activeUsers = users.filter((user) => user.canSignIn).length;
-  const adminUsers = users.filter((user) => user.role === "admin").length;
+  const activeUsers = users.filter((user) => !user.archived && user.canSignIn).length;
+  const archivedUsers = users.filter((user) => user.archived).length;
+  const adminUsers = users.filter((user) => !user.archived && user.role === "admin").length;
+  const visibleUsers = users.filter((user) => user.archived === (directoryFilter === "archived"));
 
   return (
     <section className="user-admin">
       <div className="page-heading">
         <div>
-          <span className="eyebrow">Administración</span>
-          <h1>Usuarios</h1>
-          <p>Gestiona quién puede entrar y qué permisos tiene.</p>
+          <span className="eyebrow">{heading.admin}</span>
+          <h1>{heading.title}</h1>
+          <p>{heading.description}</p>
         </div>
-        <div className="user-stats" aria-label="Resumen de cuentas">
-          <span><strong>{users.length}</strong> cuentas</span>
-          <span><strong>{activeUsers}</strong> activas</span>
+        <div className="user-stats" aria-label={heading.summary}>
+          <span><strong>{users.length}</strong> {heading.accounts}</span>
+          <span><strong>{activeUsers}</strong> {heading.active}</span>
+          <span><strong>{archivedUsers}</strong> {heading.archived}</span>
           <span><strong>{adminUsers}</strong> admin</span>
         </div>
       </div>
@@ -179,29 +206,36 @@ export function UserAdminView({ actingUserId }: { actingUserId: string }) {
       {message !== null && <p className="form-message is-success" role="status">{message}</p>}
 
       <div className="admin-section-heading">
-        <div><span className="eyebrow">Directorio</span><h2>Cuentas existentes</h2></div>
-        <span>{users.length} en total</span>
+        <div><span className="eyebrow">{heading.directory}</span><h2>{heading.existing}</h2></div>
+        <div className="directory-filters" role="group" aria-label="Filtrar cuentas">
+          <button type="button" className={`button is-quiet${directoryFilter === "active" ? " is-selected" : ""}`} onClick={() => setDirectoryFilter("active")}>Activas</button>
+          <button type="button" className={`button is-quiet${directoryFilter === "archived" ? " is-selected" : ""}`} onClick={() => setDirectoryFilter("archived")}>Archivadas ({archivedUsers})</button>
+        </div>
       </div>
       <div className="user-list">
-        {users.map((user) => (
+        {visibleUsers.map((user) => {
+          const canManage = !user.protected || user.id === actingUserId;
+          return (
           <article className={`user-row ${user.id === actingUserId ? "is-current" : ""}`} key={user.id}>
             <div className="user-avatar" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</div>
             <div className="user-identity">
-              <div><strong>{user.username}</strong>{user.id === actingUserId && <small>Tu cuenta</small>}</div>
+              <div><strong>{user.username}</strong>{user.id === actingUserId && <small>Tu cuenta</small>}{user.protected && <small>Protegida</small>}</div>
               <span>{user.email}</span>
             </div>
-            <label><span>Rol</span><RoleSelect value={user.role} onChange={(next) => void changeRole(user, next)} /></label>
-            <span className={`account-state ${user.canSignIn ? "is-active" : ""}`}><i />{user.canSignIn ? "Activo" : "Sin acceso"}</span>
+            <label><span>Rol</span><RoleSelect value={user.role} disabled={!canManage} onChange={(next) => void changeRole(user, next)} /></label>
+            <span className={`account-state ${user.canSignIn ? "is-active" : ""}`}><i />{user.archived ? "Archivada" : user.canSignIn ? "Activo" : "Sin acceso"}</span>
             <div className="action-row">
-              <button className="button is-quiet" type="button" onClick={() => resetPassword(user)}>Restablecer clave</button>
-              <button className={`button ${user.canSignIn ? "is-danger" : "is-primary"}`} type="button" onClick={() => void toggleAccess(user)}>{user.canSignIn ? "Desactivar" : "Activar"}</button>
+              {!user.archived && <button className="button is-quiet" type="button" disabled={!canManage} onClick={() => resetPassword(user)}>Restablecer clave</button>}
+              {!user.archived && <button className={`button ${user.canSignIn ? "is-danger" : "is-primary"}`} type="button" disabled={!canManage} onClick={() => void toggleAccess(user)}>{user.canSignIn ? "Desactivar" : "Activar"}</button>}
+              <button className={`button ${user.archived ? "is-primary" : "is-quiet"}`} type="button" disabled={!canManage} onClick={() => void toggleArchived(user)}>{user.archived ? "Restaurar" : "Archivar"}</button>
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
 
       <form className="create-user" onSubmit={(event) => void create(event)}>
-        <div className="create-user-heading"><span className="eyebrow">Nueva cuenta</span><h2>Dar acceso</h2><p>La persona podrá iniciar sesión inmediatamente con la contraseña inicial.</p></div>
+        <div className="create-user-heading"><span className="eyebrow">{heading.newAccount}</span><h2>{heading.grant}</h2><p>{heading.grantDescription}</p></div>
         <label className="field"><span className="field-label">Usuario</span><input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" required /></label>
         <label className="field"><span className="field-label">Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" required /></label>
         <label className="field"><span className="field-label">Rol</span><RoleSelect value={role} onChange={setRole} /></label>

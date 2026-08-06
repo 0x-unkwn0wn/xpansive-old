@@ -337,7 +337,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
   return {
     openapi: "3.1.0",
     info: {
-      title: "XPanse API",
+      title: "Xpansive API",
       version: "0.7.0",
       description:
         "Motor de conocimiento: conceptos con identidad estable, versionado " +
@@ -349,9 +349,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         "las crea un admin con `POST /users`.\n\n" +
         "**El estado vigente se lee siempre por `*_head`.** `proposal.payload` es " +
         "entrada efimera y no debe usarse como estado.\n\n" +
-        "**Los conceptos son GLOBALES.** No pertenecen a ningun dominio: el catalogo " +
-        "es unico y `slug` es identidad en todo el sistema, asi que TCP es el mismo " +
-        "registro lo estudie informatica, ciberseguridad o cloud. Un dominio agrupa " +
+        "**Los conceptos se comparten dentro de un espacio de conocimiento.** No pertenecen a un área: " +
+        "TCP es el mismo registro lo estudie redes, ciberseguridad o cloud dentro de " +
+        "Computer Science. Un dominio agrupa " +
         "RUTAS, y una ruta usa conceptos que no le pertenecen. De que area es un " +
         "concepto se responde por `usedIn` en su ficha, no por una columna.\n\n" +
         "**Lo que puede diferir entre rutas que comparten concepto** es solo el uso: " +
@@ -417,7 +417,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           type: "object",
           required: [
             "id", "code", "name", "description", "publishedRouteCount",
-            "draftRouteCount", "conceptCount", "lastUpdatedAt",
+            "draftRouteCount", "conceptCount", "lastUpdatedAt", "knowledgeSpace",
           ],
           properties: {
             id: { type: "string", format: "uuid" },
@@ -428,6 +428,15 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             draftRouteCount: { type: "integer", minimum: 0 },
             conceptCount: { type: "integer", minimum: 0 },
             lastUpdatedAt: { type: ["string", "null"], format: "date-time" },
+            knowledgeSpace: { type: "object", required: ["code", "name"], properties: { code: { type: "string" }, name: { type: "string" } } },
+          },
+        },
+        KnowledgeSpace: {
+          type: "object",
+          required: ["id", "code", "name", "description"],
+          properties: {
+            id: { type: "string", format: "uuid" }, code: { type: "string" },
+            name: { type: "string" }, description: { type: "string", maxLength: 500 },
           },
         },
         ValidationReport: validationReport,
@@ -568,6 +577,34 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           }),
         },
       },
+      "/admin/system-status": {
+        get: {
+          tags: ["sesion"],
+          summary: "Salud operativa y métricas no sensibles. Solo admin.",
+          security: [{ session: [] }],
+          responses: responses({
+            "200": jsonResponse("Estado del sistema.", { type: "object" }),
+            "401": errorResponses["401"],
+            "403": errorResponses["403"],
+          }),
+        },
+      },
+      "/admin/audit-log": {
+        get: {
+          tags: ["sesion"],
+          summary: "Registro paginado de actividad administrativa. Solo admin.",
+          security: [{ session: [] }],
+          parameters: [
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+            { name: "offset", in: "query", schema: { type: "integer", minimum: 0, default: 0 } },
+          ],
+          responses: responses({
+            "200": jsonResponse("Eventos de auditoría.", { type: "object" }),
+            "401": errorResponses["401"],
+            "403": errorResponses["403"],
+          }),
+        },
+      },
       "/users": {
         get: {
           tags: ["sesion"],
@@ -627,7 +664,8 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           summary: "Edita permisos, acceso o credenciales de una cuenta. Solo admin.",
           description:
             "Cambiar el rol o la contrasena, o desactivar el acceso, revoca todas " +
-            "las sesiones de esa cuenta. La ultima cuenta admin activa esta protegida.",
+            "las sesiones de esa cuenta. Las cuentas marcadas como protegidas solo " +
+            "pueden modificarse a si mismas, incluso frente a otros administradores.",
           security: [{ session: [] }],
           parameters: [idParam],
           requestBody: {
@@ -642,6 +680,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                     role: { type: "string", enum: ["contributor", "reviewer", "admin"] },
                     password: { type: "string", format: "password", minLength: 10 },
                     canSignIn: { type: "boolean" },
+                    archived: { type: "boolean" },
                     bio: { type: "string", maxLength: 1000 },
                   },
                 },
@@ -658,10 +697,19 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           }),
         },
       },
+      "/knowledge-spaces": {
+        get: { tags: ["catalogo"], summary: "Espacios de conocimiento registrados.", responses: responses({ "200": jsonResponse("Lista de espacios.", { type: "object", required: ["items"], properties: { items: { type: "array", items: { $ref: "#/components/schemas/KnowledgeSpace" } } } }) }) },
+        post: {
+          tags: ["catalogo"], summary: "Crea un espacio de conocimiento vacío. Solo admin.",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["code", "name"], properties: { code: { type: "string" }, name: { type: "string" }, description: { type: "string", maxLength: 500 } } } } } },
+          responses: responses({ "201": jsonResponse("Espacio creado.", { $ref: "#/components/schemas/KnowledgeSpace" }), "400": errorResponses["400"], "401": errorResponses["401"], "403": errorResponses["403"], "409": errorResponses["409"] }),
+        },
+      },
       "/domains": {
         get: {
           tags: ["catalogo"],
           summary: "Dominios registrados.",
+          parameters: [{ name: "knowledgeSpace", in: "query", schema: { type: "string" }, description: "Filtra las áreas de un espacio de conocimiento." }],
           responses: responses({
             "200": jsonResponse("Lista de áreas con métricas editoriales.", {
               type: "object",
@@ -696,6 +744,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                     },
                     name: { type: "string" },
                     description: { type: "string", maxLength: 500 },
+                    knowledgeSpace: { type: "string", description: "Código del espacio contenedor; por defecto computer-science." },
                   },
                 },
                 examples: {
@@ -808,8 +857,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       "/concepts": {
         get: {
           tags: ["conceptos"],
-          summary: "Catalogo de conceptos publicados. Global: no pertenecen a ningun dominio.",
+          summary: "Catálogo de conceptos publicados de un espacio de conocimiento.",
           parameters: [
+            { name: "knowledgeSpace", in: "query", schema: { type: "string" }, description: "Acota el catálogo a un espacio de conocimiento." },
             { name: "q", in: "query", schema: { type: "string" }, description: "Busca en nombre, slug y alias." },
             {
               name: "usedByDomain",
@@ -908,6 +958,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             "Pensado para la vista mapa, que necesita todo de golpe en vez de una " +
             "peticion por concepto. Cada nodo trae su grado (aristas incidentes) para " +
             "poder dimensionarlo.",
+          parameters: [{ name: "knowledgeSpace", in: "query", schema: { type: "string" }, description: "Acota el grafo a un espacio de conocimiento." }],
           responses: responses({
             "200": jsonResponse("Grafo.", {
               type: "object",
@@ -1208,6 +1259,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                     value: {
                       kind: "create_concept",
                       payload: {
+                        knowledgeSpace: "computer-science",
                         slug: "quic",
                         name: "QUIC",
                         kind: "protocol",

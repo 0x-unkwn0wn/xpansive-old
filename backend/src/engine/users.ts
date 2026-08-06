@@ -26,6 +26,8 @@ export interface CurrentUser {
 /** Lo que se cuenta de una cuenta hacia fuera. `canSignIn` no expone el hash. */
 export interface UserAccount extends CurrentUser {
   canSignIn: boolean;
+  protected: boolean;
+  archived: boolean;
 }
 
 export const USER_ROLES = ["contributor", "reviewer", "admin"] as const satisfies
@@ -34,14 +36,16 @@ export const USER_ROLES = ["contributor", "reviewer", "admin"] as const satisfie
 export async function listUsers(db: Kysely<Database>): Promise<UserAccount[]> {
   const rows = await db
     .selectFrom("app_user")
-    .select(["id", "username", "email", "role", "bio", "password_hash"])
+    .select(["id", "username", "email", "role", "bio", "password_hash", "is_protected", "archived_at"])
     .orderBy("role", "asc")
     .orderBy("username", "asc")
     .execute();
 
-  return rows.map(({ password_hash, ...user }) => ({
+  return rows.map(({ password_hash, is_protected, archived_at, ...user }) => ({
     ...user,
-    canSignIn: password_hash !== null,
+    canSignIn: password_hash !== null && archived_at === null,
+    protected: is_protected,
+    archived: archived_at !== null,
   }));
 }
 
@@ -76,7 +80,7 @@ export async function createUser(
     .returning(["id", "username", "email", "role", "bio"])
     .executeTakeFirstOrThrow();
 
-  return { ...created, canSignIn: true };
+  return { ...created, canSignIn: true, protected: false, archived: false };
 }
 
 export interface UserAccountPatch {
@@ -85,6 +89,7 @@ export interface UserAccountPatch {
   role?: UserRole;
   password?: string;
   canSignIn?: boolean;
+  archived?: boolean;
   bio?: string;
 }
 
@@ -95,16 +100,22 @@ export interface UserAccountPatch {
  */
 export async function updateUser(
   db: Kysely<Database>,
+  actor: CurrentUser,
   id: string,
   patch: UserAccountPatch,
 ): Promise<UserAccount> {
   const existing = await db
     .selectFrom("app_user")
-    .select(["id", "username", "email", "role", "bio", "password_hash"])
+    .select(["id", "username", "email", "role", "bio", "password_hash", "is_protected", "archived_at"])
     .where("id", "=", id)
     .executeTakeFirst();
 
   if (existing === undefined) throw new NotFoundError(`No existe la cuenta "${id}".`);
+  if (existing.is_protected && actor.id !== existing.id) {
+    throw new ForbiddenError(
+      "Esta cuenta esta protegida y solo su propietario puede modificarla.",
+    );
+  }
   if (Object.keys(patch).length === 0) {
     throw new ConflictError("La edicion no contiene ningun cambio.");
   }
@@ -114,13 +125,14 @@ export async function updateUser(
 
   const removesAdminAccess =
     existing.role === "admin" &&
-    ((patch.role !== undefined && patch.role !== "admin") || patch.canSignIn === false);
+    ((patch.role !== undefined && patch.role !== "admin") || patch.canSignIn === false || patch.archived === true);
   if (removesAdminAccess) {
     const otherAdmins = await db
       .selectFrom("app_user")
       .select(({ fn }) => fn.countAll<number>().as("count"))
       .where("role", "=", "admin")
       .where("password_hash", "is not", null)
+      .where("archived_at", "is", null)
       .where("id", "!=", id)
       .executeTakeFirstOrThrow();
     if (Number(otherAdmins.count) === 0) {
@@ -145,20 +157,26 @@ export async function updateUser(
       ...(patch.email !== undefined ? { email: patch.email } : {}),
       ...(patch.role !== undefined ? { role: patch.role } : {}),
       ...(patch.bio !== undefined ? { bio: patch.bio } : {}),
+      ...(patch.archived !== undefined ? { archived_at: patch.archived ? new Date() : null } : {}),
       ...(passwordHash !== undefined
         ? { password_hash: passwordHash, password_updated_at: new Date() }
         : {}),
     })
     .where("id", "=", id)
-    .returning(["id", "username", "email", "role", "bio", "password_hash"])
+    .returning(["id", "username", "email", "role", "bio", "password_hash", "is_protected", "archived_at"])
     .executeTakeFirstOrThrow();
 
-  if (patch.role !== undefined || passwordHash !== undefined) {
+  if (patch.role !== undefined || passwordHash !== undefined || patch.archived === true) {
     await revokeUserSessions(id, db);
   }
 
-  const { password_hash, ...user } = updated;
-  return { ...user, canSignIn: password_hash !== null };
+  const { password_hash, is_protected, archived_at, ...user } = updated;
+  return {
+    ...user,
+    canSignIn: password_hash !== null && archived_at === null,
+    protected: is_protected,
+    archived: archived_at !== null,
+  };
 }
 
 /** El propietario puede editar identidad publica, nunca permisos ni acceso. */

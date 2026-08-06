@@ -3,6 +3,8 @@ import { api, ApiError, asApiError } from "../api/client.js";
 import type { Domain, LearningPathSummary } from "../api/types.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import { hrefFor } from "../router.js";
+import { useI18n } from "../i18n.js";
+import { localizeDomain } from "../domainLocalization.js";
 
 interface Props {
   domain: string;
@@ -11,6 +13,18 @@ interface Props {
 }
 
 export function RoutesView({ domain, domains, canAdmin }: Props) {
+  const { locale } = useI18n();
+  const c = locale === "en" ? {
+    error: "Learning paths could not be loaded", loading: "Loading…", area: "Area", fallback: "Guided paths through the shared catalog.",
+    note: "Each path orders and frames concepts; stable content remains in their shared pages.", newPath: "New path", back: "← Area home",
+    published: "Published", empty: "This area does not have any published paths yet.", first: "Create the first path", open: "Open", edit: "Edit",
+    beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", blocks: "blocks",
+  } : {
+    error: "No se pudieron cargar las rutas", loading: "Cargando…", area: "Área", fallback: "Recorridos guiados sobre el catálogo compartido.",
+    note: "Cada ruta ordena y encuadra conceptos; el contenido estable permanece en sus fichas compartidas.", newPath: "Nueva ruta", back: "← Portada del área",
+    published: "Publicadas", empty: "Esta área todavía no tiene recorridos publicados.", first: "Crear la primera ruta", open: "Abrir", edit: "Editar",
+    beginner: "Inicial", intermediate: "Intermedio", advanced: "Avanzado", blocks: "bloques",
+  };
   const [routes, setRoutes] = useState<LearningPathSummary[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -33,40 +47,40 @@ export function RoutesView({ domain, domains, canAdmin }: Props) {
     };
   }, [domain]);
 
-  if (error !== null) return <ErrorNotice title="No se pudieron cargar las rutas" cause={error} />;
-  if (routes === null) return <p className="loading">Cargando…</p>;
+  if (error !== null) return <ErrorNotice title={c.error} cause={error} />;
+  if (routes === null) return <p className="loading">{c.loading}</p>;
   const area = domains.find((item) => item.code === domain);
+  const localizedArea = area === undefined ? null : localizeDomain(area, locale);
 
   return (
     <div className="overview">
       <div className="page-heading">
         <div>
-          <span className="eyebrow">Área</span>
-          <h1>{area?.name ?? domain}</h1>
+          <span className="eyebrow">{c.area}</span>
+          <h1>{localizedArea?.name ?? domain}</h1>
           <p className="overview-lede">
-            {area?.description || "Recorridos guiados sobre el catálogo compartido."}
+            {localizedArea?.description || c.fallback}
           </p>
           <p className="section-note">
-            Cada ruta ordena y encuadra conceptos; el contenido estable permanece en
-            sus fichas compartidas.
+            {c.note}
           </p>
         </div>
         {canAdmin && (
           <a className="button is-primary" href={hrefFor({ view: "route-editor", domain, slug: null })}>
-            Nueva ruta
+            {c.newPath}
           </a>
         )}
       </div>
-      <a className="back-link" href={hrefFor({ view: "area", domain })}>← Portada del área</a>
+      <a className="back-link" href={hrefFor({ view: "area", domain })}>{c.back}</a>
 
       <section className="section">
-        <h2 className="section-heading">Publicadas · {routes.length}</h2>
+        <h2 className="section-heading">{c.published} · {routes.length}</h2>
         {routes.length === 0 ? (
           <div className="empty">
-            <p>Esta área todavía no tiene recorridos publicados.</p>
+            <p>{c.empty}</p>
             {canAdmin && (
               <a className="button is-primary" href={hrefFor({ view: "route-editor", domain, slug: null })}>
-                Crear la primera ruta
+                {c.first}
               </a>
             )}
           </div>
@@ -77,18 +91,18 @@ export function RoutesView({ domain, domains, canAdmin }: Props) {
                 <div>
                   <h3>{route.title}</h3>
                   <p>{route.description}</p>
-                  <div className="route-card-meta"><span>{route.difficulty === "beginner" ? "Inicial" : route.difficulty === "intermediate" ? "Intermedio" : "Avanzado"}</span><span>{route.estimatedMinutes} min</span><span>{route.blockCount} bloques</span></div>
+                  <div className="route-card-meta"><span>{route.difficulty === "beginner" ? c.beginner : route.difficulty === "intermediate" ? c.intermediate : c.advanced}</span><span>{route.estimatedMinutes} min</span><span>{route.blockCount} {c.blocks}</span></div>
                 </div>
                 <div className="route-card-actions">
                   <a className="button" href={hrefFor({ view: "route", domain, slug: route.slug })}>
-                    Abrir
+                    {c.open}
                   </a>
                   {canAdmin && (
                     <a
                       className="button is-quiet"
                       href={hrefFor({ view: "route-editor", domain, slug: route.slug })}
                     >
-                      Editar
+                      {c.edit}
                     </a>
                   )}
                 </div>

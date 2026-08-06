@@ -17,6 +17,7 @@ import { sql } from "kysely";
 import { db } from "../../db/client.js";
 import { createConceptKind, listConceptKinds } from "../../engine/concepts.js";
 import { createDomain, updateDomainDescription } from "../../engine/domains.js";
+import { createKnowledgeSpace, listKnowledgeSpaces } from "../../engine/knowledgeSpaces.js";
 import { listRelationTypes } from "../../engine/relations.js";
 import { assertIsAdmin } from "../../engine/users.js";
 import {
@@ -29,6 +30,7 @@ import {
 } from "../../lib/parse.js";
 import { describeRules } from "../../validation/registry.js";
 import { handler, requireUser } from "../middleware.js";
+import { auditAdminAction } from "../../engine/adminAudit.js";
 
 export const catalogRouter = Router();
 
@@ -42,44 +44,70 @@ catalogRouter.get(
 );
 
 catalogRouter.get(
-  "/domains",
+  "/knowledge-spaces",
   handler(async (_req, res) => {
+    res.json({ items: await listKnowledgeSpaces(db) });
+  }),
+);
+
+catalogRouter.post(
+  "/knowledge-spaces",
+  handler(async (req, res) => {
+    const actor = requireUser(req); assertIsAdmin(actor);
+    const body = asObject(req.body, "body");
+    rejectUnknownKeys(body, ["code", "name", "description"], "body");
+    const item = await createKnowledgeSpace(db, {
+      code: requireSlug(body, "code"),
+      name: requireString(body, "name", { max: 120 }),
+      description: body.description === undefined ? undefined : requireString(body, "description", { min: 0, max: 500 }),
+    });
+    await auditAdminAction(db, req, actor, "create_knowledge_space", "success", { type: "knowledge_space", id: item.code });
+    res.status(201).json(item);
+  }),
+);
+
+catalogRouter.get(
+  "/domains",
+  handler(async (req, res) => {
+    const spaceCode = typeof req.query["knowledgeSpace"] === "string" ? req.query["knowledgeSpace"] : undefined;
     const items = await db
-      .selectFrom("domain")
+      .selectFrom("domain as d")
+      .innerJoin("knowledge_space as ks", "ks.id", "d.knowledge_space_id")
       .select([
-        "id",
-        "code",
-        "name",
-        "description",
+        "d.id as id", "d.code as code", "d.name as name", "d.description as description",
+        "ks.code as knowledgeSpaceCode", "ks.name as knowledgeSpaceName",
         sql<number>`(
           SELECT count(*)::int FROM learning_path lp
           JOIN learning_path_head lph ON lph.path_id = lp.id
           JOIN learning_path_version lpv ON lpv.id = lph.current_version_id
-          WHERE lp.domain_id = domain.id AND lpv.status = 'published'
+          WHERE lp.domain_id = d.id AND lpv.status = 'published'
         )`.as("publishedRouteCount"),
         sql<number>`(
           SELECT count(*)::int FROM learning_path lp
           JOIN learning_path_head lph ON lph.path_id = lp.id
           JOIN learning_path_version lpv ON lpv.id = lph.current_version_id
-          WHERE lp.domain_id = domain.id AND lpv.status = 'draft'
+          WHERE lp.domain_id = d.id AND lpv.status = 'draft'
         )`.as("draftRouteCount"),
         sql<number>`(
           SELECT count(DISTINCT lpbc.concept_id)::int FROM learning_path lp
           JOIN learning_path_head lph ON lph.path_id = lp.id
           JOIN learning_path_block lpb ON lpb.path_version_id = lph.current_version_id
           JOIN learning_path_block_concept lpbc ON lpbc.learning_path_block_id = lpb.id
-          WHERE lp.domain_id = domain.id
+          WHERE lp.domain_id = d.id
         )`.as("conceptCount"),
         sql<Date | null>`(
           SELECT max(lpv.created_at) FROM learning_path lp
           JOIN learning_path_head lph ON lph.path_id = lp.id
           JOIN learning_path_version lpv ON lpv.id = lph.current_version_id
-          WHERE lp.domain_id = domain.id
+          WHERE lp.domain_id = d.id
         )`.as("lastUpdatedAt"),
       ])
-      .orderBy("code", "asc")
+      .$if(spaceCode !== undefined, (qb) => qb.where("ks.code", "=", spaceCode!))
+      .orderBy("d.code", "asc")
       .execute();
-    res.json({ items });
+    res.json({ items: items.map(({ knowledgeSpaceCode, knowledgeSpaceName, ...item }) => ({
+      ...item, knowledgeSpace: { code: knowledgeSpaceCode, name: knowledgeSpaceName },
+    })) });
   }),
 );
 
@@ -91,9 +119,9 @@ catalogRouter.get(
 catalogRouter.post(
   "/domains",
   handler(async (req, res) => {
-    assertIsAdmin(requireUser(req));
+    const actor = requireUser(req); assertIsAdmin(actor);
     const body = asObject(req.body, "body");
-    rejectUnknownKeys(body, ["code", "name", "description"], "body");
+    rejectUnknownKeys(body, ["code", "name", "description", "knowledgeSpace"], "body");
 
     const domain = await createDomain(db, {
       code: requireSlug(body, "code"),
@@ -102,6 +130,7 @@ catalogRouter.post(
         body.description === undefined
           ? undefined
           : requireString(body, "description", { min: 0, max: 500 }),
+      knowledgeSpace: body.knowledgeSpace === undefined ? undefined : requireSlug(body, "knowledgeSpace"),
     });
 
     res.status(201).json({
@@ -111,17 +140,22 @@ catalogRouter.post(
       conceptCount: 0,
       lastUpdatedAt: null,
     });
+
+    await auditAdminAction(db, req, actor, "create_domain", "success", { type: "domain", id: domain.code });
   }),
 );
 
 catalogRouter.patch(
   "/domains/:code",
   handler(async (req, res) => {
-    assertIsAdmin(requireUser(req));
+    const actor = requireUser(req); assertIsAdmin(actor);
     const body = asObject(req.body, "body");
     rejectUnknownKeys(body, ["description"], "body");
     const description = requireString(body, "description", { min: 0, max: 500 });
-    res.json(await updateDomainDescription(db, requireSlug(req.params, "code"), description));
+    const code = requireSlug(req.params, "code");
+    const updated = await updateDomainDescription(db, code, description);
+    await auditAdminAction(db, req, actor, "update_domain", "success", { type: "domain", id: code });
+    res.json(updated);
   }),
 );
 

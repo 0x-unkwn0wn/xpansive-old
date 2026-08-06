@@ -28,6 +28,7 @@ import { BadRequestError, UnauthorizedError } from "../../lib/errors.js";
 import { clearSessionCookie, setSessionCookie } from "../cookies.js";
 import { handler, requireUser } from "../middleware.js";
 import type { LoginRateLimiter } from "../loginRateLimit.js";
+import { auditAdminAction } from "../../engine/adminAudit.js";
 
 export const authRouter = Router();
 
@@ -45,6 +46,7 @@ authRouter.post(
 
     const limiter = req.app.locals.loginRateLimiter as LoginRateLimiter;
     const ip = req.ip ?? req.socket.remoteAddress ?? "unknown";
+
     limiter.assertAllowed(ip, identifier);
 
     let result;
@@ -58,6 +60,7 @@ authRouter.post(
 
     const { user, session } = result;
     setSessionCookie(res, session.token, session.expiresAt);
+    if (user.role === "admin") await auditAdminAction(db, req, user, "admin_login", "success");
 
     // El token no va en el cuerpo. Vive en la cookie httpOnly y el JavaScript de
     // la pagina no tiene por que verlo nunca.
@@ -88,15 +91,20 @@ authRouter.patch(
 authRouter.patch(
   "/users/:id",
   handler(async (req, res) => {
-    assertIsAdmin(requireUser(req));
+    const actor = requireUser(req);
+    assertIsAdmin(actor);
     const body = asObject(req.body, "body");
-    rejectUnknownKeys(body, ["username", "email", "role", "password", "canSignIn", "bio"], "body");
+    rejectUnknownKeys(body, ["username", "email", "role", "password", "canSignIn", "archived", "bio"], "body");
 
     if (body["canSignIn"] !== undefined && typeof body["canSignIn"] !== "boolean") {
       throw new BadRequestError('"canSignIn" debe ser booleano.');
     }
+    if (body["archived"] !== undefined && typeof body["archived"] !== "boolean") {
+      throw new BadRequestError('"archived" debe ser booleano.');
+    }
 
-    res.json(await updateUser(db, requireUuid(req.params.id, "id"), {
+    const targetId = requireUuid(req.params.id, "id");
+    const updated = await updateUser(db, actor, targetId, {
       ...(body["username"] !== undefined
         ? { username: requireString(body, "username", { max: 60 }) }
         : {}),
@@ -112,10 +120,15 @@ authRouter.patch(
       ...(body["canSignIn"] !== undefined
         ? { canSignIn: body["canSignIn"] as boolean }
         : {}),
+      ...(body["archived"] !== undefined
+        ? { archived: body["archived"] as boolean }
+        : {}),
       ...(body["bio"] !== undefined
         ? { bio: requireString(body, "bio", { min: 0, max: 1000 }) }
         : {}),
-    }));
+    });
+    await auditAdminAction(db, req, actor, "update_user", "success", { type: "user", id: targetId });
+    res.json(updated);
   }),
 );
 
@@ -126,7 +139,9 @@ authRouter.patch(
 authRouter.post(
   "/auth/logout",
   handler(async (req, res) => {
+    const actor = req.currentUser ?? null;
     if (req.sessionToken !== undefined) await revokeSession(req.sessionToken);
+    if (actor?.role === "admin") await auditAdminAction(db, req, actor, "admin_logout", "success");
     clearSessionCookie(res);
     res.status(204).end();
   }),
@@ -152,6 +167,7 @@ authRouter.post(
       actor,
       requireString(body, "newPassword", { max: 500 }),
     );
+    if (actor.role === "admin") await auditAdminAction(db, req, actor, "change_own_password", "success", { type: "user", id: actor.id });
 
     // El cambio cierra todas las sesiones, incluida esta. La cookie que quedara
     // en el navegador ya no vale para nada, asi que se retira aqui mismo en vez
@@ -172,7 +188,8 @@ authRouter.get(
 authRouter.post(
   "/users",
   handler(async (req, res) => {
-    assertIsAdmin(requireUser(req));
+    const actor = requireUser(req);
+    assertIsAdmin(actor);
 
     const body = asObject(req.body, "body");
     rejectUnknownKeys(body, ["username", "email", "role", "password"], "body");
@@ -185,6 +202,8 @@ authRouter.post(
         : requireEnum(body, "role", USER_ROLES),
       password: requireString(body, "password", { max: 500 }),
     });
+
+    await auditAdminAction(db, req, actor, "create_user", "success", { type: "user", id: created.id });
 
     res.status(201).json(created);
   }),

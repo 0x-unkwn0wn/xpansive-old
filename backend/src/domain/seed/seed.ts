@@ -70,6 +70,12 @@ const NOTHING = {
 
 export async function seed(): Promise<SeedResult> {
   return db.transaction().execute(async (trx) => {
+    const space = await trx.insertInto("knowledge_space").values({
+      code: "computer-science",
+      name: "Computer Science",
+      description: "Informática, computación y disciplinas técnicas relacionadas.",
+    }).onConflict((conflict) => conflict.column("code").doUpdateSet({ name: "Computer Science" }))
+      .returning("id").executeTakeFirstOrThrow();
     const existing = await trx
       .selectFrom("domain")
       .select("id")
@@ -85,7 +91,7 @@ export async function seed(): Promise<SeedResult> {
     // --- 1. Dominio ---
     const domain = await trx
       .insertInto("domain")
-      .values({ code: cs.domainCode, name: cs.domainName })
+      .values({ code: cs.domainCode, name: cs.domainName, knowledge_space_id: space.id })
       .returning("id")
       .executeTakeFirstOrThrow();
     const domainId = domain.id;
@@ -112,6 +118,7 @@ export async function seed(): Promise<SeedResult> {
               username: user.username,
               email: user.email,
               role: user.role,
+              is_protected: user.username === cs.seedAuthorUsername,
               password_hash: null,
               password_updated_at: null,
             })),

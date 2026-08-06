@@ -273,7 +273,7 @@ describe("el slug es identidad global", () => {
           summary: "Resumen suficientemente largo para pasar el parseo.",
         },
       }),
-    ).rejects.toThrow(/catalogo es unico|no se crea dentro de un dominio/i);
+    ).rejects.toThrow(/espacio de conocimiento|no se crea dentro de un dominio/i);
   });
 });
 

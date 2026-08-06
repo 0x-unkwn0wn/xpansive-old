@@ -38,6 +38,38 @@ export interface Domain {
   draftRouteCount: number;
   conceptCount: number;
   lastUpdatedAt: string | null;
+  knowledgeSpace: { code: string; name: string };
+}
+
+export interface KnowledgeSpace {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+}
+
+export interface SystemStatus {
+  status: "operational";
+  checkedAt: string;
+  api: { status: "operational"; uptimeSeconds: number; startedAt: string };
+  database: { status: "operational"; latencyMs: number };
+  build: { version: string; commit: string | null; builtAt: string | null; node: string };
+  migration: { filename: string; appliedAt: string } | null;
+  metrics: { spaces: number; areas: number; concepts: number; relations: number; routes: number; users: number; pendingProposals: number };
+  lastGraphEvent: { sequence: number; createdAt: string } | null;
+}
+
+export interface AdminAuditEntry {
+  id: number;
+  actor: string | null;
+  action: string;
+  outcome: "success" | "rejected" | "failure";
+  targetType: string | null;
+  targetId: string | null;
+  requestId: string;
+  ipMasked: string;
+  userAgent: string;
+  occurredAt: string;
 }
 
 export interface ConceptKind {
@@ -107,6 +139,8 @@ export type LearningPathBlock = ApiSchemas["LearningPathDetail"]["blocks"][numbe
 
 export interface UserAccount extends User {
   canSignIn: boolean;
+  protected: boolean;
+  archived: boolean;
 }
 
 export type LearningPathDetail = ApiSchemas["LearningPathDetail"] & {

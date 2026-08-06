@@ -16,6 +16,7 @@ import type {
   ConceptDetail,
   ConceptKind,
   ConceptSummary,
+  KnowledgeSpace,
   RelationType,
   User,
 } from "../api/types.js";
@@ -39,6 +40,7 @@ interface Props {
 }
 
 interface FormState {
+  knowledgeSpace: string;
   slug: string;
   name: string;
   conceptKind: string;
@@ -52,6 +54,7 @@ interface FormState {
 }
 
 const EMPTY: FormState = {
+  knowledgeSpace: "computer-science",
   slug: "",
   name: "",
   conceptKind: "",
@@ -78,6 +81,7 @@ export function ProposeView({ kind, slug, triple, actingUser }: Props) {
   const [kinds, setKinds] = useState<ConceptKind[]>([]);
   const [types, setTypes] = useState<RelationType[]>([]);
   const [concepts, setConcepts] = useState<ConceptSummary[]>([]);
+  const [spaces, setSpaces] = useState<KnowledgeSpace[]>([]);
   const [current, setCurrent] = useState<ConceptDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
@@ -85,11 +89,12 @@ export function ProposeView({ kind, slug, triple, actingUser }: Props) {
   useEffect(() => {
     // Una sola carga y sin dominio: clasificaciones, tipos y conceptos son
     // unicos para todo el catalogo desde la 0014.
-    Promise.all([api.conceptKinds(), api.relationTypes(), api.concepts()]).then(
-      ([loadedKinds, loadedTypes, loadedConcepts]) => {
+    Promise.all([api.conceptKinds(), api.relationTypes(), api.concepts(), api.knowledgeSpaces()]).then(
+      ([loadedKinds, loadedTypes, loadedConcepts, loadedSpaces]) => {
         setKinds(loadedKinds);
         setTypes(loadedTypes);
         setConcepts(loadedConcepts.items);
+        setSpaces(loadedSpaces);
       },
     );
   }, []);
@@ -144,6 +149,7 @@ export function ProposeView({ kind, slug, triple, actingUser }: Props) {
       return {
         kind: "create_concept",
         payload: {
+          knowledgeSpace: form.knowledgeSpace,
           slug: form.slug.trim(),
           name: form.name.trim(),
           kind: form.conceptKind,
@@ -281,6 +287,11 @@ export function ProposeView({ kind, slug, triple, actingUser }: Props) {
 
       {kind === "create_concept" && (
         <>
+          <Field label="Espacio de conocimiento" hint="El concepto se compartirá entre las áreas de este espacio.">
+            <select value={form.knowledgeSpace} onChange={(e) => update("knowledgeSpace", e.target.value)} required>
+              {spaces.map((space) => <option key={space.id} value={space.code}>{space.name}</option>)}
+            </select>
+          </Field>
           <Field label="Slug" hint="La URL pública. Fijo de por vida: no se puede cambiar después.">
             <input
               value={form.slug}

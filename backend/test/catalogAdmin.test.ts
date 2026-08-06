@@ -94,6 +94,7 @@ describe("crear un dominio", () => {
       description: "Protección de sistemas y redes.",
       publishedRouteCount: 0,
       conceptCount: 0,
+      knowledgeSpace: { code: "computer-science", name: "Computer Science" },
     });
 
     // Y se lee sin sesion: el catalogo de dominios es publico.
@@ -180,6 +181,39 @@ describe("crear un dominio", () => {
       body: { code: "sec", name: "Ciberseguridad" },
     });
     expect(reviewer.status).toBe(403);
+  });
+});
+
+describe("espacios de conocimiento", () => {
+  it("computer-science contiene todas las áreas existentes", async () => {
+    const spaces = await call("GET", "/api/knowledge-spaces");
+    expect(spaces.status).toBe(200);
+    expect((spaces.body as { items: Array<{ code: string }> }).items.map((item) => item.code))
+      .toEqual(["computer-science"]);
+
+    const domains = await call("GET", "/api/domains?knowledgeSpace=computer-science");
+    expect(domains.status).toBe(200);
+    expect((domains.body as { items: Array<{ knowledgeSpace: { code: string } }> }).items
+      .every((item) => item.knowledgeSpace.code === "computer-science")).toBe(true);
+  });
+
+  it("un admin puede crear otro espacio vacío y asignarle un área", async () => {
+    const space = await call("POST", "/api/knowledge-spaces", {
+      user: fx.users.admin,
+      body: { code: "engineering", name: "Engineering" },
+    });
+    expect(space.status).toBe(201);
+
+    const area = await call("POST", "/api/domains", {
+      user: fx.users.admin,
+      body: { code: "mechanical", name: "Mechanical Engineering", knowledgeSpace: "engineering" },
+    });
+    expect(area.status).toBe(201);
+    expect(area.body).toMatchObject({ knowledgeSpace: { code: "engineering", name: "Engineering" } });
+
+    const listed = await call("GET", "/api/domains?knowledgeSpace=engineering");
+    expect((listed.body as { items: Array<{ code: string }> }).items.map((item) => item.code))
+      .toEqual(["mechanical"]);
   });
 });
 

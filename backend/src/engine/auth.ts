@@ -65,7 +65,7 @@ export async function logIn(
 
   const row = await db
     .selectFrom("app_user")
-    .select(["id", "username", "email", "role", "bio", "password_hash"])
+    .select(["id", "username", "email", "role", "bio", "password_hash", "archived_at"])
     .where((eb) =>
       eb.or([
         eb(eb.fn("lower", ["username"]), "=", needle),
@@ -78,7 +78,7 @@ export async function logIn(
     password,
     row?.password_hash ?? (await decoyHash()),
   );
-  if (row === undefined || !matches) {
+  if (row === undefined || row.archived_at !== null || !matches) {
     throw new UnauthorizedError(LOGIN_FAILED);
   }
 

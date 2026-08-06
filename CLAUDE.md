@@ -1,13 +1,13 @@
-# XPanse
+# Xpansive
 
 Plataforma colaborativa para modelar, verificar y explorar el conocimiento
 tecnico (informatica) como un grafo de conceptos interconectados.
 
 ## Principios de diseno (no negociables)
 
-1. Cada concepto existe una unica vez (TCP, Docker, DNS...). **Desde la
-   migracion 0014 lo garantiza un indice**: `concept.slug` es unico globalmente
-   y un concepto no pertenece a ningun dominio.
+1. Cada concepto existe una unica vez dentro de su espacio (TCP, Docker,
+   DNS...). Desde la migracion 0024 pertenece a `knowledge_space`, no a un área;
+   todas las áreas del espacio lo comparten.
 2. Los conceptos se conectan mediante relaciones semanticas tipadas
    (requiere, utiliza, implementa, compara...).
 3. Conceptos y relaciones estan respaldados por fuentes y pasan por revision
@@ -92,7 +92,7 @@ justificarlo antes: el MVP debe ser simple de leer y de extender.
 ## Estructura
 
 ```
-xpanse/
+xpansive/
 ├── backend/
 │   ├── src/
 │   │   ├── engine/        # capa generica: identidad, version, proposal, review, validation

@@ -12,6 +12,7 @@ import { conceptsRouter } from "./routes/concepts.js";
 import { learningPathsRouter } from "./routes/learningPaths.js";
 import { proposalsRouter } from "./routes/proposals.js";
 import { relationsRouter } from "./routes/relations.js";
+import { systemRouter } from "./routes/system.js";
 import { LoginRateLimiter } from "./loginRateLimit.js";
 import { observeRequest } from "./observability.js";
 
@@ -58,12 +59,13 @@ export function createApp(): express.Express {
   api.use(relationsRouter);
   api.use(learningPathsRouter);
   api.use(proposalsRouter);
+  api.use(systemRouter);
 
   app.use("/api", api);
 
   app.get("/", (_req, res) => {
     res.json({
-      name: "XPanse API",
+      name: "Xpansive API",
       docs: "/api/openapi.json",
       health: "/api/health",
     });

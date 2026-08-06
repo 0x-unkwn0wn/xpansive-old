@@ -8,6 +8,7 @@ function renderRoute(route: Route, user: null | undefined) {
     <AppContent
       route={route}
       domains={[]}
+      knowledgeSpace="computer-science"
       styles={new Map()}
       user={user}
       bootError={null}

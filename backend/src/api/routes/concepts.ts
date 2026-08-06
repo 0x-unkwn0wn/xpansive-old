@@ -50,6 +50,7 @@ conceptsRouter.get(
     const q = optionalQuery(req.query["q"]);
     const kind = optionalQuery(req.query["kind"]);
     const usedByDomain = optionalQuery(req.query["usedByDomain"]);
+    const knowledgeSpace = optionalQuery(req.query["knowledgeSpace"]);
     const status = parseStatus(req.query["status"]);
 
     res.json(
@@ -60,6 +61,7 @@ conceptsRouter.get(
         ...(q !== undefined ? { q } : {}),
         ...(kind !== undefined ? { kind } : {}),
         ...(usedByDomain !== undefined ? { usedByDomain } : {}),
+        ...(knowledgeSpace !== undefined ? { knowledgeSpace } : {}),
         ...(status !== undefined ? { status } : {}),
       }),
     );

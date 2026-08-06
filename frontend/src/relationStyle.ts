@@ -100,10 +100,16 @@ export function styleFor(map: RelationStyleMap, code: string): RelationStyle {
 }
 
 /** Descripcion en palabras de la politica del tipo, para leyendas y tooltips. */
-export function describePolicy(style: RelationStyle): string {
+export function describePolicy(style: RelationStyle, locale: "es" | "en" = "es"): string {
   const parts: string[] = [];
-  parts.push(style.directed ? "dirigida" : "simetrica");
-  parts.push(style.allowCycles ? "admite ciclos" : "aciclica");
-  if (style.cardinality === "one-to-one") parts.push("uno a uno");
+  if (locale === "en") {
+    parts.push(style.directed ? "directed" : "symmetric");
+    parts.push(style.allowCycles ? "allows cycles" : "acyclic");
+    if (style.cardinality === "one-to-one") parts.push("one-to-one");
+  } else {
+    parts.push(style.directed ? "dirigida" : "simetrica");
+    parts.push(style.allowCycles ? "admite ciclos" : "aciclica");
+    if (style.cardinality === "one-to-one") parts.push("uno a uno");
+  }
   return parts.join(" · ");
 }

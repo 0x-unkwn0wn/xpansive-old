@@ -24,6 +24,7 @@ const INDEX_COPY = {
 const ENGLISH_KINDS: Record<string, string> = { abstract_concept: "Concepts", algorithm: "Algorithms", language: "Languages", operating_system: "Operating systems", protocol: "Protocols", tool: "Tools", vulnerability: "Vulnerabilities", attack: "Attacks", technique: "Techniques", platform: "Platforms", standard: "Standards" };
 
 interface Props {
+  knowledgeSpace: string;
   activeSlug: string | null;
   /** Sin sesion, el indice es solo para navegar: no ofrece crear nada. */
   canEdit: boolean;
@@ -32,7 +33,7 @@ interface Props {
   domains: Domain[];
 }
 
-export function ConceptIndex({ activeSlug, canEdit, collapsed, onToggle, domains }: Props) {
+export function ConceptIndex({ activeSlug, canEdit, collapsed, onToggle, domains, knowledgeSpace }: Props) {
   const { locale } = useI18n();
   const copy = INDEX_COPY[locale];
   const [concepts, setConcepts] = useState<ConceptSummary[]>([]);
@@ -46,7 +47,7 @@ export function ConceptIndex({ activeSlug, canEdit, collapsed, onToggle, domains
     // Se piden todos una vez y se filtra en cliente: son decenas, no miles, y
     // asi el buscador responde sin ir y volver por cada tecla.
     api
-      .concepts({ status: "all", usedByDomain: area || undefined })
+      .concepts({ status: "all", usedByDomain: area || undefined, knowledgeSpace })
       .then((result) => {
         if (!cancelled) setConcepts(result.items);
       })
@@ -63,16 +64,16 @@ export function ConceptIndex({ activeSlug, canEdit, collapsed, onToggle, domains
     };
     // Sin dependencias: el catalogo es uno solo y no cambia al navegar. Antes se
     // recargaba al cambiar de dominio porque cada uno tenia el suyo.
-  }, [area]);
+  }, [area, knowledgeSpace]);
 
   useEffect(() => {
     if (locale !== "en") return;
     const timer = window.setInterval(() => {
-      api.concepts({ status: "all", usedByDomain: area || undefined })
+      api.concepts({ status: "all", usedByDomain: area || undefined, knowledgeSpace })
         .then((result) => setConcepts(result.items)).catch(() => { /* conserva el índice actual */ });
     }, 15_000);
     return () => window.clearInterval(timer);
-  }, [area, locale]);
+  }, [area, locale, knowledgeSpace]);
 
   const groups = useMemo(() => {
     const needle = query.trim().toLowerCase();

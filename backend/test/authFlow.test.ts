@@ -396,6 +396,66 @@ describe("cuentas", () => {
     });
     expect(lastAdmin.status).toBe(409);
   });
+
+  it("archiva una cuenta de forma reversible y revoca sus sesiones", async () => {
+    const admin = await sessionCookie(fx.users.admin);
+    const oldSession = await sessionCookie(fx.users.author);
+
+    const archived = await call("PATCH", `/api/users/${fx.users.author.id}`, {
+      cookie: admin,
+      body: { archived: true },
+    });
+    expect(archived.status).toBe(200);
+    expect(archived.body).toMatchObject({ archived: true, canSignIn: false });
+    expect((await call("GET", "/api/auth/me", { cookie: oldSession })).body)
+      .toEqual({ user: null });
+    expect((await login("autor")).status).toBe(401);
+
+    const restored = await call("PATCH", `/api/users/${fx.users.author.id}`, {
+      cookie: admin,
+      body: { archived: false },
+    });
+    expect(restored.status).toBe(200);
+    expect(restored.body).toMatchObject({ archived: false, canSignIn: true });
+    expect((await login("autor")).status).toBe(200);
+  });
+
+  it("no permite archivar al ultimo admin", async () => {
+    const admin = await sessionCookie(fx.users.admin);
+    const result = await call("PATCH", `/api/users/${fx.users.admin.id}`, {
+      cookie: admin,
+      body: { archived: true },
+    });
+    expect(result.status).toBe(409);
+  });
+
+  it("ningun otro admin puede modificar una cuenta protegida", async () => {
+    await db.updateTable("app_user")
+      .set({ is_protected: true })
+      .where("id", "=", fx.users.admin.id)
+      .execute();
+    await db.updateTable("app_user")
+      .set({ role: "admin" })
+      .where("id", "=", fx.users.reviewer.id)
+      .execute();
+    const otherAdmin = await sessionCookie(fx.users.reviewer);
+
+    for (const body of [
+      { username: "otro-nombre" },
+      { email: "otro-email@test.local" },
+      { bio: "otra bio" },
+      { role: "reviewer" },
+      { password: "otra-contrasena-larga" },
+      { canSignIn: false },
+      { archived: true },
+    ]) {
+      const result = await call("PATCH", `/api/users/${fx.users.admin.id}`, {
+        cookie: otherAdmin,
+        body,
+      });
+      expect(result.status).toBe(403);
+    }
+  });
 });
 
 describe("cambiar la contrasena", () => {
