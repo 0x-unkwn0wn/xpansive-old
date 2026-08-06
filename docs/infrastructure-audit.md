@@ -2,6 +2,18 @@
 
 Fecha de auditoría: 2026-08-06. Rama inspeccionada: `master`.
 
+Este informe conserva la fotografía de partida observada antes de aplicar las fases 2–8. El estado final de los hallazgos corregibles queda resumido a continuación para que las afirmaciones históricas no se confundan con la configuración resultante.
+
+| Hallazgo inicial | Estado tras el trabajo |
+|---|---|
+| Frontend limitado a `/api` relativo | Resuelto con `VITE_API_BASE_URL`; vacío conserva el comportamiento anterior. |
+| Backend limitado a cargar `.env` | Resuelto: `.env` sigue siendo compatible y se añaden `.env.<NODE_ENV>`. |
+| Falta de `.env.development` | Resuelto; `.env.production` permanece ignorado y el ejemplo duplicado se retiró. |
+| Sin healthcheck de aplicación | Resuelto para backend; Compose espera a la API saludable antes de Nginx. |
+| CI sin comprobación Docker | Resuelto con un job de infraestructura sin despliegue. |
+| Documentación de despliegue incompleta | Resuelto en `docs/deployment.md`. |
+| Backup/restore, ejecución de Tunnel, registry y rollback | Pendientes; requieren decisiones operativas externas al código. |
+
 ## Convenciones del informe
 
 - **Verificado**: la afirmación se apoya directamente en archivos, scripts o comandos del repositorio.
