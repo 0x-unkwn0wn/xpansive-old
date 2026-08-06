@@ -36,6 +36,10 @@ services:
       LOGIN_RATE_LIMIT_IDENTIFIER_MAX: 10
       LOGIN_RATE_LIMIT_IP_MAX: 50
       CONTENT_DIR: /app/var/content
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      GIT_COMMIT: ${GIT_COMMIT:-}
+      BUILD_TIME: ${BUILD_TIME:-}
     command: ["node", "backend/dist/src/db/migrate.js"]
     depends_on:
       database:
