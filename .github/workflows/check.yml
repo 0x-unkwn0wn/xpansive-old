@@ -24,6 +24,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -92,3 +93,20 @@ jobs:
       # y frontend, que no necesita ninguna.
       - name: Tests
         run: npm test
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Valores efimeros de validacion: no son secretos ni se despliega nada.
+      POSTGRES_PASSWORD: ci-compose-only
+      PUBLIC_ORIGIN: https://example.invalid
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar Compose de produccion
+        run: docker compose -f compose.production.yml config --quiet
+
+      - name: Construir imagenes de produccion
+        run: docker compose -f compose.production.yml build backend web
