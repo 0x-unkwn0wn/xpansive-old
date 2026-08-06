@@ -7,6 +7,7 @@ import { resolveBody } from "../content/contentStore.js";
 import { isEntrypoint } from "../lib/entrypoint.js";
 import { errorFields, log } from "../lib/logger.js";
 import { glossaryTranslation } from "./glossary.js";
+import { translateWithContext, type TranslationField, type TranslationProvider } from "./translator.js";
 
 type Job = { id: string; target_type: "concept" | "learning_path"; target_version_id: string; source_locale: string; target_locale: string; attempts: number };
 
@@ -24,19 +25,36 @@ function restore(text: string, values: string[]): string {
   return result;
 }
 
-async function translate(text: string | null, source: string, target: string): Promise<string | null> {
+const libreTranslateProvider: TranslationProvider = {
+  async translate(text, sourceLanguage, targetLanguage) {
+    const response = await fetch(new URL("/translate", config.translationUrl), {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ q: text, source: sourceLanguage, target: targetLanguage, format: "text" }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`El traductor local respondio ${response.status}.`);
+    let payload: { translatedText?: string };
+    try {
+      payload = await response.json() as { translatedText?: string };
+    } catch (cause) {
+      throw new Error("El traductor local devolvio JSON malformado.", { cause });
+    }
+    if (typeof payload.translatedText !== "string") throw new Error("El traductor local devolvio una respuesta malformada.");
+    return payload.translatedText;
+  },
+};
+
+async function translate(text: string | null, source: string, target: string, metadata: {
+  entityType?: string; field?: TranslationField; context?: string; style?: string;
+} = {}): Promise<string | null> {
   if (text === null || text.trim() === "") return text;
   const glossary = await glossaryTranslation(db, text, source, target);
   if (glossary !== undefined) return glossary;
   const safe = protect(text);
-  const response = await fetch(new URL("/translate", config.translationUrl), {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ q: safe.text, source, target, format: "text" }),
-  });
-  if (!response.ok) throw new Error(`El traductor local respondio ${response.status}.`);
-  const payload = await response.json() as { translatedText?: string };
-  if (typeof payload.translatedText !== "string" || payload.translatedText.trim() === "") throw new Error("El traductor local devolvio una respuesta vacia.");
-  return restore(payload.translatedText, safe.values);
+  const translated = await translateWithContext({
+    text: safe.text, sourceLanguage: source, targetLanguage: target, ...metadata,
+  }, libreTranslateProvider);
+  return restore(translated, safe.values);
 }
 
 function hash(value: unknown): string { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
@@ -46,10 +64,10 @@ async function translateConcept(job: Job): Promise<void> {
   const body = await resolveBody(db, row.body, row.content_hash);
   const source = { name: row.name, aliases: row.aliases, summary: row.summary, body };
   const translated = {
-    name: (await translate(row.name, job.source_locale, job.target_locale))!,
-    aliases: await Promise.all(row.aliases.map(async (item) => (await translate(item, job.source_locale, job.target_locale))!)),
-    summary: await translate(row.summary, job.source_locale, job.target_locale),
-    body: await translate(body, job.source_locale, job.target_locale),
+    name: (await translate(row.name, job.source_locale, job.target_locale, { entityType: "concept", field: "entity_name", context: "Nombre de un concepto tecnico", style: "natural, concise, technical" }))!,
+    aliases: await Promise.all(row.aliases.map(async (item) => (await translate(item, job.source_locale, job.target_locale, { entityType: "concept", field: "entity_name" }))!)),
+    summary: await translate(row.summary, job.source_locale, job.target_locale, { entityType: "concept", field: "short_description" }),
+    body: await translate(body, job.source_locale, job.target_locale, { entityType: "concept", field: "long_content" }),
   };
   const existing = await db.selectFrom("concept_version_translation").select("manually_edited").where("concept_version_id", "=", row.id).where("locale", "=", job.target_locale).executeTakeFirst();
   if (existing?.manually_edited) return;
@@ -67,7 +85,7 @@ async function backfillLabels(): Promise<void> {
   async function consume(): Promise<void> {
     while (cursor < rows.length) {
       const row = rows[cursor++]; if (!row) return;
-      const name = await translate(row.name, "es", "en");
+      const name = await translate(row.name, "es", "en", { entityType: "concept", field: "entity_name" });
       await db.insertInto("concept_version_translation").values({ concept_version_id: row.id, locale: "en", name: name!, aliases: row.aliases,
         summary: row.summary, body: null, status: "needs_review", source_hash: hash({ name: row.name }), translated_by: "libretranslate-label", manually_edited: false })
         .onConflict((oc) => oc.columns(["concept_version_id", "locale"]).doNothing()).execute();
@@ -81,15 +99,15 @@ async function translatePath(job: Job): Promise<void> {
   const blocks = await db.selectFrom("learning_path_block").selectAll().where("path_version_id", "=", path.id).orderBy("position").execute();
   const uses = blocks.length === 0 ? [] : await db.selectFrom("learning_path_block_concept").selectAll().where("learning_path_block_id", "in", blocks.map((b) => b.id)).execute();
   const source = { title: path.title, description: path.description, prerequisites: path.prerequisites, learningOutcome: path.learning_outcome, blocks, uses };
-  const translated = { title: (await translate(path.title, job.source_locale, job.target_locale))!, description: (await translate(path.description, job.source_locale, job.target_locale))!,
-    prerequisites: await Promise.all(path.prerequisites.map(async (item) => (await translate(item, job.source_locale, job.target_locale))!)),
-    learning_outcome: (await translate(path.learning_outcome, job.source_locale, job.target_locale))! };
+  const translated = { title: (await translate(path.title, job.source_locale, job.target_locale, { entityType: "learning_path", field: "title", context: "Titulo breve de una ruta educativa tecnica", style: "natural, concise, technical" }))!, description: (await translate(path.description, job.source_locale, job.target_locale, { entityType: "learning_path", field: "short_description" }))!,
+    prerequisites: await Promise.all(path.prerequisites.map(async (item) => (await translate(item, job.source_locale, job.target_locale, { entityType: "learning_path", field: "short_description" }))!)),
+    learning_outcome: (await translate(path.learning_outcome, job.source_locale, job.target_locale, { entityType: "learning_path", field: "short_description" }))! };
   const existing = await db.selectFrom("learning_path_version_translation").select("manually_edited").where("path_version_id", "=", path.id).where("locale", "=", job.target_locale).executeTakeFirst();
   if (existing?.manually_edited) return;
   const translatedBlocks = await Promise.all(blocks.map(async (block) => ({ block_id: block.id, locale: job.target_locale,
-    title: (await translate(block.title, job.source_locale, job.target_locale))!, intro: (await translate(block.intro, job.source_locale, job.target_locale))! })));
+    title: (await translate(block.title, job.source_locale, job.target_locale, { entityType: "learning_path_block", field: "title" }))!, intro: (await translate(block.intro, job.source_locale, job.target_locale, { entityType: "learning_path_block", field: "short_description" }))! })));
   const translatedUses = await Promise.all(uses.map(async (use) => ({ block_concept_id: use.id, locale: job.target_locale,
-    context: (await translate(use.context, job.source_locale, job.target_locale))! })));
+    context: (await translate(use.context, job.source_locale, job.target_locale, { entityType: "learning_path_relation", field: "relationship_label" }))! })));
   await db.transaction().execute(async (trx) => {
     await trx.insertInto("learning_path_version_translation").values({ path_version_id: path.id, locale: job.target_locale, ...translated,
       status: "published", source_hash: hash(source), translated_by: "libretranslate", manually_edited: false })
