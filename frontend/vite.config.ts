@@ -4,6 +4,10 @@ import { hostname } from "node:os";
 
 export default defineConfig({
   plugins: [react()],
+  // Las variables de entorno pertenecen al despliegue completo, no a un
+  // workspace aislado. Vite sólo expone al navegador las que empiezan por
+  // VITE_, por lo que las credenciales del backend no entran en el bundle.
+  envDir: "..",
   test: {
     environment: "jsdom",
     setupFiles: ["./test/setup.ts"],

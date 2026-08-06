@@ -7,7 +7,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 /** Raiz del monorepo (backend/src/config.ts -> ../..). */
 export const repoRoot = resolve(here, "..", "..");
 
-loadDotenv({ path: resolve(repoRoot, ".env"), quiet: true });
+// `.env` conserva la compatibilidad y actua como override local no versionado.
+// El fichero por entorno aporta despues los valores seguros del repositorio sin
+// sobrescribir ni el entorno del proceso ni lo que el desarrollador tenga en
+// `.env`. En contenedores, Compose inyecta el entorno y dotenv tampoco lo pisa.
+const environmentName = process.env.NODE_ENV ?? "development";
+loadDotenv({
+  path: [
+    resolve(repoRoot, ".env"),
+    resolve(repoRoot, `.env.${environmentName}`),
+  ],
+  quiet: true,
+});
 
 function positiveInteger(
   env: NodeJS.ProcessEnv,

@@ -49,6 +49,12 @@ export const NO_RESPONSE = 0;
 /** Aviso interno: una accion autenticada descubrio que la sesion ya no existe. */
 export const SESSION_EXPIRED_EVENT = "phoenix:session-expired";
 
+/**
+ * Vacía conserva el proxy `/api` de Vite/Nginx. Cloudflare Pages puede fijarla
+ * durante el build a `https://api.xpansive.org`, sin hornear esa URL en código.
+ */
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -119,7 +125,7 @@ async function request<T>(
   // sitio que sabe de verdad que ha pasado es este.
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${apiBaseUrl}/api${path}`, {
       method,
       headers,
       // Con el proxy de Vite todo es del mismo origen y "same-origin" bastaria,
@@ -132,7 +138,9 @@ async function request<T>(
     throw new ApiError(
       NO_RESPONSE,
       "network_unreachable",
-      'La API no responde en http://localhost:3001. Arrancala con "npm run dev" desde la raiz.',
+      apiBaseUrl === ""
+        ? 'La API no responde. Arrancala con "npm run dev" desde la raiz.'
+        : `La API no responde en ${apiBaseUrl}.`,
     );
   }
 
