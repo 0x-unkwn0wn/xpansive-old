@@ -2,7 +2,7 @@
  * Alta de dominios.
  *
  * **Que es un dominio desde la 0014.** Ya no contiene conocimiento: contiene
- * RUTAS. Los conceptos son globales y un dominio llega a ellos a traves de las
+ * RUTAS. Los conceptos se comparten dentro de un espacio y un dominio llega a ellos a traves de las
  * rutas que los estudian, asi que "Ciberseguridad" no es una caja con conceptos
  * dentro sino un area editorial que organiza recorridos sobre el catalogo comun.
  * Por eso `learning_path.domain_id` sobrevivio a la migracion y
@@ -21,12 +21,14 @@
 import type { Kysely } from "kysely";
 import { ConflictError, NotFoundError } from "../lib/errors.js";
 import type { Database } from "../db/schema.js";
+import { DEFAULT_KNOWLEDGE_SPACE, getKnowledgeSpaceByCode } from "./knowledgeSpaces.js";
 
 export interface DomainRef {
   id: string;
   code: string;
   name: string;
   description: string;
+  knowledgeSpace: { code: string; name: string };
 }
 
 /**
@@ -39,21 +41,23 @@ export async function getDomainByCode(
   code: string,
 ): Promise<DomainRef> {
   const domain = await db
-    .selectFrom("domain")
-    .select(["id", "code", "name", "description"])
-    .where("code", "=", code)
+    .selectFrom("domain as d")
+    .innerJoin("knowledge_space as ks", "ks.id", "d.knowledge_space_id")
+    .select(["d.id as id", "d.code as code", "d.name as name", "d.description as description", "ks.code as spaceCode", "ks.name as spaceName"])
+    .where("d.code", "=", code)
     .executeTakeFirst();
 
   if (domain === undefined) {
     throw new NotFoundError(`No existe el dominio "${code}".`);
   }
-  return domain;
+  return { id: domain.id, code: domain.code, name: domain.name, description: domain.description, knowledgeSpace: { code: domain.spaceCode, name: domain.spaceName } };
 }
 
 export interface CreateDomainInput {
   code: string;
   name: string;
   description?: string;
+  knowledgeSpace?: string;
 }
 
 /**
@@ -92,6 +96,7 @@ export async function createDomain(
   db: Kysely<Database>,
   input: CreateDomainInput,
 ): Promise<DomainRef> {
+  const space = await getKnowledgeSpaceByCode(db, input.knowledgeSpace ?? DEFAULT_KNOWLEDGE_SPACE);
   if (RESERVED_DOMAIN_CODES.has(input.code)) {
     throw new ConflictError(
       `"${input.code}" es una seccion de la interfaz (#/${input.code}), asi que un ` +
@@ -115,9 +120,10 @@ export async function createDomain(
 
   return db
     .insertInto("domain")
-    .values({ code: input.code, name: input.name, description: input.description ?? "" })
+    .values({ code: input.code, name: input.name, description: input.description ?? "", knowledge_space_id: space.id })
     .returning(["id", "code", "name", "description"])
-    .executeTakeFirstOrThrow();
+    .executeTakeFirstOrThrow()
+    .then((created) => ({ ...created, knowledgeSpace: { code: space.code, name: space.name } }));
 }
 
 export async function updateDomainDescription(
@@ -135,5 +141,7 @@ export async function updateDomainDescription(
   if (updated === undefined) {
     throw new NotFoundError(`No existe el dominio "${code}".`);
   }
-  return updated;
+  const space = await db.selectFrom("knowledge_space as ks").innerJoin("domain as d", "d.knowledge_space_id", "ks.id")
+    .select(["ks.code", "ks.name"]).where("d.id", "=", updated.id).executeTakeFirstOrThrow();
+  return { ...updated, knowledgeSpace: space };
 }

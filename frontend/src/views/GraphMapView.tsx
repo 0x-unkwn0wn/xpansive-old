@@ -20,16 +20,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import cytoscape from "cytoscape";
 import fcose from "cytoscape-fcose";
-import type { Core, ElementDefinition } from "cytoscape";
+import type { Core, EdgeSingular, ElementDefinition, NodeSingular } from "cytoscape";
 import { api, ApiError, asApiError } from "../api/client.js";
 import type { Domain, Graph } from "../api/types.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
+import { useI18n, type Locale } from "../i18n.js";
 import { navigate } from "../router.js";
 import { describePolicy, styleFor, type RelationStyleMap } from "../relationStyle.js";
 
 interface Props {
   styles: RelationStyleMap;
   domains: Domain[];
+  knowledgeSpace: string;
 }
 
 /** Colores de los estados, en linea con :root de styles.css. */
@@ -37,7 +39,7 @@ const NODE_FILL = "#141b22";
 const NODE_BORDER_PUBLISHED = "#58b7c4";
 const NODE_BORDER_DEPRECATED = "#c96f68";
 const NODE_TEXT = "#d7e0e3";
-const DEFAULT_SEPARATION = 65;
+const DEFAULT_SEPARATION = 45;
 cytoscape.use(fcose);
 
 function forceLayout(separation: number) {
@@ -47,17 +49,17 @@ function forceLayout(separation: number) {
     animate: false,
     fit: false,
     nodeDimensionsIncludeLabels: true,
-    nodeSeparation: 40 + separation,
-    nodeRepulsion: 7000 + separation * 120,
-    idealEdgeLength: 80 + separation * 1.6,
+    nodeSeparation: 24 + separation * 1.4,
+    nodeRepulsion: 5000 + separation * 260,
+    idealEdgeLength: 55 + separation * 2.4,
     edgeElasticity: 0.35,
     gravity: 0.16,
     gravityCompound: 0.7,
     gravityRange: 4.5,
     numIter: 3500,
     tile: true,
-    tilingPaddingHorizontal: 30 + separation * 0.4,
-    tilingPaddingVertical: 30 + separation * 0.4,
+    tilingPaddingHorizontal: 18 + separation * 0.9,
+    tilingPaddingVertical: 18 + separation * 0.9,
     // Un filtro de área suele producir varios componentes desconectados. Si no
     // se empaquetan, fCoSE puede dejar un nodo aislado a enorme distancia del
     // componente principal aunque el layout se haya recalculado correctamente.
@@ -174,6 +176,37 @@ function fitFocus(cy: Core, slugs: ReadonlySet<string>): void {
 }
 
 type LabelMode = "smart" | "all" | "none";
+interface MapTooltip { x: number; y: number; title: string; detail: string; color?: string }
+
+function overlapGap(separation: number): number { return 10 + separation * 0.75; }
+const MAP_COPY = {
+  es: { controls: "Controles del mapa", view: "Vista", zoomOut: "Alejar", zoomIn: "Acercar", fit: "Encajar", fitTitle: "Mostrar y encajar todo el mapa", redistribute: "Redistribuir", redistributeTitle: "Recalcular la posición de los nodos", focus: "Foco", search: "Buscar concepto", searchPlaceholder: "Buscar concepto…", hops: "Saltos", clearFocus: "Quitar foco", filters: "Filtros", area: "Área", allCatalog: "Todo el catálogo", labels: "Etiquetas", smart: "Inteligentes", all: "Todas", none: "Ninguna", minimumConnections: "Conexiones mín.", distribution: "Distribución", separation: "Separación", compact: "Compacta", balanced: "Equilibrada", wide: "Amplia", loading: "Calculando disposición…", hint: "Arrastra para recorrer · rueda para acercar · pasa el cursor para ver detalles · clic para abrir", relationTypes: "Tipos de relación", nodes: "Nodos", nodeLegend: "El tamaño representa el grado: cuántas relaciones vigentes tocan el concepto. Borde rojo discontinuo = concepto deprecado.", concepts: "conceptos", edges: "relaciones", concept: "Concepto", noRelations: "sin relaciones visibles", relationType: "tipo de relación", relationTypesCount: "tipos de relación", identified: "identificados sobre cada línea", error: "No se pudo dibujar el mapa" },
+  en: { controls: "Map controls", view: "View", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", fitTitle: "Show and fit the entire map", redistribute: "Rearrange", redistributeTitle: "Recalculate node positions", focus: "Focus", search: "Search concept", searchPlaceholder: "Search concept…", hops: "Hops", clearFocus: "Clear focus", filters: "Filters", area: "Area", allCatalog: "Entire catalog", labels: "Labels", smart: "Smart", all: "All", none: "None", minimumConnections: "Min. connections", distribution: "Layout", separation: "Spacing", compact: "Compact", balanced: "Balanced", wide: "Wide", loading: "Calculating layout…", hint: "Drag to pan · scroll to zoom · hover for details · click to open", relationTypes: "Relationship types", nodes: "Nodes", nodeLegend: "Size represents degree: the number of active relationships touching the concept. Dashed red border = deprecated concept.", concepts: "concepts", edges: "relationships", concept: "Concept", noRelations: "no visible relationships", relationType: "relationship type", relationTypesCount: "relationship types", identified: "identified on each line", error: "The map could not be drawn" },
+} as const;
+
+const EN_RELATION_LABELS: Record<string, string> = {
+  requires: "Requires", required_by: "Is required by", uses: "Uses", implements: "Implements", part_of: "Is part of",
+  runs_on: "Runs on", hosts: "Hosts", produces: "Produces", produced_by: "Is produced by", encapsulates: "Encapsulates",
+  encapsulated_by: "Is encapsulated by", secures: "Secures", secured_by: "Is secured by", exposes: "Exposes",
+  exposed_by: "Is exposed by", alternative_to: "Is an alternative to", compares_with: "Compares with", succeeds: "Succeeds",
+  preceded_by: "Is preceded by",
+};
+const EN_KIND_LABELS: Record<string, string> = {
+  abstract_concept: "Abstract concept", "Concepto abstracto": "Abstract concept", protocol: "Protocol", Protocolo: "Protocol",
+  tool: "Tool", Herramienta: "Tool", algorithm: "Algorithm", Algoritmo: "Algorithm", operating_system: "Operating system",
+  "Sistema operativo": "Operating system", language: "Programming language", "Lenguaje de programacion": "Programming language",
+  "Lenguaje de programación": "Programming language",
+};
+
+function relationLabel(code: string, fallback: string, locale: Locale): string { return locale === "en" ? EN_RELATION_LABELS[code] ?? fallback : fallback; }
+function kindLabel(value: unknown, locale: Locale, fallback: string): string {
+  const label = typeof value === "string" && value !== "" ? value : fallback;
+  return locale === "en" ? EN_KIND_LABELS[label] ?? label : label;
+}
+function separationName(value: number, locale: Locale): string {
+  const copy = MAP_COPY[locale];
+  return value < 34 ? copy.compact : value < 68 ? copy.balanced : copy.wide;
+}
 
 export function neighborhoodSlugs(graph: Graph, root: string, depth: number): ReadonlySet<string> {
   const adjacency = new Map<string, Set<string>>();
@@ -194,7 +227,9 @@ export function neighborhoodSlugs(graph: Graph, root: string, depth: number): Re
   return found;
 }
 
-export function GraphMapView({ styles, domains }: Props) {
+export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
+  const { locale } = useI18n();
+  const copy = MAP_COPY[locale];
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<Core | null>(null);
   const [graph, setGraph] = useState<Graph | null>(null);
@@ -208,6 +243,7 @@ export function GraphMapView({ styles, domains }: Props) {
   const [search, setSearch] = useState("");
   const [focusSlug, setFocusSlug] = useState<string | null>(null);
   const [focusDepth, setFocusDepth] = useState(1);
+  const [tooltip, setTooltip] = useState<MapTooltip | null>(null);
   const separationRef = useRef(DEFAULT_SEPARATION);
   const hadAreaFilterRef = useRef(false);
 
@@ -219,13 +255,13 @@ export function GraphMapView({ styles, domains }: Props) {
       setAreaSlugs(null);
       return () => { cancelled = true; };
     }
-    api.concepts({ status: "published", usedByDomain: area }).then((result) => {
+    api.concepts({ status: "published", usedByDomain: area, knowledgeSpace }).then((result) => {
       if (!cancelled) setAreaSlugs(new Set(result.items.map((concept) => concept.slug)));
     }).catch(() => {
       if (!cancelled) setAreaSlugs(new Set());
     });
     return () => { cancelled = true; };
-  }, [area]);
+  }, [area, knowledgeSpace]);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,7 +269,7 @@ export function GraphMapView({ styles, domains }: Props) {
     setError(null);
 
     api
-      .graph()
+      .graph(knowledgeSpace)
       .then((data) => {
         if (!cancelled) setGraph(data);
       })
@@ -244,7 +280,7 @@ export function GraphMapView({ styles, domains }: Props) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [knowledgeSpace]);
 
   const typesInGraph = useMemo(() => {
     if (graph === null) return [];
@@ -287,6 +323,7 @@ export function GraphMapView({ styles, domains }: Props) {
             source: edge.source,
             target: edge.target,
             type: edge.type,
+            label: relationLabel(edge.type, edge.label, locale),
             color: style.color,
             width: style.width,
             lineStyle: style.dashed ? "dashed" : "solid",
@@ -330,8 +367,14 @@ export function GraphMapView({ styles, domains }: Props) {
           style: { "border-color": NODE_BORDER_DEPRECATED, "border-style": "dashed" },
         },
         {
-          selector: "node.label-visible, node.label-hovered",
+          selector: "node.label-visible.labels-readable",
           style: { label: "data(label)" },
+        },
+        {
+          // La etiqueta bajo el cursor permanece legible incluso con mucho
+          // zoom-out; su tamaño de modelo se compensa según el zoom actual.
+          selector: "node.label-hovered, node.related-label",
+          style: { label: "data(label)", "font-size": "data(hoverFontSize)" },
         },
         {
           selector: 'node[isCluster = "yes"]',
@@ -353,6 +396,24 @@ export function GraphMapView({ styles, domains }: Props) {
             "arrow-scale": 0.9,
             "curve-style": "bezier",
             opacity: 0.75,
+          },
+        },
+        {
+          // Al inspeccionar un nodo, el tipo se escribe sobre cada arista: así
+          // no hay que deducir qué nombre del tooltip corresponde a qué línea.
+          selector: "edge.relation-context",
+          style: {
+            label: "data(label)",
+            color: "data(color)",
+            "font-family": "Inter, Segoe UI, sans-serif",
+            "font-size": "data(contextFontSize)",
+            "font-weight": 600,
+            "text-background-color": "#080b0f",
+            "text-background-opacity": 0.92,
+            "text-background-padding": "4px",
+            "text-background-shape": "roundrectangle",
+            "text-rotation": "autorotate",
+            "text-margin-y": -7,
           },
         },
         // `line-style` y `target-arrow-shape` son enums en el tipado de
@@ -389,12 +450,24 @@ export function GraphMapView({ styles, domains }: Props) {
 
     applyTopologyClusters(cy);
 
+    const updateSemanticZoom = (): void => {
+      const zoom = cy.zoom();
+      const readable = zoom >= 0.72;
+      const compensatedNodeFont = Math.min(52, Math.max(14, 14 / zoom));
+      const compensatedEdgeFont = Math.min(44, Math.max(11, 11 / zoom));
+      cy.nodes('[isCluster = "no"]')
+        .toggleClass("labels-readable", readable)
+        .data("hoverFontSize", compensatedNodeFont);
+      cy.edges().data("contextFontSize", compensatedEdgeFont);
+    };
+    updateSemanticZoom();
+
     cy.on("tap", 'node[isCluster = "no"]', (event) => {
       navigate({ view: "article", slug: event.target.data("slug") as string });
     });
 
     cy.on("mouseover", 'node[isCluster = "no"]', (event) => {
-      const node = event.target;
+      const node = event.target as NodeSingular;
       node.addClass("label-hovered");
       // Los padres compuestos solo agrupan el layout. Atenuar uno atenua por
       // herencia visual a todos sus hijos, incluso al foco y sus vecinos.
@@ -402,16 +475,52 @@ export function GraphMapView({ styles, domains }: Props) {
       cy.nodes('[isCluster = "no"]').addClass("dimmed");
       cy.edges().addClass("dimmed");
       node.removeClass("dimmed");
-      node.neighborhood().filter('[isCluster = "no"], edge').removeClass("dimmed");
-      node.connectedEdges().addClass("highlighted");
+      const visibleNeighbors = node.neighborhood('node[isCluster = "no"]').filter((neighbor) => neighbor.visible());
+      visibleNeighbors.addClass("related-label").removeClass("dimmed");
+      node.neighborhood("edge").removeClass("dimmed");
+      node.connectedEdges().filter((edge) => edge.visible()).addClass("highlighted relation-context");
+      const relationLabels = [...new Set(node.connectedEdges().filter((edge) => edge.visible()).map((edge) => edge.data("label") as string))];
+      setTooltip({
+        x: event.renderedPosition.x,
+        y: event.renderedPosition.y,
+        title: node.data("label") as string,
+        detail: relationLabels.length === 0
+          ? `${kindLabel(node.data("kind"), locale, copy.concept)} · ${copy.noRelations}`
+          : `${kindLabel(node.data("kind"), locale, copy.concept)} · ${relationLabels.length} ${relationLabels.length === 1 ? copy.relationType : copy.relationTypesCount}; ${copy.identified}`,
+      });
     });
 
     cy.on("mouseout", 'node[isCluster = "no"]', (event) => {
       cy.nodes('[isCluster = "no"]').removeClass("dimmed");
-      cy.edges().removeClass("dimmed highlighted");
-      const node = event.target;
+      cy.edges().removeClass("dimmed highlighted relation-context");
+      cy.nodes('[isCluster = "no"]').removeClass("related-label");
+      const node = event.target as NodeSingular;
       node.removeClass("label-hovered");
+      setTooltip(null);
     });
+
+    cy.on("mouseover", "edge", (event) => {
+      const edge = event.target as EdgeSingular;
+      cy.nodes('[isCluster = "no"]').addClass("dimmed");
+      cy.edges().addClass("dimmed");
+      edge.removeClass("dimmed").addClass("highlighted relation-context");
+      edge.source().removeClass("dimmed"); edge.target().removeClass("dimmed");
+      const label = edge.data("label") as string;
+      setTooltip({
+        x: event.renderedPosition.x,
+        y: event.renderedPosition.y,
+        title: label,
+        detail: `${edge.source().data("label")} → ${edge.target().data("label")}`,
+        color: edge.data("color") as string,
+      });
+    });
+    cy.on("mouseout", "edge", () => {
+      cy.nodes('[isCluster = "no"]').removeClass("dimmed");
+      cy.edges().removeClass("dimmed highlighted relation-context");
+      setTooltip(null);
+    });
+    cy.on("pan", () => setTooltip(null));
+    cy.on("zoom", () => { updateSemanticZoom(); setTooltip(null); });
 
     // El contenedor no tiene su tamano definitivo dentro del grid cuando arranca
     // el layout, asi que hay que reencuadrar despues. Y el layout `cose` es
@@ -426,7 +535,7 @@ export function GraphMapView({ styles, domains }: Props) {
 
     cy.one("layoutstop", () => {
       laidOut = true;
-      separateOverlaps(cy, 16 + DEFAULT_SEPARATION * 0.5);
+      separateOverlaps(cy, overlapGap(DEFAULT_SEPARATION));
       cy.resize();
       fitReadable(cy);
     });
@@ -441,7 +550,7 @@ export function GraphMapView({ styles, domains }: Props) {
       cy.destroy();
       cyRef.current = null;
     };
-  }, [graph, styles]);
+  }, [graph, styles, locale]);
   const focusSlugs = useMemo(() => graph !== null && focusSlug !== null
     ? neighborhoodSlugs(graph, focusSlug, focusDepth) : null, [graph, focusSlug, focusDepth]);
 
@@ -462,20 +571,23 @@ export function GraphMapView({ styles, domains }: Props) {
       const visible = labelMode === "all" || (labelMode === "smart" && Number(node.data("degree")) >= 4);
       node.toggleClass("label-visible", visible);
     });
-    separateOverlaps(cy, 16 + separationRef.current * 0.5);
+    separateOverlaps(cy, overlapGap(separationRef.current));
     fitReadable(cy);
   }, [labelMode, graph]);
 
-  function redistribute(): void {
+  function redistribute(nextSeparation = separation): void {
     const cy = cyRef.current;
     if (cy === null) return;
+    const previousZoom = cy.zoom();
+    const visibleNodes = cy.nodes('[isCluster = "no"]').filter((node) => node.visible());
     cy.one("layoutstop", () => {
-      separateOverlaps(cy, 16 + separation * 0.5);
-      // Redistribuir cambia posiciones, pero debe terminar con la misma vista
-      // global que el control "Todo", no con el mínimo de zoom legible.
-      fitAll(cy);
+      separateOverlaps(cy, overlapGap(nextSeparation));
+      // Mantener el zoom hace visible el cambio de distancia. Reencuadrar aquí
+      // volvería a comprimir el grafo hasta el mismo tamaño aparente.
+      cy.zoom(previousZoom);
+      cy.center(visibleNodes);
     });
-    cy.layout(forceLayout(separation)).run();
+    cy.layout(forceLayout(nextSeparation)).run();
   }
 
   function zoomBy(factor: number): void {
@@ -523,7 +635,7 @@ export function GraphMapView({ styles, domains }: Props) {
     if (cy === null) return;
     const visible = cy.nodes('[isCluster = "no"]').filter((node) => node.visible());
     if (visible.length === 0) return;
-    separateOverlaps(cy, 16 + separationRef.current * 0.5);
+    separateOverlaps(cy, overlapGap(separationRef.current));
     if (focusSlugs !== null) fitFocus(cy, focusSlugs);
     // Un área es también un conjunto de resultados: se centra completo con la
     // misma vista global que "Todo", sin imponer el zoom mínimo de legibilidad.
@@ -552,7 +664,7 @@ export function GraphMapView({ styles, domains }: Props) {
     const elements = nodes.union(edges).union(nodes.parents());
     const layout = elements.layout(forceLayout(separationRef.current));
     layout.one("layoutstop", () => {
-      separateOverlaps(cy, 16 + separationRef.current * 0.5);
+      separateOverlaps(cy, overlapGap(separationRef.current));
       fitAll(cy);
     });
     layout.run();
@@ -569,7 +681,7 @@ export function GraphMapView({ styles, domains }: Props) {
   }
 
   if (error !== null) {
-    return <ErrorNotice title="No se pudo dibujar el mapa" cause={error} />;
+    return <ErrorNotice title={copy.error} cause={error} />;
   }
 
   return (
@@ -577,73 +689,98 @@ export function GraphMapView({ styles, domains }: Props) {
       <div className="map-canvas">
         <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
         {graph !== null && (
-          <div className="map-controls" aria-label="Controles del mapa">
-            <div className="map-control-buttons">
-              <button type="button" onClick={() => zoomBy(1.25)} title="Acercar" aria-label="Acercar">+</button>
-              <button type="button" onClick={() => zoomBy(0.8)} title="Alejar" aria-label="Alejar">−</button>
-              <button type="button" onClick={showAll}>Todo</button>
-              <button type="button" onClick={redistribute}>Redistribuir</button>
+          <div className="map-controls" aria-label={copy.controls}>
+            <div className="map-control-group map-view-controls" role="group" aria-label={copy.view}>
+              <span className="map-control-title">{copy.view}</span>
+              <div className="map-control-buttons">
+                <button type="button" className="map-icon-button" onClick={() => zoomBy(0.8)} title={copy.zoomOut} aria-label={copy.zoomOut}>−</button>
+                <button type="button" className="map-icon-button" onClick={() => zoomBy(1.25)} title={copy.zoomIn} aria-label={copy.zoomIn}>+</button>
+                <button type="button" onClick={showAll} title={copy.fitTitle}>{copy.fit}</button>
+                <button type="button" onClick={() => redistribute(separation)} title={copy.redistributeTitle}>{copy.redistribute}</button>
+              </div>
             </div>
-            <div className="map-focus-control">
-              <label><span>Buscar / foco</span><input list="map-concepts" value={search} onChange={(event) => chooseFocus(event.target.value)} placeholder="Nombre o slug" /></label>
+            <div className="map-control-group map-focus-control" role="group" aria-label={copy.focus}>
+              <span className="map-control-title">{copy.focus}</span>
+              <label><span className="sr-only">{copy.search}</span><input list="map-concepts" value={search} onChange={(event) => chooseFocus(event.target.value)} placeholder={copy.searchPlaceholder} /></label>
               <datalist id="map-concepts">{graph.nodes.map((node) => <option key={node.slug} value={node.name}>{node.slug}</option>)}</datalist>
-              <label><span>Saltos</span><select value={focusDepth} onChange={(event) => setFocusDepth(Number(event.target.value))}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
-              {focusSlug !== null && <button type="button" onClick={clearFocus}>Quitar foco</button>}
+              <label><span>{copy.hops}</span><select value={focusDepth} onChange={(event) => setFocusDepth(Number(event.target.value))}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+              {focusSlug !== null && <button type="button" onClick={clearFocus}>{copy.clearFocus}</button>}
             </div>
-            <label className="map-separation">
-              <span>Separación</span>
-              <input
-                type="range"
-                min="20"
-                max="100"
-                step="5"
-                value={separation}
-                onChange={(event) => setSeparation(Number(event.target.value))}
-                onPointerUp={redistribute}
-                onKeyUp={redistribute}
-              />
-              <output>{separation}</output>
-            </label>
-            <label className="map-area-filter">
-              <span>Área</span>
-              <select value={area} onChange={(event) => setArea(event.target.value)}>
-                <option value="">Todo el catálogo</option>
-                {domains.map((domain) => <option key={domain.id} value={domain.code}>{domain.name}</option>)}
-              </select>
-            </label>
-            <label className="map-label-mode">
-              <span>Etiquetas</span>
-              <select value={labelMode} onChange={(event) => setLabelMode(event.target.value as LabelMode)}>
-                <option value="smart">Inteligentes</option>
-                <option value="all">Todas</option>
-                <option value="none">Ninguna</option>
-              </select>
-            </label>
-            <label className="map-minimum-degree">
-              <span>Conexiones mín.</span>
-              <select value={minimumDegree} onChange={(event) => setMinimumDegree(Number(event.target.value))}>
-                <option value="0">Todas</option>
-                <option value="1">1+</option>
-                <option value="2">2+</option>
-                <option value="3">3+</option>
-                <option value="4">4+</option>
-                <option value="5">5+</option>
-              </select>
-            </label>
+            <div className="map-control-group map-filter-controls" role="group" aria-label={copy.filters}>
+              <span className="map-control-title">{copy.filters}</span>
+              <label className="map-area-filter">
+                <span>{copy.area}</span>
+                <select value={area} onChange={(event) => setArea(event.target.value)}>
+                  <option value="">{copy.allCatalog}</option>
+                  {domains.map((domain) => <option key={domain.id} value={domain.code}>{domain.name}</option>)}
+                </select>
+              </label>
+              <label className="map-label-mode">
+                <span>{copy.labels}</span>
+                <select value={labelMode} onChange={(event) => setLabelMode(event.target.value as LabelMode)}>
+                  <option value="smart">{copy.smart}</option>
+                  <option value="all">{copy.all}</option>
+                  <option value="none">{copy.none}</option>
+                </select>
+              </label>
+              <label className="map-minimum-degree">
+                <span>{copy.minimumConnections}</span>
+                <select value={minimumDegree} onChange={(event) => setMinimumDegree(Number(event.target.value))}>
+                  <option value="0">{copy.all}</option>
+                  <option value="1">1+</option>
+                  <option value="2">2+</option>
+                  <option value="3">3+</option>
+                  <option value="4">4+</option>
+                  <option value="5">5+</option>
+                </select>
+              </label>
+            </div>
+            <div className="map-control-group map-spacing-controls" role="group" aria-label={copy.distribution}>
+              <span className="map-control-title">{copy.distribution}</span>
+              <label className="map-separation">
+                <span>{copy.separation}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value={separation}
+                  aria-valuetext={`${separationName(separation, locale)}, ${separation}`}
+                  onChange={(event) => setSeparation(Number(event.target.value))}
+                  onPointerUp={(event) => redistribute(Number(event.currentTarget.value))}
+                  onKeyUp={(event) => {
+                    if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") {
+                      redistribute(Number(event.currentTarget.value));
+                    }
+                  }}
+                />
+                <output>{separationName(separation, locale)} · {separation}</output>
+              </label>
+            </div>
+          </div>
+        )}
+        {tooltip !== null && (
+          <div
+            className="map-tooltip"
+            style={{ left: tooltip.x, top: tooltip.y, borderLeftColor: tooltip.color }}
+            role="status"
+          >
+            <strong>{tooltip.title}</strong>
+            <span>{tooltip.detail}</span>
           </div>
         )}
         {graph === null ? (
-          <p className="loading">Calculando disposicion…</p>
+          <p className="loading">{copy.loading}</p>
         ) : (
           <p className="map-hint">
-            Arrastra para recorrer el lienzo · rueda para acercar · clic para abrir
+            {copy.hint}
           </p>
         )}
       </div>
 
       <aside className="map-legend">
         <div className="legend-group">
-          <h2 className="legend-title">Tipos de relacion</h2>
+          <h2 className="legend-title">{copy.relationTypes}</h2>
           {typesInGraph.map(({ style, count }) => (
             <button
               key={style.code}
@@ -651,7 +788,7 @@ export function GraphMapView({ styles, domains }: Props) {
               className="legend-item"
               aria-pressed={!hidden.has(style.code)}
               onClick={() => toggleType(style.code)}
-              title={describePolicy(style)}
+              title={describePolicy(style, locale)}
             >
               <svg width="44" height="12" viewBox="0 0 44 12" aria-hidden="true">
                 {style.directed && (
@@ -682,9 +819,9 @@ export function GraphMapView({ styles, domains }: Props) {
                 />
               </svg>
               <span>
-                <span className="legend-name">{style.label}</span>
+                <span className="legend-name">{relationLabel(style.code, style.label, locale)}</span>
                 <span className="legend-policy">
-                  {style.code} · {count} · {describePolicy(style)}
+                  {style.code} · {count} · {describePolicy(style, locale)}
                 </span>
               </span>
             </button>
@@ -693,13 +830,12 @@ export function GraphMapView({ styles, domains }: Props) {
 
         {graph !== null && (
           <div className="legend-group">
-            <h2 className="legend-title">Nodos</h2>
+            <h2 className="legend-title">{copy.nodes}</h2>
             <p className="legend-policy">
-              El tamano es el grado: cuantas aristas vigentes tocan el concepto.
-              Borde a trazos rojo = concepto deprecado.
+              {copy.nodeLegend}
             </p>
             <p className="legend-count" style={{ marginTop: "0.75rem" }}>
-              {graph.nodes.length} conceptos · {graph.edges.length} aristas
+              {graph.nodes.length} {copy.concepts} · {graph.edges.length} {copy.edges}
             </p>
           </div>
         )}

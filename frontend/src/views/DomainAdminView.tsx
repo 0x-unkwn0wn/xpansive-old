@@ -16,9 +16,10 @@
  */
 import { useEffect, useState } from "react";
 import { api, describeError } from "../api/client.js";
-import type { ConceptKind, Domain } from "../api/types.js";
+import type { ConceptKind, Domain, KnowledgeSpace } from "../api/types.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import { hrefFor } from "../router.js";
+import { useI18n } from "../i18n.js";
 
 interface Props {
   /**
@@ -31,7 +32,16 @@ interface Props {
 }
 
 export function DomainAdminView({ onDomainsChanged }: Props) {
+  const { locale } = useI18n();
+  const heading = locale === "en" ? {
+    admin: "Administration", title: "Spaces and areas", description: "A space contains an independent catalog of concepts. Its areas share that catalog and organize learning paths.",
+    summary: "Area summary", area: "area", areas: "areas", createSpace: "Create a knowledge space", createArea: "Create an area", classifications: "Classifications",
+  } : {
+    admin: "Administración", title: "Espacios y áreas", description: "Un espacio contiene un catálogo independiente de conceptos. Sus áreas comparten ese catálogo y organizan rutas de aprendizaje.",
+    summary: "Resumen de áreas", area: "área", areas: "áreas", createSpace: "Crear un espacio de conocimiento", createArea: "Crear un área", classifications: "Clasificaciones",
+  };
   const [domains, setDomains] = useState<Domain[] | null>(null);
+  const [spaces, setSpaces] = useState<KnowledgeSpace[] | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
 
   const [code, setCode] = useState("");
@@ -40,6 +50,10 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [spaceCode, setSpaceCode] = useState("");
+  const [spaceName, setSpaceName] = useState("");
+  const [spaceDescription, setSpaceDescription] = useState("");
+  const [selectedSpace, setSelectedSpace] = useState("computer-science");
 
   const [kinds, setKinds] = useState<ConceptKind[] | null>(null);
   const [kindsError, setKindsError] = useState<unknown>(null);
@@ -50,10 +64,22 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
 
   useEffect(() => {
     api.domains().then(setDomains).catch(setLoadError);
+    api.knowledgeSpaces().then(setSpaces).catch(setLoadError);
     // Una sola lista, y no una por dominio: ya no hay clasificaciones que
     // pertenezcan a uno.
     api.conceptKinds().then(setKinds).catch(setKindsError);
   }, []);
+
+  async function createSpace(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    setCreating(true); setCreateError(null); setMessage(null);
+    try {
+      const created = await api.createKnowledgeSpace({ code: spaceCode.trim(), name: spaceName.trim(), description: spaceDescription.trim() });
+      setSpaces((current) => [...(current ?? []), created].sort((a, b) => a.name.localeCompare(b.name)));
+      setSelectedSpace(created.code); setSpaceCode(""); setSpaceName(""); setSpaceDescription("");
+      setMessage(`Espacio «${created.name}» creado. Ya puedes añadirle áreas.`);
+    } catch (cause) { setCreateError(describeError(cause)); } finally { setCreating(false); }
+  }
 
   async function createDomain(event: React.FormEvent): Promise<void> {
     event.preventDefault();
@@ -65,6 +91,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
         code: code.trim(),
         name: name.trim(),
         description: description.trim(),
+        knowledgeSpace: selectedSpace,
       });
       setDomains((current) =>
         [...(current ?? []), created].sort((a, b) => a.code.localeCompare(b.code)),
@@ -112,24 +139,19 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
   if (loadError !== null) {
     return <ErrorNotice title="No se pudieron cargar las áreas" cause={loadError} />;
   }
-  if (domains === null) return <p className="loading">Cargando áreas…</p>;
+  if (domains === null || spaces === null) return <p className="loading">Cargando estructura…</p>;
 
   return (
     <section className="user-admin">
       <div className="page-heading">
         <div>
-          <span className="eyebrow">Administración</span>
-          <h1>Áreas</h1>
-          <p>
-            Un área agrupa <strong>rutas de aprendizaje</strong>, no conceptos.
-            Los conceptos son globales y los comparten todas las áreas que los
-            estudien: crear un área abre un recorrido nuevo sobre el mismo
-            catálogo, no un catálogo aparte.
-          </p>
+          <span className="eyebrow">{heading.admin}</span>
+          <h1>{heading.title}</h1>
+          <p>{heading.description}</p>
         </div>
-        <div className="user-stats" aria-label="Resumen de áreas">
+        <div className="user-stats" aria-label={heading.summary}>
           <span>
-            <strong>{domains.length}</strong> {domains.length === 1 ? "área" : "áreas"}
+            <strong>{domains.length}</strong> {domains.length === 1 ? heading.area : heading.areas}
           </span>
         </div>
       </div>
@@ -140,8 +162,17 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
         </p>
       )}
 
-      <h2 className="admin-section-title">Crear un área</h2>
+      <h2 className="admin-section-title">{heading.createSpace}</h2>
+      <form className="admin-form" onSubmit={(event) => void createSpace(event)}>
+        <label className="field"><span className="field-label">Código</span><input value={spaceCode} onChange={(e) => setSpaceCode(e.target.value)} placeholder="engineering" required /></label>
+        <label className="field"><span className="field-label">Nombre</span><input value={spaceName} onChange={(e) => setSpaceName(e.target.value)} placeholder="Engineering" required /></label>
+        <label className="field"><span className="field-label">Descripción</span><textarea value={spaceDescription} onChange={(e) => setSpaceDescription(e.target.value)} maxLength={500} rows={3} /></label>
+        <button type="submit" className="button is-primary" disabled={creating}>{creating ? "Creando…" : "Crear espacio"}</button>
+      </form>
+
+      <h2 className="admin-section-title">{heading.createArea}</h2>
       <form className="admin-form" onSubmit={(event) => void createDomain(event)}>
+        <label className="field"><span className="field-label">Espacio</span><select value={selectedSpace} onChange={(e) => setSelectedSpace(e.target.value)}>{spaces.map((space) => <option key={space.id} value={space.code}>{space.name}</option>)}</select></label>
         <label className="field">
           <span className="field-label">Código</span>
           <input
@@ -191,6 +222,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
           <tr>
             <th scope="col">Código</th>
             <th scope="col">Nombre</th>
+            <th scope="col">Espacio</th>
             <th scope="col">Uso</th>
             <th scope="col">Descripción</th>
             <th scope="col" className="is-actions">
@@ -216,7 +248,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
         </tbody>
       </table>
 
-      <h2 className="admin-section-title">Clasificaciones</h2>
+      <h2 className="admin-section-title">{heading.classifications}</h2>
       <p className="section-note">
         Un concepto no se puede publicar sin clasificación. Son únicas para todo el
         catálogo: declarar una aquí amplía el vocabulario que ve cualquier concepto,
@@ -307,6 +339,7 @@ function AreaRow({ area, onUpdated }: { area: Domain; onUpdated: (area: Domain) 
     <tr>
       <td><code>{area.code}</code></td>
       <td>{area.name}</td>
+      <td>{area.knowledgeSpace.name}</td>
       <td className="area-metrics">
         <span>{area.publishedRouteCount} publicadas</span>
         <span>{area.draftRouteCount} borradores</span>

@@ -7,6 +7,7 @@ export default defineConfig({
       "test/config.test.ts",
       "test/loginRateLimit.test.ts",
       "test/observability.test.ts",
+      "test/translation.test.ts",
     ],
   },
 });

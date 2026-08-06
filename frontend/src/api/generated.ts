@@ -1,4 +1,187 @@
 export interface paths {
+    "/admin/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Registro paginado de actividad administrativa. Solo admin. */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Eventos de auditoría. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/system-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salud operativa y métricas no sensibles. Solo admin. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Estado del sistema. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -637,12 +820,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Catalogo de conceptos publicados. Global: no pertenecen a ningun dominio. */
+        /** Catálogo de conceptos publicados de un espacio de conocimiento. */
         get: {
             parameters: {
                 query?: {
                     /** @description Codigo de clasificacion. */
                     kind?: string;
+                    /** @description Acota el catálogo a un espacio de conocimiento. */
+                    knowledgeSpace?: string;
                     limit?: number;
                     offset?: number;
                     /** @description Busca en nombre, slug y alias. */
@@ -942,7 +1127,10 @@ export interface paths {
         /** Dominios registrados. */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Filtra las áreas de un espacio de conocimiento. */
+                    knowledgeSpace?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -998,6 +1186,8 @@ export interface paths {
                         /** @description Slug en minusculas con guiones. Es la URL: "#/sec/...". */
                         code: string;
                         description?: string;
+                        /** @description Código del espacio contenedor; por defecto computer-science. */
+                        knowledgeSpace?: string;
                         name: string;
                     };
                 };
@@ -1460,7 +1650,10 @@ export interface paths {
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Acota el grafo a un espacio de conocimiento. */
+                    knowledgeSpace?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1577,6 +1770,180 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge-spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Espacios de conocimiento registrados. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Lista de espacios. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["KnowledgeSpace"][];
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Crea un espacio de conocimiento vacío. Solo admin. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        code: string;
+                        description?: string;
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Espacio creado. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KnowledgeSpace"];
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4317,7 +4684,7 @@ export interface paths {
         head?: never;
         /**
          * Edita permisos, acceso o credenciales de una cuenta. Solo admin.
-         * @description Cambiar el rol o la contrasena, o desactivar el acceso, revoca todas las sesiones de esa cuenta. La ultima cuenta admin activa esta protegida.
+         * @description Cambiar el rol o la contrasena, o desactivar el acceso, revoca todas las sesiones de esa cuenta. Las cuentas marcadas como protegidas solo pueden modificarse a si mismas, incluso frente a otros administradores.
          */
         patch: {
             parameters: {
@@ -4331,6 +4698,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        archived: boolean;
                         bio: string;
                         canSignIn: boolean;
                         email: string;
@@ -4545,6 +4913,10 @@ export interface components {
             draftRouteCount: number;
             /** Format: uuid */
             id: string;
+            knowledgeSpace: {
+                code: string;
+                name: string;
+            };
             /** Format: date-time */
             lastUpdatedAt: string | null;
             name: string;
@@ -4559,6 +4931,13 @@ export interface components {
                 };
                 message: string;
             };
+        };
+        KnowledgeSpace: {
+            code: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         LearningPathDetail: components["schemas"]["LearningPathSummary"] & {
             blocks: {

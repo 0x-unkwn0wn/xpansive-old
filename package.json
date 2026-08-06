@@ -1,8 +1,10 @@
 {
-  "name": "phoenix-knowledge",
+  "name": "xpansive",
   "private": true,
   "version": "0.1.0",
   "description": "Plataforma colaborativa para modelar, verificar y explorar conocimiento tecnico como un grafo de conceptos",
+  "homepage": "https://xpansive.org",
+  "keywords": ["xpansive", "knowledge-graph", "technical-knowledge", "learning-paths"],
   "workspaces": [
     "backend",
     "frontend"
@@ -21,6 +23,7 @@
     "translate": "npm run translate --workspace backend --",
     "translate:watch": "npm run translate:watch --workspace backend --",
     "translate:labels": "npm run translate:labels --workspace backend --",
+    "translate:audit": "npm run translate:audit --workspace backend --",
     "translator:up": "docker compose --profile translation up -d translator",
     "db:seed": "npm run seed",
     "seed": "npm run seed --workspace backend --",

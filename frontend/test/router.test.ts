@@ -28,6 +28,7 @@ const ROUTES: Route[] = [
   { view: "map" },
   { view: "users" },
   { view: "domains" },
+  { view: "system-status" },
   { view: "profile" },
   { view: "proposals" },
   { view: "proposal", id: "0f8c1a2e-4b6d-4f21-9a3c-77b5e2d1c0aa" },

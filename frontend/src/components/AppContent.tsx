@@ -17,6 +17,8 @@ import { ProposeView } from "../views/ProposeView.js";
 import { RouteEditorView } from "../views/RouteEditorView.js";
 import { RoutesView } from "../views/RoutesView.js";
 import { UserAdminView } from "../views/UserAdminView.js";
+import { SystemStatusView } from "../views/SystemStatusView.js";
+import { useI18n } from "../i18n.js";
 
 const GraphMapView = lazy(() =>
   import("../views/GraphMapView.js").then((module) => ({ default: module.GraphMapView })),
@@ -25,6 +27,7 @@ const GraphMapView = lazy(() =>
 interface Props {
   route: Route;
   domains: Domain[];
+  knowledgeSpace: string;
   styles: RelationStyleMap;
   user: User | null | undefined;
   bootError: ApiError | null;
@@ -39,7 +42,7 @@ export function AppContent(props: Props) {
   const { route, styles, user, bootError } = props;
   if (bootError !== null) return <ErrorNotice title="Sin conexion con la API" cause={bootError} />;
   if (route.view === "map") {
-    return <Suspense fallback={<p className="loading">Cargando el mapa…</p>}><GraphMapView styles={styles} domains={props.domains} /></Suspense>;
+    return <Suspense fallback={<p className="loading">Cargando el mapa…</p>}><GraphMapView styles={styles} domains={props.domains} knowledgeSpace={props.knowledgeSpace} /></Suspense>;
   }
 
   const canEdit = user != null;
@@ -50,7 +53,7 @@ export function AppContent(props: Props) {
 
   return (
     <div className={`layout${props.sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
-      <ConceptIndex activeSlug={activeSlug} canEdit={canEdit} collapsed={props.sidebarCollapsed} onToggle={props.onToggleSidebar} domains={props.domains} />
+      <ConceptIndex activeSlug={activeSlug} canEdit={canEdit} collapsed={props.sidebarCollapsed} onToggle={props.onToggleSidebar} domains={props.domains} knowledgeSpace={props.knowledgeSpace} />
       <main className="content">
         <RouteView {...props} canEdit={canEdit} canAdmin={canAdmin} />
       </main>
@@ -63,7 +66,7 @@ function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
   if ((route.view === "propose" || route.view === "propose-relation" || route.view === "profile" || route.view === "proposals" || route.view === "proposal") && !canEdit) {
     return <SignInRequired pending={user === undefined} />;
   }
-  if (["route-editor", "users", "domains"].includes(route.view) && !canAdmin) {
+  if (["route-editor", "users", "domains", "system-status"].includes(route.view) && !canAdmin) {
     return <AdminRequired pending={user === undefined} />;
   }
   switch (route.view) {
@@ -76,10 +79,11 @@ function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
     case "route-editor": return <RouteEditorView domain={route.domain} slug={route.slug} />;
     case "users": return <><AdminTabs view="users" /><UserAdminView actingUserId={user!.id} /></>;
     case "domains": return <><AdminTabs view="domains" /><DomainAdminView onDomainsChanged={props.onDomainsChanged} /></>;
+    case "system-status": return <><AdminTabs view="system-status" /><SystemStatusView /></>;
     case "profile": return <ProfileView user={user!} onUpdated={props.onUserUpdated} onSignedOut={props.onSignedOut} />;
     case "propose": return <ProposeView kind={route.kind} slug={route.slug} actingUser={user ?? null} />;
     case "propose-relation": return <ProposeView kind={route.kind} slug={null} triple={route.triple} actingUser={user ?? null} />;
-    default: return <OverviewView canViewHistory={canEdit} domains={props.domains} />;
+    default: return <OverviewView canViewHistory={canEdit} domains={props.domains} knowledgeSpace={props.knowledgeSpace} />;
   }
 }
 
@@ -93,6 +97,8 @@ function AdminRequired({ pending }: { pending: boolean }) {
   return <div className="notice"><h2>Hace falta rol admin</h2><p>Esta sección permite cambiar configuración sensible y exige una cuenta administradora.</p></div>;
 }
 
-function AdminTabs({ view }: { view: "users" | "domains" }) {
-  return <nav className="admin-tabs" aria-label="Secciones de administración"><a className="admin-tab" href={hrefFor({ view: "users" })} aria-current={view === "users" ? "page" : undefined}>Usuarios</a><a className="admin-tab" href={hrefFor({ view: "domains" })} aria-current={view === "domains" ? "page" : undefined}>Áreas</a></nav>;
+function AdminTabs({ view }: { view: "users" | "domains" | "system-status" }) {
+  const { locale } = useI18n();
+  const c = locale === "en" ? { label: "Administration sections", users: "Users", domains: "Spaces and areas", status: "System status" } : { label: "Secciones de administración", users: "Usuarios", domains: "Espacios y áreas", status: "Estado del sistema" };
+  return <nav className="admin-tabs" aria-label={c.label}><a className="admin-tab" href={hrefFor({ view: "users" })} aria-current={view === "users" ? "page" : undefined}>{c.users}</a><a className="admin-tab" href={hrefFor({ view: "domains" })} aria-current={view === "domains" ? "page" : undefined}>{c.domains}</a><a className="admin-tab" href={hrefFor({ view: "system-status" })} aria-current={view === "system-status" ? "page" : undefined}>{c.status}</a></nav>;
 }

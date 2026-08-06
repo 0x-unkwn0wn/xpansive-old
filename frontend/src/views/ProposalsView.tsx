@@ -13,6 +13,7 @@ import { ErrorNotice } from "../components/ErrorNotice.js";
 import { normalizeReport } from "../validationReport.js";
 import { hrefFor } from "../router.js";
 import { KIND_LABEL, STATUS_LABEL, describeTarget } from "../proposalLabels.js";
+import { useI18n } from "../i18n.js";
 
 interface Props {
   /**
@@ -23,16 +24,20 @@ interface Props {
   canEdit: boolean;
 }
 
-const FILTERS: Array<{ value: ProposalStatus | "todas"; label: string }> = [
-  { value: "todas", label: "Todas" },
-  { value: "open", label: "Abiertas" },
-  { value: "changes_requested", label: "Con cambios pedidos" },
-  { value: "approved", label: "Aprobadas" },
-  { value: "merged", label: "Fusionadas" },
-  { value: "rejected", label: "Rechazadas" },
-];
-
 export function ProposalsView({ canEdit }: Props) {
+  const { locale } = useI18n();
+  const c = locale === "en" ? {
+    title: "Proposals", lede: "Every change to the graph starts here. Nothing is published until another person reviews it.", filterLabel: "Filter by status",
+    filters: ["All", "Open", "Changes requested", "Approved", "Merged", "Rejected"], error: "Proposals could not be loaded", loading: "Loading…",
+    empty: "There are no proposals matching this filter.", emptyAction: " Open one from a concept page or by creating a new concept.", unvalidated: "not validated",
+    clean: "clean", errorWord: "error", errorsWord: "errors", warning: "warning", warnings: "warnings",
+  } : {
+    title: "Propuestas", lede: "Todo cambio en el grafo empieza aquí. Nada se publica sin que otra persona lo revise.", filterLabel: "Filtrar por estado",
+    filters: ["Todas", "Abiertas", "Con cambios pedidos", "Aprobadas", "Fusionadas", "Rechazadas"], error: "No se pudieron cargar las propuestas", loading: "Cargando…",
+    empty: "No hay propuestas con ese filtro.", emptyAction: " Abre una desde el artículo de un concepto o creando uno nuevo.", unvalidated: "sin validar",
+    clean: "limpia", errorWord: "error", errorsWord: "errores", warning: "aviso", warnings: "avisos",
+  };
+  const filters: Array<{ value: ProposalStatus | "todas"; label: string }> = ["todas", "open", "changes_requested", "approved", "merged", "rejected"].map((value, index) => ({ value: value as ProposalStatus | "todas", label: c.filters[index]! }));
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [filter, setFilter] = useState<ProposalStatus | "todas">("todas");
   const [error, setError] = useState<ApiError | null>(null);
@@ -58,14 +63,13 @@ export function ProposalsView({ canEdit }: Props) {
 
   return (
     <div className="overview">
-      <h1>Propuestas</h1>
+      <h1>{c.title}</h1>
       <p className="overview-lede">
-        Todo cambio en el grafo empieza aqui. Nada se publica sin que otra persona
-        lo revise.
+        {c.lede}
       </p>
 
-      <div className="filters" role="group" aria-label="Filtrar por estado">
-        {FILTERS.map((option) => (
+      <div className="filters" role="group" aria-label={c.filterLabel}>
+        {filters.map((option) => (
           <button
             key={option.value}
             type="button"
@@ -79,15 +83,15 @@ export function ProposalsView({ canEdit }: Props) {
       </div>
 
       {error !== null && (
-        <ErrorNotice title="No se pudieron cargar las propuestas" cause={error} />
+        <ErrorNotice title={c.error} cause={error} />
       )}
 
-      {proposals === null && error === null && <p className="loading">Cargando…</p>}
+      {proposals === null && error === null && <p className="loading">{c.loading}</p>}
 
       {proposals !== null && proposals.length === 0 && (
         <p className="empty">
-          No hay propuestas con ese filtro.
-          {canEdit && " Abre una desde el articulo de un concepto o creando uno nuevo."}
+          {c.empty}
+          {canEdit && c.emptyAction}
         </p>
       )}
 
@@ -112,17 +116,17 @@ export function ProposalsView({ canEdit }: Props) {
                   </span>
                   <span className="proposal-signal">
                     {report === null ? (
-                      <span className="empty">sin validar</span>
+                      <span className="empty">{c.unvalidated}</span>
                     ) : report.errorCount > 0 ? (
                       <span className="signal-error">
-                        {report.errorCount} error{report.errorCount > 1 ? "es" : ""}
+                        {report.errorCount} {report.errorCount > 1 ? c.errorsWord : c.errorWord}
                       </span>
                     ) : report.warningCount > 0 ? (
                       <span className="signal-warning">
-                        {report.warningCount} aviso{report.warningCount > 1 ? "s" : ""}
+                        {report.warningCount} {report.warningCount > 1 ? c.warnings : c.warning}
                       </span>
                     ) : (
-                      <span className="signal-ok">limpia</span>
+                      <span className="signal-ok">{c.clean}</span>
                     )}
                   </span>
                   <span className="proposal-author">{proposal.author.username}</span>

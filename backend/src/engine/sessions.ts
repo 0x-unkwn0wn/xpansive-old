@@ -83,6 +83,7 @@ export async function resolveSession(
     ])
     .where("s.token_hash", "=", hashToken(token))
     .where("s.expires_at", ">", new Date())
+    .where("u.archived_at", "is", null)
     .executeTakeFirst();
 
   if (row === undefined) return undefined;

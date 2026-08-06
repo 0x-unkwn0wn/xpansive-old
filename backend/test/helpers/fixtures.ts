@@ -21,6 +21,7 @@ import type { CurrentUser } from "../../src/engine/users.js";
 
 /** Orden seguro para TRUNCATE ... CASCADE. */
 const MODEL_TABLES = [
+  "admin_audit_log",
   "user_session",
   "snapshot_relation_state",
   "snapshot_concept_state",
@@ -44,6 +45,7 @@ const MODEL_TABLES = [
   "relation_type",
   "app_user",
   "domain",
+  "knowledge_space",
 ] as const;
 
 export interface Fixtures {
@@ -127,6 +129,12 @@ export async function sessionCookie(user: CurrentUser): Promise<string> {
 
 export async function setupFixtures(): Promise<Fixtures> {
   await resetDatabase();
+
+  await db.insertInto("knowledge_space").values({
+    code: "computer-science",
+    name: "Computer Science",
+    description: "Espacio de prueba",
+  }).execute();
 
   const domain = await db
     .insertInto("domain")

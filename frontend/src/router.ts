@@ -51,6 +51,7 @@ export type Route =
   | { view: "proposal"; id: string }
   | { view: "users" }
   | { view: "domains" }
+  | { view: "system-status" }
   | { view: "profile" }
   | { view: "article"; slug: string; from?: BlockContext }
   | { view: "propose"; kind: ConceptProposeKind; slug: string | null }
@@ -205,7 +206,9 @@ export function parseHash(hash: string): Route {
   // El area de admin tiene secciones. `#/admin` a secas cae en usuarios, que es
   // la que ya existia; una seccion desconocida cae ahi tambien en vez de romper.
   if (head === "admin") {
-    return parts[1] === "dominios" ? { view: "domains" } : { view: "users" };
+    if (parts[1] === "dominios") return { view: "domains" };
+    if (parts[1] === "estado") return { view: "system-status" };
+    return { view: "users" };
   }
 
   if (head === "relaciones") {
@@ -275,6 +278,8 @@ export function hrefFor(route: Route): string {
       return "#/admin/usuarios";
     case "domains":
       return "#/admin/dominios";
+    case "system-status":
+      return "#/admin/estado";
     case "profile":
       return "#/perfil";
     case "article":

@@ -22,6 +22,9 @@ import type {
   ConceptSummary,
   ConceptVersionEntry,
   Domain,
+  KnowledgeSpace,
+  SystemStatus,
+  AdminAuditEntry,
   Graph,
   GraphEventEntry,
   LearningPathDetail,
@@ -213,14 +216,26 @@ export const api = {
       role?: UserRole;
       password?: string;
       canSignIn?: boolean;
+      archived?: boolean;
     },
   ) => request<UserAccount>("PATCH", `/users/${id}`, body),
 
+  systemStatus: () => get<SystemStatus>("/admin/system-status"),
+  adminAuditLog: (limit = 20, offset = 0) => get<{ items: AdminAuditEntry[]; total: number; limit: number; offset: number }>(`/admin/audit-log?limit=${limit}&offset=${offset}`),
+
   // ---------- catalogo ----------
 
-  domains: () => get<{ items: Domain[] }>("/domains").then((r) => r.items),
+  knowledgeSpaces: () => get<{ items: KnowledgeSpace[] }>("/knowledge-spaces").then((r) => r.items),
 
-  createDomain: (body: { code: string; name: string; description?: string }) =>
+  createKnowledgeSpace: (body: { code: string; name: string; description?: string }) =>
+    request<KnowledgeSpace>("POST", "/knowledge-spaces", body),
+
+  domains: (knowledgeSpace?: string) => {
+    const query = knowledgeSpace ? `?knowledgeSpace=${encodeURIComponent(knowledgeSpace)}` : "";
+    return get<{ items: Domain[] }>(`/domains${query}`).then((r) => r.items);
+  },
+
+  createDomain: (body: { code: string; name: string; description?: string; knowledgeSpace?: string }) =>
     request<Domain>("POST", "/domains", body),
 
   updateDomain: (code: string, body: { description: string }) =>
@@ -243,7 +258,7 @@ export const api = {
     get<{ items: RelationType[] }>("/relation-types").then((r) => r.items),
 
   concepts: (
-    options: { q?: string; kind?: string; status?: string; usedByDomain?: string } = {},
+    options: { q?: string; kind?: string; status?: string; usedByDomain?: string; knowledgeSpace?: string } = {},
   ) => {
     const params = new URLSearchParams({ limit: "500" });
     if (options.q) params.set("q", options.q);
@@ -251,6 +266,7 @@ export const api = {
     if (options.status) params.set("status", options.status);
     // Lente, no pertenencia: acota a lo que estudian las rutas de ese dominio.
     if (options.usedByDomain) params.set("usedByDomain", options.usedByDomain);
+    if (options.knowledgeSpace) params.set("knowledgeSpace", options.knowledgeSpace);
     return get<Paged<ConceptSummary>>(`/concepts?${params}`);
   },
 
@@ -264,7 +280,7 @@ export const api = {
       (r) => r.items,
     ),
 
-  graph: () => get<Graph>("/graph"),
+  graph: (knowledgeSpace?: string) => get<Graph>(`/graph${knowledgeSpace ? `?knowledgeSpace=${encodeURIComponent(knowledgeSpace)}` : ""}`),
 
   events: (limit = 25) => get<Paged<GraphEventEntry>>(`/events?limit=${limit}`),
 

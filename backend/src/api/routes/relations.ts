@@ -64,7 +64,8 @@ relationsRouter.get(
 relationsRouter.get(
   "/graph",
   handler(async (req, res) => {
-    res.json(await getGraph(db, localeFromRequest(req)));
+    const knowledgeSpace = typeof req.query["knowledgeSpace"] === "string" ? req.query["knowledgeSpace"] : undefined;
+    res.json(await getGraph(db, localeFromRequest(req), knowledgeSpace));
   }),
 );
 

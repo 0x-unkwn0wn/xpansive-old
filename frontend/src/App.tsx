@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, asApiError, SESSION_EXPIRED_EVENT } from "./api/client.js";
-import type { Domain, RelationType, User } from "./api/types.js";
+import type { Domain, KnowledgeSpace, RelationType, User } from "./api/types.js";
 import { AppContent } from "./components/AppContent.js";
 import { AppHeader } from "./components/AppHeader.js";
 import { buildRelationStyles } from "./relationStyle.js";
 import { DEFAULT_DOMAIN, useRoute, type Route } from "./router.js";
 
 const LAST_DOMAIN_KEY = "phoenix.last-domain";
+const LAST_SPACE_KEY = "xpansive.knowledge-space";
 
 /** Vistas que siguen perteneciendo a un dominio: las rutas de aprendizaje. */
 function domainOf(route: Route): string | null {
@@ -24,6 +25,8 @@ export function App() {
   const [relationTypes, setRelationTypes] = useState<RelationType[]>([]);
   const [bootError, setBootError] = useState<ApiError | null>(null);
   const [domains, setDomains] = useState<Domain[]>([]);
+  const [knowledgeSpaces, setKnowledgeSpaces] = useState<KnowledgeSpace[]>([]);
+  const [knowledgeSpace, setKnowledgeSpace] = useState(() => window.localStorage.getItem(LAST_SPACE_KEY) ?? "computer-science");
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [routesDomain, setRoutesDomain] = useState(
     () => window.localStorage.getItem(LAST_DOMAIN_KEY) ?? DEFAULT_DOMAIN,
@@ -40,11 +43,12 @@ export function App() {
   }, [route]);
 
   const loadDomains = useCallback(() => {
-    api.domains().then(setDomains).catch(() => setDomains([]));
-  }, []);
+    api.domains(knowledgeSpace).then(setDomains).catch(() => setDomains([]));
+  }, [knowledgeSpace]);
 
   useEffect(() => {
     api.me().then(setUser).catch(() => setUser(null));
+    api.knowledgeSpaces().then(setKnowledgeSpaces).catch(() => setKnowledgeSpaces([]));
     loadDomains();
   }, [loadDomains]);
 
@@ -79,6 +83,9 @@ export function App() {
         route={route}
         routesDomain={routesDomain}
         domains={domains}
+        knowledgeSpaces={knowledgeSpaces}
+        knowledgeSpace={knowledgeSpace}
+        onKnowledgeSpaceChanged={(code) => { setKnowledgeSpace(code); window.localStorage.setItem(LAST_SPACE_KEY, code); }}
         user={user}
         onSignedIn={setUser}
         onSignedOut={() => setUser(null)}
@@ -86,6 +93,7 @@ export function App() {
       <AppContent
         route={route}
         domains={domains}
+        knowledgeSpace={knowledgeSpace}
         styles={styles}
         user={user}
         bootError={bootError}

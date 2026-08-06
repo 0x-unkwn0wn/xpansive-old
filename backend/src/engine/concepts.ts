@@ -6,11 +6,9 @@
  * efimera. Las versiones antiguas quedan como historia inmutable y solo se
  * consultan explicitamente.
  *
- * Desde la 0014 **un concepto no pertenece a ningun dominio**: el catalogo es
- * uno solo y el slug es identidad global. Nada de lo que hay aqui filtra por
- * dominio, y no es un descuido — filtrarlo volveria a partir el catalogo, que es
- * justo lo que la migracion retiro. La pertenencia a un area se deriva de las
- * rutas que usan el concepto (ver `getConceptUsage` en learningPaths.ts).
+ * Desde la 0024 un concepto pertenece a un espacio de conocimiento, pero no a
+ * un área. Las áreas del mismo espacio comparten catálogo; espacios distintos
+ * se consultan por separado con `knowledgeSpace`.
  */
 import { sql, type Kysely } from "kysely";
 import { resolveBody } from "../content/contentStore.js";
@@ -143,6 +141,8 @@ export async function createConceptKind(
 }
 
 export interface ListConceptsOptions {
+  /** Catálogo superior al que pertenecen los conceptos. */
+  knowledgeSpace?: string;
   locale?: SupportedLocale;
   /** Filtra por codigo de clasificacion. */
   kind?: string;
@@ -174,6 +174,9 @@ export async function listConcepts(
     .innerJoin("concept_head as h", "h.concept_id", "c.id")
     .innerJoin("concept_version as cv", "cv.id", "h.current_version_id")
     .leftJoin("concept_kind as ck", "ck.id", "cv.kind_id")
+    .$if(options.knowledgeSpace !== undefined, (qb) => qb
+      .innerJoin("knowledge_space as ks", "ks.id", "c.knowledge_space_id")
+      .where("ks.code", "=", options.knowledgeSpace!))
     .$if(options.status !== undefined, (qb) =>
       qb.where("cv.status", "=", options.status!),
     )

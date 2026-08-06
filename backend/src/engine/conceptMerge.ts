@@ -17,6 +17,7 @@ import type { Database, EntityStatus } from "../db/schema.js";
 import { putMarkdown } from "../content/contentStore.js";
 import { ConflictError } from "../lib/errors.js";
 import { findConceptKindByCode, getCurrentVersion } from "./concepts.js";
+import { getKnowledgeSpaceByCode } from "./knowledgeSpaces.js";
 import {
   parseCreateConceptPayload,
   parseDeprecateConceptPayload,
@@ -64,6 +65,7 @@ async function mergeCreate(
   proposal: ConceptProposalForMerge,
 ): Promise<MergedConcept> {
   const payload = parseCreateConceptPayload(proposal.payload);
+  const space = await getKnowledgeSpaceByCode(trx, payload.knowledgeSpace);
 
   const kind = await findConceptKindByCode(trx, payload.kind);
   if (kind === undefined) {
@@ -72,7 +74,7 @@ async function mergeCreate(
 
   const concept = await trx
     .insertInto("concept")
-    .values({ slug: payload.slug })
+    .values({ slug: payload.slug, knowledge_space_id: space.id })
     .returning("id")
     .executeTakeFirstOrThrow();
 

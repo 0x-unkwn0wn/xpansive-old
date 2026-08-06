@@ -116,9 +116,12 @@ export function RouteEditorView({ domain, slug }: Props) {
     setBlocks([]);
 
     Promise.all([
-      // Todo el catalogo, no el de un dominio: una ruta de ciberseguridad tiene
-      // que poder apoyarse en TCP sin que exista un TCP de ciberseguridad.
-      api.concepts({ status: "published" }),
+      // Todo el catálogo del espacio, compartido por sus áreas, pero nunca el
+      // catálogo de otro espacio de conocimiento.
+      api.domains().then((items) => api.concepts({
+        status: "published",
+        knowledgeSpace: items.find((item) => item.code === domain)?.knowledgeSpace.code,
+      })),
       slug === null ? Promise.resolve(null) : api.route(slug),
     ])
       .then(([conceptPage, loadedRoute]) => {
@@ -161,7 +164,7 @@ export function RouteEditorView({ domain, slug }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [domain, slug]);
 
   const byId = useMemo(() => new Map((concepts ?? []).map((concept) => [concept.id, concept])), [concepts]);
 

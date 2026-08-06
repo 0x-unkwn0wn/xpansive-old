@@ -503,6 +503,7 @@ export interface GraphEdge {
 export async function getGraph(
   db: Kysely<Database>,
   locale: "es" | "en" = "es",
+  knowledgeSpace?: string,
 ): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
   const [conceptRows, edgeRows] = await Promise.all([
     db
@@ -510,6 +511,7 @@ export async function getGraph(
       .innerJoin("concept_head as h", "h.concept_id", "c.id")
       .innerJoin("concept_version as cv", "cv.id", "h.current_version_id")
       .leftJoin("concept_kind as ck", "ck.id", "cv.kind_id")
+      .$if(knowledgeSpace !== undefined, (qb) => qb.innerJoin("knowledge_space as ks", "ks.id", "c.knowledge_space_id").where("ks.code", "=", knowledgeSpace!))
       .select([
         "c.id as id",
         "c.slug as slug",
@@ -520,6 +522,7 @@ export async function getGraph(
       .orderBy("cv.name", "asc")
       .execute(),
     publishedRelations(db)
+      .$if(knowledgeSpace !== undefined, (qb) => qb.innerJoin("knowledge_space as ks", "ks.id", "sc.knowledge_space_id").where("ks.code", "=", knowledgeSpace!))
       .where("rv.status", "=", "published")
       .select([
         "r.id as id",

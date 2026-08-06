@@ -1,4 +1,4 @@
-# Phoenix-Knowledge
+# Xpansive
 
 Plataforma colaborativa para modelar, verificar y explorar el conocimiento
 tecnico como un grafo de conceptos interconectados.
@@ -6,6 +6,15 @@ tecnico como un grafo de conceptos interconectados.
 Cada concepto existe una sola vez, las relaciones entre ellos son semanticas y
 tipadas, y nada entra en el grafo publicado sin pasar por propuesta, validacion
 automatica y revision humana.
+
+## Espacios de conocimiento
+
+Xpansive organiza el contenido como `espacio de conocimiento → área → ruta`.
+La migración `0024_knowledge_spaces.sql` crea únicamente `computer-science`
+(**Computer Science**) y le asigna todas las áreas y conceptos existentes. Los
+conceptos se comparten entre las áreas de su espacio, pero las relaciones y las
+rutas no pueden mezclar conceptos de espacios diferentes. La administración
+permite crear más espacios vacíos y añadirles áreas y conceptos en el futuro.
 
 > Estado: **MVP completo (fase 6)**, mas cuentas reales (fase 7) y rutas de
 > aprendizaje editoriales (fase 8), conceptos globales (fase 10) y rutas
@@ -61,6 +70,22 @@ npm run translate:watch   # worker continuo, en otra terminal
 Para procesar solamente el lote pendiente y salir se puede ejecutar
 `npm run translate`. Si el servicio no esta disponible, los trabajos se
 reintentan y la API sirve el espanol como fallback.
+
+El worker clasifica cada campo (titulo, nombre, descripcion breve, contenido
+largo o etiqueta de relacion) y aplica contexto editorial, glosario ES/EN y
+validacion de salida. Los titulos visibles reciben ademas una revision de
+formulacion y capitalizacion; los cuerpos largos conservan una sola llamada al
+proveedor. LibreTranslate no acepta mensajes de sistema ni contexto semantico
+en su API, por lo que esas instrucciones se mantienen separadas en la capa de
+aplicacion y se aplican reglas deterministas y acotadas alrededor de su contrato
+nativo. Codigo, enlaces y referencias internas se protegen con marcadores.
+
+Las traducciones se guardan por version editorial con `source_hash`, proveedor,
+estado y marca de edicion manual. Una version manual nunca se sobrescribe por el
+worker. Como las versiones fuente son inmutables, un cambio del original crea
+una version y un trabajo nuevos; la traduccion anterior permanece intacta.
+`npm run translate:audit` inspecciona, sin escribir en la base de datos, titulos
+y nombres ingleses sospechosos y produce un informe para revision.
 
 Y abre <http://localhost:5173>. El frontend habla con la API por un proxy de
 Vite, asi que pide siempre a `/api` y no depende de CORS.
@@ -139,7 +164,7 @@ sigue pasando las reglas de validacion del motor.
 ## Estructura
 
 ```
-phoenix-knowledge/
+xpansive/
 ├── backend/
 │   └── src/
 │       ├── engine/      # motor genérico: identidad, versión, propuesta, revisión, rutas

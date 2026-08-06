@@ -65,6 +65,15 @@ export interface DomainTable {
   code: string;
   name: string;
   description: Generated<string>;
+  knowledge_space_id: Generated<string>;
+  created_at: Generated<Timestamp>;
+}
+
+export interface KnowledgeSpaceTable {
+  id: Generated<string>;
+  code: string;
+  name: string;
+  description: Generated<string>;
   created_at: Generated<Timestamp>;
 }
 
@@ -74,6 +83,8 @@ export interface AppUserTable {
   email: string;
   role: Generated<UserRole>;
   bio: Generated<string>;
+  is_protected: Generated<boolean>;
+  archived_at: Timestamp | null;
   /** NULL = la cuenta existe y firma versiones, pero no puede iniciar sesion. */
   password_hash: string | null;
   password_updated_at: Timestamp | null;
@@ -121,14 +132,14 @@ export interface ConceptKindTable {
 }
 
 /**
- * Identidad de un concepto. **No pertenece a ningun dominio** (0014): TCP es el
- * mismo registro lo use la ruta que lo use. Los dominios agrupan rutas, y una
- * ruta usa conceptos; la pertenencia se deriva de ahi, no al reves.
+ * Identidad de un concepto. Pertenece a un espacio de conocimiento (0024), no
+ * a un área: TCP es el mismo registro para todas las rutas de Computer Science.
  */
 export interface ConceptTable {
   id: Generated<string>;
   /** Fijo de por vida y unico globalmente: es la URL publica (/conceptos/tcp). */
   slug: string;
+  knowledge_space_id: Generated<string>;
   created_at: Generated<Timestamp>;
 }
 
@@ -356,7 +367,23 @@ export interface SchemaMigrationTable {
   applied_at: Generated<Timestamp>;
 }
 
+export interface AdminAuditLogTable {
+  id: Generated<number>;
+  actor_id: string | null;
+  actor_name: string | null;
+  action: string;
+  outcome: "success" | "rejected" | "failure";
+  target_type: string | null;
+  target_id: string | null;
+  request_id: string;
+  ip_masked: string;
+  user_agent: string;
+  occurred_at: Generated<Timestamp>;
+}
+
 export interface Database {
+  admin_audit_log: AdminAuditLogTable;
+  knowledge_space: KnowledgeSpaceTable;
   domain: DomainTable;
   app_user: AppUserTable;
   user_session: UserSessionTable;
