@@ -23,7 +23,7 @@ import {
   updateUser,
   updateOwnProfile,
 } from "../../engine/users.js";
-import { asObject, requireEnum, requireString, requireUuid, rejectUnknownKeys } from "../../lib/parse.js";
+import { asObject, requireEmail, requireEnum, requireString, requireUuid, rejectUnknownKeys } from "../../lib/parse.js";
 import { BadRequestError, UnauthorizedError } from "../../lib/errors.js";
 import { clearSessionCookie, setSessionCookie } from "../cookies.js";
 import { handler, requireUser } from "../middleware.js";
@@ -79,7 +79,7 @@ authRouter.patch(
         ? { username: requireString(body, "username", { max: 60 }) }
         : {}),
       ...(body["email"] !== undefined
-        ? { email: requireString(body, "email", { max: 200 }) }
+        ? { email: requireEmail(body, "email") }
         : {}),
       ...(body["bio"] !== undefined
         ? { bio: requireString(body, "bio", { min: 0, max: 1000 }) }
@@ -109,7 +109,7 @@ authRouter.patch(
         ? { username: requireString(body, "username", { max: 60 }) }
         : {}),
       ...(body["email"] !== undefined
-        ? { email: requireString(body, "email", { max: 200 }) }
+        ? { email: requireEmail(body, "email") }
         : {}),
       ...(body["role"] !== undefined
         ? { role: requireEnum(body, "role", USER_ROLES) }
@@ -196,7 +196,7 @@ authRouter.post(
 
     const created = await createUser(db, {
       username: requireString(body, "username", { max: 60 }),
-      email: requireString(body, "email", { max: 200 }),
+      email: requireEmail(body, "email"),
       role: body["role"] === undefined
         ? ("contributor" satisfies UserRole)
         : requireEnum(body, "role", USER_ROLES),

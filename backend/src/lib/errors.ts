@@ -199,6 +199,13 @@ export function translateDatabaseError(error: unknown): AppError | null {
         "Ya has revisado esta propuesta.",
       app_user_username_key: "Ese nombre de usuario ya existe.",
       app_user_email_key: "Ese email ya existe.",
+      // Los indices sobre lower(...) de la 0027. Saltan antes que los de arriba
+      // cuando la colision es solo de mayusculas, y el mensaje tiene que decir
+      // por que se rechaza algo que "no se parece" a lo que ya hay.
+      uniq_app_user_username_ci:
+        "Ese nombre de usuario ya existe (no distinguimos mayusculas de minusculas).",
+      uniq_app_user_email_ci:
+        "Ese email ya existe (no distinguimos mayusculas de minusculas).",
     };
     const known = pgError.constraint !== undefined ? byConstraint[pgError.constraint] : undefined;
     return new ConflictError(known ?? "Violacion de unicidad.", {
@@ -215,6 +222,8 @@ export function translateDatabaseError(error: unknown): AppError | null {
         "No se puede publicar una version sin clasificacion (concept_kind).",
       evidence_check:
         "La evidencia debe respaldar exactamente una version: un concepto o una relacion.",
+      app_user_email_shape_check:
+        "El email debe ser una direccion de correo.",
     };
     const known = pgError.constraint !== undefined ? byConstraint[pgError.constraint] : undefined;
     return new ConflictError(known ?? "Violacion de una restriccion CHECK.", {

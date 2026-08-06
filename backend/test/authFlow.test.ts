@@ -541,3 +541,67 @@ describe("perfil propio", () => {
     expect(result.status).toBe(400);
   });
 });
+
+/**
+ * NINGUNA CUENTA PUEDE RECLAMAR LA IDENTIDAD DE OTRA.
+ *
+ * El login busca por `lower(username) = $1 OR lower(email) = $1`, asi que la
+ * unicidad tiene que valer con esa misma forma: sin distinguir mayusculas y sin
+ * dejar que un email caiga en el espacio de los usernames. Mientras no fue asi,
+ * cualquiera con cuenta podia poner como email el username de la cuenta
+ * propietaria: la consulta devolvia dos filas, se quedaba con la que Postgres
+ * sacara primero y el admin recibia un 401 con su contrasena correcta.
+ *
+ * Los tres tests de abajo son las tres puertas por las que se entraba.
+ */
+describe("unicidad de la identidad de una cuenta", () => {
+  it("no deja poner como email el username de otra cuenta", async () => {
+    const cookie = await sessionCookie(fx.users.author);
+    const result = await call("PATCH", "/api/auth/profile", {
+      cookie,
+      body: { email: fx.users.admin.username },
+    });
+
+    // 400 y no 409: un username no es una direccion de correo, asi que el
+    // rechazo es de forma y ni siquiera llega a consultarse la base.
+    expect(result.status).toBe(400);
+  });
+
+  it("no deja duplicar un username cambiando las mayusculas", async () => {
+    const cookie = await sessionCookie(fx.users.author);
+    const result = await call("PATCH", "/api/auth/profile", {
+      cookie,
+      body: { username: fx.users.admin.username.toUpperCase() },
+    });
+
+    expect(result.status).toBe(409);
+  });
+
+  it("no deja crear una cuenta con el email de otra en otras mayusculas", async () => {
+    const cookie = await sessionCookie(fx.users.admin);
+    const result = await call("POST", "/api/users", {
+      cookie,
+      body: {
+        username: "cuenta-nueva",
+        email: fx.users.author.email.toUpperCase(),
+        password: "una-contrasena-larga",
+      },
+    });
+
+    expect(result.status).toBe(409);
+  });
+
+  /**
+   * El otro lado del arreglo: con la identidad ya separada, entrar por email
+   * sigue funcionando y da la cuenta correcta — no una cualquiera de las que
+   * casaban.
+   */
+  it("entrar por email devuelve la cuenta de ese email", async () => {
+    const result = await login(fx.users.reviewer.email, TEST_PASSWORD);
+
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({
+      user: { username: fx.users.reviewer.username, role: "reviewer" },
+    });
+  });
+});

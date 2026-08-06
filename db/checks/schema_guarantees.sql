@@ -401,6 +401,47 @@ BEGIN
         passed := passed + 1;
     END;
 
+    -- 23. dos usernames que solo se distinguen por mayusculas -> 0027
+    --
+    -- El login compara con lower(), asi que la unicidad tiene que hacerlo
+    -- tambien. Mientras no lo hizo, "Autor" y "autor" eran dos filas legales
+    -- que la consulta de login no sabia separar.
+    BEGIN
+        INSERT INTO app_user (username, email, role)
+        VALUES ('CHK_AUTOR', 'chk_mayusculas@check.local', 'contributor');
+        RAISE WARNING 'FALLO 23: se acepto un username duplicado por mayusculas';
+        failed := failed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE NOTICE 'OK 23  username duplicado por mayusculas rechazado';
+        passed := passed + 1;
+    END;
+
+    -- 24. dos emails que solo se distinguen por mayusculas -> 0027
+    BEGIN
+        INSERT INTO app_user (username, email, role)
+        VALUES ('chk_otro', 'CHK_AUTOR@CHECK.LOCAL', 'contributor');
+        RAISE WARNING 'FALLO 24: se acepto un email duplicado por mayusculas';
+        failed := failed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE NOTICE 'OK 24  email duplicado por mayusculas rechazado';
+        passed := passed + 1;
+    END;
+
+    -- 25. un email que en realidad es un username -> CHECK de forma (0027)
+    --
+    -- Esta es la puerta por la que se colaba la suplantacion: la unicidad era
+    -- por columna, asi que nada impedia poner en `email` el username de otra
+    -- cuenta. El login cruza las dos columnas y devolvia dos filas.
+    BEGIN
+        INSERT INTO app_user (username, email, role)
+        VALUES ('chk_suplantador', 'chk_autor', 'contributor');
+        RAISE WARNING 'FALLO 25: se acepto un email con forma de username';
+        failed := failed + 1;
+    EXCEPTION WHEN others THEN
+        RAISE NOTICE 'OK 25  email sin forma de correo rechazado';
+        passed := passed + 1;
+    END;
+
     RAISE NOTICE '';
     IF failed > 0 THEN
         RAISE EXCEPTION '% de % garantias del esquema NO saltaron', failed, passed + failed;

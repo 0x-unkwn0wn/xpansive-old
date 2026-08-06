@@ -88,6 +88,35 @@ export function requireCode(source: Record<string, unknown>, key: string): strin
   return value;
 }
 
+/**
+ * Direccion de correo.
+ *
+ * La comprobacion es a proposito laxa — hay direcciones validas que ninguna
+ * expresion razonable acepta — porque lo que tiene que garantizar no es que el
+ * correo exista, sino que NO PUEDA CONFUNDIRSE CON UN USERNAME.
+ *
+ * El login busca por `lower(username) = $1 OR lower(email) = $1` (engine/auth.ts).
+ * Mientras un email pudiera ser texto libre, cualquiera con cuenta podia poner
+ * como suyo el username de otra persona y hacer que esa consulta devolviera dos
+ * filas: la victima recibia un 401 con su contrasena correcta. Exigir la arroba
+ * y un punto en el dominio separa los dos espacios de nombres del todo, porque
+ * un username del sistema es un slug. El CHECK `app_user_email_shape_check` de
+ * la migracion 0027 dice lo mismo en la base.
+ */
+export function requireEmail(
+  source: Record<string, unknown>,
+  key: string,
+): string {
+  const value = requireString(source, key, { max: 200 });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+    throw new BadRequestError(
+      `"${key}" debe ser una direccion de correo (ej. "ana@ejemplo.org").`,
+      { received: value },
+    );
+  }
+  return value;
+}
+
 export function requireUuid(value: unknown, path: string): string {
   if (typeof value !== "string" || !UUID_RE.test(value)) {
     throw new BadRequestError(`"${path}" debe ser un UUID.`, { received: value });

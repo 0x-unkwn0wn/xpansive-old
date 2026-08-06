@@ -63,6 +63,16 @@ export async function logIn(
 ): Promise<LoginResult> {
   const needle = identifier.trim().toLowerCase();
 
+  /**
+   * Una sola fila, y siempre la misma.
+   *
+   * La unicidad sobre `lower(...)` de la 0027 y el CHECK de forma del email ya
+   * hacen imposible que esta consulta case con dos cuentas. El orden explicito
+   * es la red por debajo: sin el, `executeTakeFirst` se quedaba con la fila que
+   * Postgres devolviera primero — orden fisico, no determinista — y una consulta
+   * que puede devolver dos filas no debe resolverse por ahi. El username gana al
+   * email porque es el identificador propio de la cuenta.
+   */
   const row = await db
     .selectFrom("app_user")
     .select(["id", "username", "email", "role", "bio", "password_hash", "archived_at"])
@@ -72,6 +82,18 @@ export async function logIn(
         eb(eb.fn("lower", ["email"]), "=", needle),
       ]),
     )
+    .orderBy(
+      (eb) =>
+        eb
+          .case()
+          .when(eb.fn("lower", ["username"]), "=", needle)
+          .then(0)
+          .else(1)
+          .end(),
+      "asc",
+    )
+    .orderBy("created_at", "asc")
+    .limit(1)
     .executeTakeFirst();
 
   const matches = await verifyPassword(
