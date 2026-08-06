@@ -459,6 +459,57 @@ componente conexa — no volver a atar el concepto a un dominio.
   insertar. El resto del esquema lo conserva porque esas columnas nunca se
   escriben.
 
+### Decisiones de la revision de seguridad (migracion 0027)
+
+Informe completo en
+[docs/security-review-2026-08.md](docs/security-review-2026-08.md). Lo que hay
+que saber para no deshacerlo sin querer:
+
+- **El username y el email comparten espacio de nombres, porque el login acepta
+  los dos.** De ahi salen las tres reglas de la 0027: unicidad sobre
+  `lower(username)` y `lower(email)`, y un CHECK que obliga al email a tener
+  forma de email. La unicidad de la 0001 era `UNIQUE` por columna y sensible a
+  mayusculas, es decir, **no comparaba como comparaba el login**: cualquiera con
+  cuenta podia ponerse como email el username de otra persona, hacer que la
+  consulta casara dos filas y dejar a la victima recibiendo un 401 con su
+  contrasena correcta. No era escalada — el rol sale de la fila encontrada — pero
+  si una denegacion de servicio autoservida contra cualquier cuenta.
+- **La expresion del email es laxa a proposito.** No comprueba que la direccion
+  exista; comprueba que NO PUEDA SER UN USERNAME. Los usernames son slugs, asi
+  que con exigir la arroba y un punto los dos espacios quedan separados. Endurecer
+  esa expresion no compra nada y rechaza direcciones validas.
+- **Los `UNIQUE` viejos se conservan bajo los nuevos.** Son redundantes, pero los
+  mensajes de `translateDatabaseError` estan escritos contra
+  `app_user_username_key` y `app_user_email_key`. Cuestan una escritura por alta
+  de cuenta, que es una operacion de administracion.
+- **El limitador de login consulta sus dos cubos en momentos distintos**, y esa
+  asimetria es la decision, no un descuido: el de IP **antes** de verificar nada
+  (protege la CPU del scrypt), el de identificador **solo despues** de que la
+  contrasena resulte incorrecta. Consultarlo antes convertia el limite en un arma
+  — diez intentos y la cuenta propietaria fuera un cuarto de hora, sin necesidad
+  de tener cuenta. Quien acierta su contrasena no pasa por ese cubo, asi que
+  llenarlo ya no cierra ninguna puerta. **Si alguien vuelve a mover
+  `assertIdentifierAllowed` delante del intento, reabre el agujero.**
+- **El seed exige `SEED_PASSWORD` con `NODE_ENV=production`** y sale con codigo 1
+  si falta. Siembra una cuenta admin y su contrasena por defecto esta en el
+  repositorio; ademas esa cuenta es `is_protected` (0022), asi que ningun otro
+  admin podria cambiarsela desde la aplicacion. La comprobacion vive en el seed y
+  **no** en `config.ts`: arrancar la API en produccion sin esa variable es
+  legitimo, y un secreto obligatorio que casi nadie usa acaba copiado del ejemplo.
+  Solo se dispara si de verdad hay cuentas que crear, asi que volver a sembrar
+  sigue siendo silencioso.
+- **La auditoria no se escribe sin autenticar.** `/admin/system-status` anotaba el
+  rechazo de cualquiera, incluido el anonimo, antes de lanzar el 403: era una
+  escritura sin sesion y un bucle anonimo hacia crecer `admin_audit_log` sin
+  techo. Ahora solo se anota a quien tiene cuenta.
+- **Las guardas de ruta comparan con el separador incluido.** `startsWith(root)` a
+  secas acepta `/var/content-otro` dentro de `/var/content`. Vale para
+  `contentStore.pathFor` y para cualquier otra que se escriba.
+- **`set_real_ip_from` en vez de creerse `CF-Connecting-IP` de cualquiera.** La
+  version anterior se apoyaba en que el puerto solo escucha en loopback, y esa
+  premisa es una variable de entorno (`PHOENIX_BIND_ADDRESS`). Con la lista de
+  fuentes, cambiarla degrada a perder la IP real en vez de confiar en una falsa.
+
 ### RESUELTO: semantica de estados y `superseded` (migracion 0002)
 
 `uniq_published_relation` reservaba el trio de por vida porque `published`

@@ -423,14 +423,28 @@ El flujo de revision supone que detras de cada propuesta hay alguien conocido.
 
 Las cuentas nuevas que crea el seed entran con `phoenix-local-dev` (cambiable
 con `SEED_PASSWORD` antes de sembrar). `npm run db:reset` conserva todas las
-cuentas y sus contrasenas; **no uses la clave predeterminada en una maquina
-compartida**.
+cuentas y sus contrasenas.
+
+**Con `NODE_ENV=production` el seed se niega a crear cuentas si `SEED_PASSWORD`
+no esta declarada**, y sale con codigo 1. Esa contrasena por defecto esta escrita
+en este README y en el repositorio, y una de las cuentas que siembra es
+administradora: sin la guarda, sembrar un despliegue dejaba un admin con
+credenciales publicadas. Peor aun, esa cuenta es la propietaria (`is_protected`
+desde la 0022), asi que **ningun otro administrador podria cambiarle la
+contrasena desde la aplicacion**. Si ya sembraste una base de produccion antes de
+esta guarda, la salida es `npm run set-password -- <usuario> <contrasena-larga>`.
+
+**El nombre de usuario y el email comparten espacio de nombres.** El login acepta
+cualquiera de los dos, asi que la unicidad de ambos ignora mayusculas
+(`uniq_app_user_*_ci`, migracion 0027) y un email tiene que tener forma de email.
+Sin esas dos reglas, cualquiera con cuenta podia ponerse como email el nombre de
+usuario de otra persona y dejarla sin poder entrar. Ver
+[docs/security-review-2026-08.md](docs/security-review-2026-08.md).
 
 Lo que **no** hay todavia, y se sabe: recuperar una contrasena olvidada por email
 (hoy se hace con `npm run set-password`, desde la maquina), verificacion de
-email, cambiar el rol de una cuenta o desactivarla por API (se desactiva poniendo
-`password_hash` a NULL, que conserva su autoria y le quita el acceso), y limite
-de intentos de login.
+email, y cambiar el rol de una cuenta o desactivarla sin pasar por la vista de
+administracion.
 
 ### El flujo, de principio a fin
 
@@ -932,7 +946,8 @@ el grafo evoluciona **desde** el seed, no junto a el.
 
 Cuentas de prueba. Las cuatro entran con la misma contrasena,
 **`phoenix-local-dev`** (o la de `SEED_PASSWORD`), que es lo que se quiere de
-unas cuentas de prueba y exactamente lo que no se quiere fuera de local:
+unas cuentas de prueba y exactamente lo que no se quiere fuera de local — por eso
+el seed exige `SEED_PASSWORD` cuando `NODE_ENV=production`:
 
 | Usuario | Rol |
 | --- | --- |
