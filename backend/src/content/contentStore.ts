@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import type { Kysely, Transaction } from "kysely";
 import { config } from "../config.js";
 import type { Database } from "../db/schema.js";
@@ -15,9 +15,23 @@ function keyFor(hash: string): string {
   return `sha256/${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}.md`;
 }
 
+/**
+ * Resuelve la clave a una ruta dentro de `contentDir`, y comprueba que no se
+ * sale.
+ *
+ * El prefijo se compara CON EL SEPARADOR incluido. Sin el, `/var/content-otro`
+ * empieza por `/var/content` y la guarda dejaba pasar un hermano del directorio.
+ * Hoy la clave la construye `keyFor` a partir de un SHA-256 y no hay forma de
+ * llegar aqui con algo torcido, pero una guarda escrita para defender de un
+ * escape tiene que defender de verdad: es lo que la hara valer cuando el
+ * `storage_key` venga de otro sitio.
+ */
 function pathFor(key: string): string {
-  const path = resolve(config.contentDir, ...key.split("/"));
-  if (!path.startsWith(resolve(config.contentDir))) throw new Error("Clave de contenido inválida.");
+  const root = resolve(config.contentDir);
+  const path = resolve(root, ...key.split("/"));
+  if (path !== root && !path.startsWith(root + sep)) {
+    throw new Error("Clave de contenido inválida.");
+  }
   return path;
 }
 

@@ -19,7 +19,14 @@ systemRouter.get(
   handler(async (req, res) => {
     const actor = req.currentUser ?? null;
     if (actor?.role !== "admin") {
-      await auditAdminAction(db, req, actor, "view_system_status", "rejected");
+      // Solo se anota el rechazo de quien TIENE cuenta. Un intento anonimo no
+      // dice nada que la auditoria pueda usar —no hay a quien atribuirlo— y
+      // registrarlo convertia esta ruta en una escritura sin autenticar: un
+      // bucle de peticiones anonimas hacia crecer `admin_audit_log` sin techo.
+      // Quien no tiene sesion se queda en el 401 de `requireUser`.
+      if (actor !== null) {
+        await auditAdminAction(db, req, actor, "view_system_status", "rejected");
+      }
       assertIsAdmin(requireUser(req));
     }
     const databaseStarted = performance.now();
