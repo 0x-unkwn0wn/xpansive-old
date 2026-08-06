@@ -1,29 +1,14 @@
-# Lo mismo que `npm run check` en local, más las comprobaciones que necesitan
-# base de datos.
-#
-# Existe por una razón concreta: el contrato de OpenAPI y varios comentarios del
-# motor llegaron a describir cosas que el código ya no hacía, y entraron porque
-# nada los comprobaba. Un check que no corre solo acaba siendo un check que no
-# corre.
-
 name: check
 
 on:
   push:
     branches:
-      - "**"
+      - master
   pull_request:
   workflow_dispatch:
 
-# El workflow solo necesita leer el repositorio de GitHub.
 permissions:
   contents: read
-
-# Si se empuja otra vez a la misma rama, se cancela la ejecución anterior.
-# Interesa validar y desplegar siempre el estado más reciente.
-concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   check:
@@ -38,8 +23,6 @@ jobs:
           POSTGRES_USER: phoenix
           POSTGRES_PASSWORD: phoenix
           POSTGRES_DB: phoenix_knowledge
-        # 5433 en el host, igual que en desarrollo, para que las URLs por
-        # defecto del proyecto funcionen sin modificaciones.
         ports:
           - 5433:5432
         options: >-
@@ -64,34 +47,27 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      # Lo que no necesita base de datos se ejecuta primero. Si falla el tipado,
-      # no tiene sentido continuar con las comprobaciones posteriores.
       - name: Lint
         run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Contrato API generado al día
+      - name: Comprobar contrato OpenAPI
         run: npm run contract:check
 
       - name: Build
         run: npm run build
 
-      - name: Migraciones
+      - name: Ejecutar migraciones
         run: npm run migrate
 
-      # Intenta violar cada restricción del DDL y verifica que se rechaza.
-      # Comprueba directamente la última línea de defensa de la base de datos.
-      - name: Garantías del esquema
+      - name: Comprobar garantías del esquema
         run: npm run db:check
 
-      # Comprueba que el contenido inicial del dominio sigue siendo válido.
-      - name: Seed
+      - name: Ejecutar seed
         run: npm run seed
 
-      # El backend utiliza su propia base de pruebas y el frontend no necesita
-      # ninguna base de datos.
       - name: Tests
         run: npm test
 
@@ -101,8 +77,6 @@ jobs:
     timeout-minutes: 20
 
     env:
-      # Valores efímeros usados solamente para validar el Compose.
-      # No contienen secretos y no se despliega nada desde este job.
       POSTGRES_PASSWORD: ci-compose-only
       PUBLIC_ORIGIN: https://example.invalid
 
@@ -118,20 +92,24 @@ jobs:
 
   deploy:
     name: Deploy production on Kali
+
     needs:
       - check
       - infrastructure
 
-    # Solo se despliega al hacer push sobre master.
-    # Las pull requests y el resto de ramas únicamente se validan.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
 
-    # Este job lo ejecuta el runner instalado como servicio en la Kali.
     runs-on: self-hosted
     timeout-minutes: 30
 
+    concurrency:
+      group: xpansive-production-deployment
+      cancel-in-progress: false
+
     steps:
-      - name: Sincronizar repositorio de producción
+      - name: Comprobar repositorio de producción
         working-directory: /home/kali/phoenix-knowledge
         run: |
           set -euo pipefail
@@ -142,11 +120,16 @@ jobs:
             exit 1
           fi
 
+      - name: Sincronizar con master
+        working-directory: /home/kali/phoenix-knowledge
+        run: |
+          set -euo pipefail
+
           git fetch --prune origin
           git switch master
           git reset --hard origin/master
 
-          echo "Repositorio sincronizado con:"
+          echo "Commit desplegado:"
           git log -1 --oneline
 
       - name: Validar configuración de producción
@@ -171,9 +154,11 @@ jobs:
             -f compose.production.yml \
             up -d --build --remove-orphans
 
-      - name: Mostrar estado del despliegue
+      - name: Mostrar estado de producción
         working-directory: /home/kali/phoenix-knowledge
         run: |
+          set -euo pipefail
+
           docker compose \
             --env-file .env.production \
             -f compose.production.yml \
