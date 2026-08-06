@@ -23,6 +23,7 @@
  * Uso:
  *   npm run seed   # siembra si la base esta vacia; si no, no hace nada
  */
+import { config } from "../../config.js";
 import { closeDb, db } from "../../db/client.js";
 import { putMarkdown } from "../../content/contentStore.js";
 import { appendGraphEvent } from "../../engine/graphEvent.js";
@@ -30,12 +31,37 @@ import { hashPassword } from "../../engine/passwords.js";
 import { isEntrypoint } from "../../lib/entrypoint.js";
 import * as cs from "./csDomain.js";
 
-/** Contrasena inicial de las cuentas que falten al sembrar una base nueva. */
+/**
+ * Contrasena inicial de las cuentas que falten al sembrar una base nueva.
+ *
+ * Esta escrita aqui, en el README y en el historial de git, asi que no es un
+ * secreto ni pretende serlo: es la comodidad de arrancar en local sin tener que
+ * inventarse nada. En produccion esa comodidad es una cuenta de administracion
+ * con contrasena publicada — `csDomain.users` incluye un `admin`, y la 0022 la
+ * marca `is_protected`, de modo que ningun otro administrador podria siquiera
+ * cambiarsela desde la aplicacion.
+ */
 export const DEFAULT_SEED_PASSWORD = "phoenix-local-dev";
 
+/**
+ * En produccion no hay valor por defecto: o se declara `SEED_PASSWORD` o el seed
+ * se niega a crear cuentas. Se comprueba aqui y no en `config.ts` a proposito —
+ * arrancar la API en produccion es legitimo sin esta variable; lo que no lo es
+ * es sembrar cuentas nuevas sin decidir con que contrasena nacen.
+ */
 function seedPassword(): string {
   const fromEnv = process.env["SEED_PASSWORD"];
-  return fromEnv !== undefined && fromEnv !== "" ? fromEnv : DEFAULT_SEED_PASSWORD;
+  if (fromEnv !== undefined && fromEnv !== "") return fromEnv;
+
+  if (config.nodeEnv === "production") {
+    throw new Error(
+      "SEED_PASSWORD es obligatoria con NODE_ENV=production: el seed crea una " +
+        "cuenta de administracion y su contrasena por defecto es publica. " +
+        "Declarala con un valor largo y aleatorio, o siembra sin cuentas nuevas.",
+    );
+  }
+
+  return DEFAULT_SEED_PASSWORD;
 }
 
 export interface SeedResult {
