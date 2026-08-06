@@ -19,7 +19,9 @@ import {
   hrefFor,
   isReservedSlug,
   legacyRedirect,
+  legacyHashUrl,
   parseHash,
+  parseUrl,
   type Route,
 } from "../src/router.js";
 
@@ -62,22 +64,22 @@ const ROUTES: Route[] = [
 
 describe("router", () => {
   it.each(ROUTES)("da la vuelta entera: $view", (route) => {
-    expect(parseHash(hrefFor(route))).toEqual(route);
+    expect(parseUrl(hrefFor(route))).toEqual(route);
   });
 
   it("el conocimiento no cuelga de ningun dominio", () => {
     // Es la afirmacion del refactor puesta en la barra de direcciones: si un
     // concepto tuviera dominio en su URL, la URL seguiria diciendo que es suyo.
-    expect(hrefFor({ view: "article", slug: "tcp" })).toBe("#/conceptos/tcp");
-    expect(hrefFor({ view: "map" })).toBe("#/mapa");
-    expect(hrefFor({ view: "index" })).toBe("#/conceptos");
+    expect(hrefFor({ view: "article", slug: "tcp" })).toBe("/conceptos/tcp");
+    expect(hrefFor({ view: "map" })).toBe("/mapa");
+    expect(hrefFor({ view: "index" })).toBe("/conceptos");
   });
 
   it("las rutas si son de un dominio, y lo llevan en la URL", () => {
     // Lo contrario tambien importa: una ruta SI pertenece a un area, y dos areas
     // pueden tener rutas distintas sobre los mismos conceptos.
-    expect(hrefFor({ view: "routes", domain: "sec" })).toBe("#/sec/rutas");
-    expect(parseHash("#/sec/rutas/analisis")).toEqual({
+    expect(hrefFor({ view: "routes", domain: "sec" })).toBe("/sec/rutas");
+    expect(parseUrl("/sec/rutas/analisis")).toEqual({
       view: "route",
       domain: "sec",
       slug: "analisis",
@@ -85,24 +87,30 @@ describe("router", () => {
   });
 
   it("el area de admin sin seccion cae en usuarios", () => {
-    expect(parseHash("#/admin")).toEqual({ view: "users" });
-    expect(parseHash("#/admin/usuarios")).toEqual({ view: "users" });
-    expect(parseHash("#/admin/dominios")).toEqual({ view: "domains" });
+    expect(parseUrl("/admin")).toEqual({ view: "users" });
+    expect(parseUrl("/admin/usuarios")).toEqual({ view: "users" });
+    expect(parseUrl("/admin/dominios")).toEqual({ view: "domains" });
   });
 
   it("una seccion de admin desconocida no rompe: cae en usuarios", () => {
-    expect(parseHash("#/admin/loquesea")).toEqual({ view: "users" });
+    expect(parseUrl("/admin/loquesea")).toEqual({ view: "users" });
+  });
+
+  it("una ruta publica desconocida muestra la pagina no encontrada", () => {
+    expect(parseUrl("/esto-no-existe")).toEqual({
+      view: "not-found",
+      path: "/esto-no-existe",
+    });
   });
 
   it("cae en el catalogo sin hash", () => {
-    expect(parseHash("")).toEqual({ view: "index" });
-    expect(parseHash("#")).toEqual({ view: "index" });
-    expect(parseHash("#/")).toEqual({ view: "index" });
+    expect(parseUrl("")).toEqual({ view: "index" });
+    expect(parseUrl("/")).toEqual({ view: "index" });
   });
 
   it("tolera la barra final y los segmentos vacios", () => {
-    expect(parseHash("#/conceptos/tcp/")).toEqual({ view: "article", slug: "tcp" });
-    expect(parseHash("#//conceptos//tcp")).toEqual({ view: "article", slug: "tcp" });
+    expect(parseUrl("/conceptos/tcp/")).toEqual({ view: "article", slug: "tcp" });
+    expect(parseUrl("//conceptos//tcp")).toEqual({ view: "article", slug: "tcp" });
   });
 
   it("una accion desconocida se lee como el articulo del concepto", () => {
@@ -263,5 +271,24 @@ describe("las URLs con dominio siguen llevando a alguna parte", () => {
       expect(legacyRedirect(target!)).toBeNull();
       expect(parseHash(target!)).toBeDefined();
     }
+  });
+});
+
+describe("compatibilidad con URLs hash publicadas", () => {
+  it("convierte la ruta y su query sin crear una URL invalida", () => {
+    expect(legacyHashUrl("/", "", "#/conceptos/system-call?lang=en")).toBe(
+      "/conceptos/system-call?lang=en",
+    );
+  });
+
+  it("conserva la query exterior y la del hash prevalece si repite una clave", () => {
+    expect(legacyHashUrl("/", "?source=legacy&lang=es", "#/conceptos/system-call?lang=en")).toBe(
+      "/conceptos/system-call?source=legacy&lang=en",
+    );
+  });
+
+  it("no toca anclas legitimas ni URLs que ya usan History API", () => {
+    expect(legacyHashUrl("/conceptos/tcp", "", "#evidencia")).toBeNull();
+    expect(legacyHashUrl("/conceptos/tcp", "", "")).toBeNull();
   });
 });

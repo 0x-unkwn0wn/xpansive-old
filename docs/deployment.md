@@ -36,6 +36,13 @@ npm run web
 
 La interfaz queda en `http://localhost:5173`; Vite envía `/api` a `http://127.0.0.1:3001`. El backend escucha en 3001 y PostgreSQL en 5433.
 
+El frontend usa History API: las URLs públicas tienen forma `/conceptos/tcp`,
+sin `#`. Vite resuelve las rutas directas en desarrollo. En producción, Nginx
+aplica `try_files $uri $uri/ /index.html`; el `_redirects` copiado al artefacto
+ofrece el fallback equivalente si el mismo build se sirve desde Pages. Al
+arrancar, los enlaces históricos `/#/…` se convierten con `replaceState`,
+conservando sus parámetros sin añadir una entrada al historial.
+
 El seed puede repetirse y usa `phoenix-local-dev` sólo en desarrollo. Para probar otra contraseña, define `SEED_PASSWORD` en `.env`.
 
 ### Traducción opcional
@@ -187,6 +194,10 @@ docker compose --env-file .env.production -f compose.production.yml run --rm bac
 - infraestructura: normalización de Compose y build de las imágenes de backend y web.
 
 No publica imágenes, no modifica GitHub, no conecta por SSH y no despliega.
+Se activa con cada push, incluido `master`. Por tanto este repositorio sólo
+permite atribuir a GitHub Actions el CI; cualquier despliegue automático de
+Cloudflare conectado directamente a GitHub es un CD separado y debe comprobarse
+en Cloudflare o contra el dominio público.
 
 ## Integración futura con Cloudflare
 

@@ -1,10 +1,10 @@
 /**
- * Router minimo sobre el hash.
+ * Router minimo sobre History API.
  *
  * A mano y no con react-router porque el MVP tiene pocas rutas y la regla del
- * proyecto es no meter dependencias que no se paguen. Sobre el hash y no sobre
- * history para que recargar en /conceptos/tcp funcione sin configurar el
- * servidor.
+ * proyecto es no meter dependencias que no se paguen. El servidor de produccion
+ * devuelve index.html para rutas que no
+ * son archivos ni /api; Vite hace el mismo fallback durante el desarrollo.
  *
  * **El espacio de URLs cambio con la 0014, y el cambio dice lo mismo que el
  * refactor.** Antes todo colgaba de un dominio (`#/cs/tcp`, `#/cs/mapa`), lo que
@@ -46,6 +46,7 @@ export interface BlockContext {
 export type Route =
   /** El catalogo entero. Ya no hay un indice por dominio. */
   | { view: "index" }
+  | { view: "not-found"; path: string }
   | { view: "map" }
   | { view: "proposals" }
   | { view: "proposal"; id: string }
@@ -154,8 +155,9 @@ function parseBlockContext(params: URLSearchParams): BlockContext | undefined {
  * `#/conceptos/tcp` es exactamente lo que el refactor afirma — el concepto no
  * era de "cs", solo estaba escrito asi.
  */
-export function legacyRedirect(hash: string): string | null {
-  const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
+export function legacyRedirect(url: string): string | null {
+  const prefix = url.startsWith("#") ? "#/" : "/";
+  const [path = "", query = ""] = url.replace(/^#?\/?/, "").split("?");
   const parts = path.split("/").filter(Boolean);
   const suffix = query === "" ? "" : `?${query}`;
 
@@ -163,30 +165,30 @@ export function legacyRedirect(hash: string): string | null {
   if (TOP_LEVEL.has(parts[0]!)) return null;
 
   // `#/cs` a secas: era el indice del dominio, que ahora es el catalogo.
-  if (parts.length === 1) return "#/conceptos";
+  if (parts.length === 1) return `${prefix}conceptos`;
 
   // `#/cs/rutas/...` sigue siendo valida tal cual: las rutas si son del dominio.
   if (parts[1] === "rutas") return null;
 
   const rest = parts.slice(1);
 
-  if (rest[0] === "mapa") return "#/mapa";
-  if (rest[0] === "perfil") return "#/perfil";
-  if (rest[0] === "nuevo") return "#/conceptos/nuevo";
-  if (rest[0] === "admin") return `#/${rest.join("/")}`;
-  if (rest[0] === "propuestas") return `#/${rest.join("/")}`;
+  if (rest[0] === "mapa") return `${prefix}mapa`;
+  if (rest[0] === "perfil") return `${prefix}perfil`;
+  if (rest[0] === "nuevo") return `${prefix}conceptos/nuevo`;
+  if (rest[0] === "admin") return `${prefix}${rest.join("/")}`;
+  if (rest[0] === "propuestas") return `${prefix}${rest.join("/")}`;
 
   // `#/cs/git/uses/sha-1/deprecar` -> `#/relaciones/git/uses/sha-1/deprecar`
   if (rest.length === 4 && RELATION_ACTIONS[rest[3]!] !== undefined) {
-    return `#/relaciones/${rest.join("/")}${suffix}`;
+    return `${prefix}relaciones/${rest.join("/")}${suffix}`;
   }
 
   // `#/cs/tcp`, `#/cs/tcp/editar`
-  return `#/conceptos/${rest.join("/")}${suffix}`;
+  return `${prefix}conceptos/${rest.join("/")}${suffix}`;
 }
 
-export function parseHash(hash: string): Route {
-  const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
+export function parseUrl(url: string): Route {
+  const [path = "", query = ""] = url.replace(/^#?\/?/, "").split("?");
   const params = new URLSearchParams(query);
   const parts = path.split("/").filter(Boolean);
   const head = parts[0];
@@ -261,60 +263,77 @@ export function parseHash(hash: string): Route {
 
   // Cualquier otra cosa es una URL del espacio anterior que nadie tradujo, o
   // basura. El catalogo es el sitio menos malo para dejar a alguien.
-  return { view: "index" };
+  return { view: "not-found", path: `/${parts.join("/")}` };
 }
+
+/** Alias temporal para consumidores que aun nombren el formato anterior. */
+export const parseHash = parseUrl;
 
 export function hrefFor(route: Route): string {
   switch (route.view) {
     case "index":
-      return "#/conceptos";
+      return "/conceptos";
+    case "not-found":
+      return route.path;
     case "map":
-      return "#/mapa";
+      return "/mapa";
     case "proposals":
-      return "#/propuestas";
+      return "/propuestas";
     case "proposal":
-      return `#/propuestas/${route.id}`;
+      return `/propuestas/${route.id}`;
     case "users":
-      return "#/admin/usuarios";
+      return "/admin/usuarios";
     case "domains":
-      return "#/admin/dominios";
+      return "/admin/dominios";
     case "system-status":
-      return "#/admin/estado";
+      return "/admin/estado";
     case "profile":
-      return "#/perfil";
+      return "/perfil";
     case "article":
       return route.from === undefined
-        ? `#/conceptos/${route.slug}`
-        : `#/conceptos/${route.slug}` +
-            `?dominio=${route.from.domain}` +
-            `&ruta=${route.from.routeSlug}&bloque=${route.from.position}`;
+        ? `/conceptos/${route.slug}`
+        : `/conceptos/${route.slug}?${new URLSearchParams({
+            dominio: route.from.domain,
+            ruta: route.from.routeSlug,
+            bloque: String(route.from.position),
+          })}`;
     case "propose":
-      if (route.kind === "create_concept") return "#/conceptos/nuevo";
-      if (route.kind === "edit_concept") return `#/conceptos/${route.slug}/editar`;
-      if (route.kind === "deprecate_concept") return `#/conceptos/${route.slug}/deprecar`;
-      return `#/conceptos/${route.slug}/conectar`;
+      if (route.kind === "create_concept") return "/conceptos/nuevo";
+      if (route.kind === "edit_concept") return `/conceptos/${route.slug}/editar`;
+      if (route.kind === "deprecate_concept") return `/conceptos/${route.slug}/deprecar`;
+      return `/conceptos/${route.slug}/conectar`;
     case "propose-relation": {
       const { sourceSlug, relationType, targetSlug } = route.triple;
       const action = route.kind === "edit_relation" ? "reclasificar" : "deprecar";
-      return `#/relaciones/${sourceSlug}/${relationType}/${targetSlug}/${action}`;
+      return `/relaciones/${sourceSlug}/${relationType}/${targetSlug}/${action}`;
     }
     case "routes":
-      return `#/${route.domain}/rutas`;
+      return `/${route.domain}/rutas`;
     case "area":
-      return `#/areas/${route.domain}`;
+      return `/areas/${route.domain}`;
     case "route":
       return route.block === undefined
-        ? `#/${route.domain}/rutas/${route.slug}`
-        : `#/${route.domain}/rutas/${route.slug}?bloque=${route.block}`;
+        ? `/${route.domain}/rutas/${route.slug}`
+        : `/${route.domain}/rutas/${route.slug}?bloque=${route.block}`;
     case "route-editor":
       return route.slug === null
-        ? `#/${route.domain}/rutas/nueva`
-        : `#/${route.domain}/rutas/${route.slug}/editar`;
+        ? `/${route.domain}/rutas/nueva`
+        : `/${route.domain}/rutas/${route.slug}/editar`;
   }
 }
 
-export function navigate(route: Route): void {
-  window.location.hash = hrefFor(route);
+const NAVIGATION_EVENT = "xpansive:navigate";
+
+function updatePublicUrlMetadata(): void {
+  const canonical = `${window.location.origin}${window.location.pathname}`;
+  document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.setAttribute("href", canonical);
+  document.querySelector<HTMLMetaElement>('meta[property="og:url"]')?.setAttribute("content", canonical);
+}
+
+export function navigate(route: Route, replace = false): void {
+  const href = hrefFor(route);
+  window.history[replace ? "replaceState" : "pushState"](null, "", href);
+  window.dispatchEvent(new Event(NAVIGATION_EVENT));
 }
 
 export function isReservedSlug(slug: string): boolean {
@@ -322,25 +341,67 @@ export function isReservedSlug(slug: string): boolean {
 }
 
 export function useRoute(): Route {
-  const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
+  const readLocation = () => parseUrl(`${window.location.pathname}${window.location.search}`);
+  const [route, setRoute] = useState<Route>(readLocation);
 
   useEffect(() => {
     const read = (): void => {
-      // La traduccion se hace aqui y no en parseHash porque tiene que CAMBIAR la
+      // La traduccion se hace aqui y no en parseUrl porque tiene que CAMBIAR la
       // barra: si solo se interpretara, la URL vieja seguiria en pantalla y se
       // volveria a copiar y compartir indefinidamente.
-      const redirect = legacyRedirect(window.location.hash);
+      const redirect = legacyRedirect(`${window.location.pathname}${window.location.search}`);
       if (redirect !== null) {
-        window.location.replace(redirect);
+        window.history.replaceState(null, "", redirect);
+        updatePublicUrlMetadata();
+        setRoute(readLocation());
         return;
       }
-      setRoute(parseHash(window.location.hash));
+      updatePublicUrlMetadata();
+      setRoute(readLocation());
+    };
+
+    const followInternalLink = (event: MouseEvent): void => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(target instanceof HTMLAnchorElement) || target.target !== "" || target.hasAttribute("download")) return;
+      const url = new URL(target.href, window.location.href);
+      if (url.origin !== window.location.origin || !url.pathname.startsWith("/")) return;
+      event.preventDefault();
+      window.history.pushState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      read();
     };
 
     read();
-    window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
+    window.addEventListener("popstate", read);
+    window.addEventListener(NAVIGATION_EVENT, read);
+    document.addEventListener("click", followInternalLink);
+    return () => {
+      window.removeEventListener("popstate", read);
+      window.removeEventListener(NAVIGATION_EVENT, read);
+      document.removeEventListener("click", followInternalLink);
+    };
   }, []);
 
   return route;
+}
+
+/**
+ * Convierte el formato historico /#/ruta antes de montar React. La query del
+ * hash prevalece en claves repetidas y el resto de la query exterior se
+ * conserva. Un hash que no empieza por / es un ancla y no se toca.
+ */
+export function legacyHashUrl(pathname: string, search: string, hash: string): string | null {
+  void pathname;
+  if (!hash.startsWith("#/")) return null;
+  const legacy = new URL(hash.slice(1), "https://xpansive.invalid");
+  const params = new URLSearchParams(search);
+  legacy.searchParams.forEach((value, key) => params.set(key, value));
+  const query = params.size === 0 ? "" : `?${params}`;
+  return `${legacy.pathname}${query}`;
+}
+
+export function migrateLegacyHash(): string | null {
+  const target = legacyHashUrl(window.location.pathname, window.location.search, window.location.hash);
+  if (target !== null) window.history.replaceState(null, "", target);
+  return target;
 }

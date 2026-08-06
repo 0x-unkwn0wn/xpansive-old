@@ -1183,7 +1183,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description Slug en minusculas con guiones. Es la URL: "#/sec/...". */
+                        /** @description Slug en minusculas con guiones. Es la URL: "/sec/...". */
                         code: string;
                         description?: string;
                         /** @description Código del espacio contenedor; por defecto computer-science. */

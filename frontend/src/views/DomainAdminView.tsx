@@ -183,7 +183,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
           />
           <span className="field-hint">
             Minúsculas y guiones. Es la URL pública de sus rutas
-            (<code>#/sec/rutas/analisis-de-trafico</code>), así que no se puede cambiar
+            (<code>/sec/rutas/analisis-de-trafico</code>), así que no se puede cambiar
             después.
           </span>
         </label>

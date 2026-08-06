@@ -1,5 +1,5 @@
 import type { Domain, KnowledgeSpace, User } from "../api/types.js";
-import { hrefFor, type Route } from "../router.js";
+import { hrefFor, navigate, type Route } from "../router.js";
 import { SessionPanel } from "./SessionPanel.js";
 import { useI18n } from "../i18n.js";
 import { localizeDomain } from "../domainLocalization.js";
@@ -74,7 +74,7 @@ function RoutesDomainPicker({ domain, domains }: { domain: string; domains: Doma
       <span className="domain-switch-eyebrow">{t("routesOf")}</span>
       <select
         value={domain}
-        onChange={(event) => { window.location.hash = hrefFor({ view: "routes", domain: event.target.value }); }}
+        onChange={(event) => navigate({ view: "routes", domain: event.target.value })}
       >
         {current === undefined && <option value={domain}>{domain}</option>}
         {domains.map((item) => <option key={item.code} value={item.code}>{localizeDomain(item, locale).name}</option>)}

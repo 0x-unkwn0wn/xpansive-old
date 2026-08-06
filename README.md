@@ -103,8 +103,8 @@ Sin entrar se ve todo el contenido, en solo lectura.
 
 El seed crea rutas publicadas de informatica, ciberseguridad y bases de datos.
 Las dos rutas de datos —**Fundamentos de bases de datos** y **De una consulta a
-una transaccion**— estan en <http://localhost:5173/#/db/rutas>; las de
-informatica, en <http://localhost:5173/#/cs/rutas>. Para crear o editar rutas entra como admin:
+una transaccion**— estan en <http://localhost:5173/db/rutas>; las de
+informatica, en <http://localhost:5173/cs/rutas>. Para crear o editar rutas entra como admin:
 `0x-unkwn0wn` / `phoenix-local-dev`.
 
 > Si vienes de una base creada antes de `0003_auth.sql`, sus cuentas se quedan
@@ -337,7 +337,7 @@ lo enlaza: nunca lo copia.
 Ejemplo de bloque:
 
 ```text
-#/cs/rutas/fundamentos-redes
+/cs/rutas/fundamentos-redes
 
   2   Elegir como viajar
 
@@ -366,15 +366,15 @@ revision humana y merge crean una version nueva y un evento.
 Al abrir un concepto desde un bloque, la ficha muestra arriba una miga de pan —
 `Fundamentos de redes › Transporte › TCP` — y nada mas. Los dos primeros saltos
 vuelven a la ruta, y el del bloque cae en el bloque exacto. Ese hilo viaja en la
-query del hash (`#/conceptos/tcp?dominio=cs&ruta=fundamentos-redes&bloque=2`),
-asi que la URL canonica del concepto sigue siendo `#/conceptos/tcp` y quitar la
+query (`/conceptos/tcp?dominio=cs&ruta=fundamentos-redes&bloque=2`),
+asi que la URL canonica del concepto sigue siendo `/conceptos/tcp` y quitar la
 query lleva al mismo sitio. El hilo lleva tambien el dominio, porque la ruta si
 tiene uno y una ficha compartida no sabria a cual volver.
 
 La interfaz esta en la pestana **Rutas** del dominio:
 
 ```text
-http://localhost:5173/#/cs/rutas
+http://localhost:5173/cs/rutas
 ```
 
 El seed crea la ruta publicada `fundamentos-redes`. Para editar o crear rutas,
@@ -669,7 +669,7 @@ antes de que haya nada que proponer. Se dan de alta por administracion, igual
 que las cuentas. Leerlos sigue siendo publico.
 
 Desde la interfaz, como admin: **Administracion › Dominios**
-(<http://localhost:5173/#/cs/admin/dominios>). Las dos mitades estan en la misma
+(<http://localhost:5173/admin/dominios>). Las dos mitades estan en la misma
 pantalla a proposito — un concepto no se puede publicar sin clasificacion, asi
 que separarlas dejaria al admin con un dominio a medias sin decirle por que.
 
@@ -708,7 +708,7 @@ for k in '{"code":"vulnerability","label":"Vulnerabilidad"}' \
 done
 ```
 
-A partir de ahi el dominio esta vivo en <http://localhost:5173/#/sec> y todo lo
+A partir de ahi el dominio esta vivo en <http://localhost:5173/areas/sec> y todo lo
 demas es el flujo normal: se proponen conceptos, se revisan y se fusionan. El
 dominio nuevo **hereda todos los tipos de relacion genericos** del motor, asi que
 puede conectarse con `cs` desde el primer dia — el desplegable "Dominio del
@@ -817,21 +817,21 @@ Tres vistas sobre la misma fuente de datos, en <http://localhost:5173>.
 
 | Ruta | Que es |
 | --- | --- |
-| `#/cs` | Portada del dominio: cifras y log de eventos |
-| `#/cs/tcp` | Vista articulo de un concepto |
-| `#/cs/mapa` | Mapa interactivo del grafo |
-| `#/cs/rutas` | Rutas publicadas del dominio |
-| `#/cs/rutas/fundamentos-redes` | Una ruta: sus bloques y transiciones |
-| `#/cs/propuestas` | Todas las propuestas, filtrables por estado |
-| `#/cs/propuestas/<id>` | Detalle: informe de validacion, payload, revision |
-| `#/cs/nuevo` | Proponer un concepto |
-| `#/cs/tcp/editar` | Proponer una edicion |
-| `#/cs/tcp/conectar` | Conectar con otro concepto |
-| `#/cs/tcp/deprecar` | Proponer deprecarlo |
-| `#/cs/admin/usuarios` | Cuentas y roles. **Solo admin** |
-| `#/cs/admin/dominios` | Dominios y sus clasificaciones. **Solo admin** |
+| `/areas/cs` | Portada del dominio: cifras y rutas destacadas |
+| `/conceptos/tcp` | Vista articulo de un concepto |
+| `/mapa` | Mapa interactivo del grafo |
+| `/cs/rutas` | Rutas publicadas del dominio |
+| `/cs/rutas/fundamentos-redes` | Una ruta: sus bloques y transiciones |
+| `/propuestas` | Todas las propuestas, filtrables por estado |
+| `/propuestas/<id>` | Detalle: informe de validacion, payload, revision |
+| `/conceptos/nuevo` | Proponer un concepto |
+| `/conceptos/tcp/editar` | Proponer una edicion |
+| `/conceptos/tcp/conectar` | Conectar con otro concepto |
+| `/conceptos/tcp/deprecar` | Proponer deprecarlo |
+| `/admin/usuarios` | Cuentas y roles. **Solo admin** |
+| `/admin/dominios` | Dominios y sus clasificaciones. **Solo admin** |
 
-Las rutas siguen la identidad publica del modelo: `#/cs/tcp` usa el slug estable
+Las rutas siguen la identidad publica del modelo: `/conceptos/tcp` usa el slug estable
 del concepto, que es fijo de por vida.
 
 ### El lenguaje visual de las relaciones
@@ -895,7 +895,7 @@ publico.
 
 Lo que desaparece sin sesion, no se deshabilita: proponer un concepto, editar,
 conectar, deprecar, reclasificar y retirar una arista, y los botones de revisar,
-fusionar y revalidar. Quien llegue por URL a `#/cs/tcp/editar` recibe una nota
+fusionar y revalidar. Quien llegue por URL a `/conceptos/tcp/editar` recibe una nota
 explicando que hace falta cuenta; la ruta no se redirige, para que entrar y
 volver siga funcionando.
 

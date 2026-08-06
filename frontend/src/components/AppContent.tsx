@@ -70,6 +70,8 @@ function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
     return <AdminRequired pending={user === undefined} />;
   }
   switch (route.view) {
+    case "index": return <OverviewView canViewHistory={canEdit} domains={props.domains} knowledgeSpace={props.knowledgeSpace} />;
+    case "not-found": return <div className="notice"><h2>Página no encontrada</h2><p>La ruta solicitada no existe.</p><a href={hrefFor({ view: "index" })}>Volver al inicio</a></div>;
     case "article": return <ArticleView slug={route.slug} from={route.from} styles={styles} canEdit={canEdit} canCorrectTranslation={user?.role === "reviewer" || user?.role === "admin"} />;
     case "area": return <AreaView domain={route.domain} domains={props.domains} />;
     case "proposals": return <ProposalsView canEdit={canEdit} />;
@@ -83,7 +85,6 @@ function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
     case "profile": return <ProfileView user={user!} onUpdated={props.onUserUpdated} onSignedOut={props.onSignedOut} />;
     case "propose": return <ProposeView kind={route.kind} slug={route.slug} actingUser={user ?? null} />;
     case "propose-relation": return <ProposeView kind={route.kind} slug={null} triple={route.triple} actingUser={user ?? null} />;
-    default: return <OverviewView canViewHistory={canEdit} domains={props.domains} knowledgeSpace={props.knowledgeSpace} />;
   }
 }
 

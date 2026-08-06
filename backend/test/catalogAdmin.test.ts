@@ -158,7 +158,7 @@ describe("crear un dominio", () => {
     });
 
     expect(failed.status).toBe(409);
-    expect(errorMessage(failed)).toContain("#/mapa");
+    expect(errorMessage(failed)).toContain("/mapa");
   });
 
   it("400 si el codigo no es un slug: es la URL publica del dominio", async () => {

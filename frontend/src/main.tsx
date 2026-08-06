@@ -11,6 +11,9 @@ import { App } from "./App.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import "./styles.css";
 import { I18nProvider } from "./i18n.js";
+import { migrateLegacyHash } from "./router.js";
+
+migrateLegacyHash();
 
 const container = document.getElementById("root");
 if (container === null) throw new Error("No existe #root en index.html");

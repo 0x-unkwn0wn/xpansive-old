@@ -740,7 +740,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                   properties: {
                     code: {
                       type: "string",
-                      description: 'Slug en minusculas con guiones. Es la URL: "#/sec/...".',
+                      description: 'Slug en minusculas con guiones. Es la URL: "/sec/...".',
                     },
                     name: { type: "string" },
                     description: { type: "string", maxLength: 500 },

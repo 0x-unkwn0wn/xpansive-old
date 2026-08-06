@@ -12,7 +12,7 @@
  * mundo: es el continente. Mismo caso que las cuentas.
  *
  * **Un dominio no se borra ni se renombra.** Su `code` sigue siendo la primera
- * mitad de la URL de sus rutas (`#/cs/rutas/fundamentos-redes`). Lo que ya no
+ * mitad de la URL de sus rutas (`/cs/rutas/fundamentos-redes`). Lo que ya no
  * arrastra al borrarse son conceptos — borrar un dominio no puede llevarse por
  * delante conocimiento que nunca fue suyo.
  *
@@ -64,8 +64,8 @@ export interface CreateDomainInput {
  * Codigos que la interfaz usa como secciones de primer nivel.
  *
  * Es una deuda que abrio la 0014: al subir el catalogo, el mapa y las propuestas
- * a la raiz (`#/conceptos`, `#/mapa`...), esos segmentos dejaron de estar libres
- * para los dominios, cuyas rutas viven en `#/<code>/rutas`. Un dominio llamado
+ * a la raiz (`/conceptos`, `/mapa`...), esos segmentos dejaron de estar libres
+ * para los dominios, cuyas rutas viven en `/<code>/rutas`. Un dominio llamado
  * "mapa" seria inalcanzable.
  *
  * Se comprueba aqui y no en el DDL porque es una restriccion de la interfaz, no
@@ -99,7 +99,7 @@ export async function createDomain(
   const space = await getKnowledgeSpaceByCode(db, input.knowledgeSpace ?? DEFAULT_KNOWLEDGE_SPACE);
   if (RESERVED_DOMAIN_CODES.has(input.code)) {
     throw new ConflictError(
-      `"${input.code}" es una seccion de la interfaz (#/${input.code}), asi que un ` +
+      `"${input.code}" es una seccion de la interfaz (/${input.code}), asi que un ` +
         `dominio con ese codigo tendria sus rutas en una URL inalcanzable.`,
       { code: input.code },
     );

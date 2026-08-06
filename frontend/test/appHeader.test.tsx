@@ -31,6 +31,6 @@ describe("AppHeader: selector de rutas", () => {
     expect(screen.getByRole("option", { name: "Ciberseguridad" })).toBeInTheDocument();
 
     fireEvent.change(selector, { target: { value: "cs" } });
-    expect(window.location.hash).toBe("#/cs/rutas");
+    expect(window.location.pathname).toBe("/cs/rutas");
   });
 });

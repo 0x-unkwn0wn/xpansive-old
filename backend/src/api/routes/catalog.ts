@@ -113,8 +113,8 @@ catalogRouter.get(
 
 /**
  * Alta de un dominio. El `code` es un slug porque es la primera mitad de la URL
- * publica de sus rutas (`#/sec/rutas/analisis-de-trafico`), no un identificador
- * interno. Ya no prefija conceptos: esos viven en `#/conceptos/:slug`.
+ * publica de sus rutas (`/sec/rutas/analisis-de-trafico`), no un identificador
+ * interno. Ya no prefija conceptos: esos viven en `/conceptos/:slug`.
  */
 catalogRouter.post(
   "/domains",
