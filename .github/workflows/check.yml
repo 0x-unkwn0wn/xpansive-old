@@ -1,29 +1,33 @@
-# Lo mismo que `npm run check` en local, mas las comprobaciones que necesitan
+# Lo mismo que `npm run check` en local, más las comprobaciones que necesitan
 # base de datos.
 #
-# Existe por una razon concreta: el contrato del OpenAPI y varios comentarios del
-# motor llegaron a describir cosas que el codigo ya no hacia, y entraron porque
-# nada los miraba. Un check que no corre solo acaba siendo un check que no corre.
+# Existe por una razón concreta: el contrato de OpenAPI y varios comentarios del
+# motor llegaron a describir cosas que el código ya no hacía, y entraron porque
+# nada los comprobaba. Un check que no corre solo acaba siendo un check que no
+# corre.
+
 name: check
 
 on:
   push:
-    branches: ["**"]
+    branches:
+      - "**"
   pull_request:
   workflow_dispatch:
 
-# Solo lee el repo: no publica nada ni necesita escribir.
+# El workflow solo necesita leer el repositorio de GitHub.
 permissions:
   contents: read
 
-# Empujar dos veces seguidas cancela la ejecucion anterior: interesa el estado
-# de la ultima, no el de una rama que ya cambio.
+# Si se empuja otra vez a la misma rama, se cancela la ejecución anterior.
+# Interesa validar y desplegar siempre el estado más reciente.
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
+    name: Check
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -34,8 +38,8 @@ jobs:
           POSTGRES_USER: phoenix
           POSTGRES_PASSWORD: phoenix
           POSTGRES_DB: phoenix_knowledge
-        # 5433 en el host, igual que docker-compose, para que las URLs por
-        # defecto del proyecto valgan aqui sin tocar nada.
+        # 5433 en el host, igual que en desarrollo, para que las URLs por
+        # defecto del proyecto funcionen sin modificaciones.
         ports:
           - 5433:5432
         options: >-
@@ -48,25 +52,27 @@ jobs:
       DATABASE_URL: postgres://phoenix:phoenix@localhost:5433/phoenix_knowledge
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
 
-      - name: Instalar
+      - name: Instalar dependencias
         run: npm ci
 
-      # Lo que no necesita base de datos va primero: si falla el tipado, no
-      # tiene sentido esperar a que arranque Postgres.
+      # Lo que no necesita base de datos se ejecuta primero. Si falla el tipado,
+      # no tiene sentido continuar con las comprobaciones posteriores.
       - name: Lint
         run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Contrato API generado al dia
+      - name: Contrato API generado al día
         run: npm run contract:check
 
       - name: Build
@@ -75,39 +81,100 @@ jobs:
       - name: Migraciones
         run: npm run migrate
 
-      # Intenta violar cada restriccion del DDL y verifica que salta. No es un
-      # test de la aplicacion: comprueba que la ultima linea de defensa sigue
-      # viva, que es justo lo que un refactor de aplicacion no toca y por eso
-      # nadie nota si se rompe.
-      #
-      # Va antes del seed a proposito: crea sus propios datos y termina en
-      # ROLLBACK, asi que no deja residuo, y asi se comprueba el esquema desnudo.
-      - name: Garantias del esquema
+      # Intenta violar cada restricción del DDL y verifica que se rechaza.
+      # Comprueba directamente la última línea de defensa de la base de datos.
+      - name: Garantías del esquema
         run: npm run db:check
 
-      # El seed no es un paso decorativo: es la unica prueba de que el dominio
-      # sembrado sigue pasando las reglas de validacion del motor.
+      # Comprueba que el contenido inicial del dominio sigue siendo válido.
       - name: Seed
         run: npm run seed
 
-      # Backend contra su propia base (phoenix_knowledge_test, que se crea sola)
-      # y frontend, que no necesita ninguna.
+      # El backend utiliza su propia base de pruebas y el frontend no necesita
+      # ninguna base de datos.
       - name: Tests
         run: npm test
 
   infrastructure:
+    name: Validate production infrastructure
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
     env:
-      # Valores efimeros de validacion: no son secretos ni se despliega nada.
+      # Valores efímeros usados solamente para validar el Compose.
+      # No contienen secretos y no se despliega nada desde este job.
       POSTGRES_PASSWORD: ci-compose-only
       PUBLIC_ORIGIN: https://example.invalid
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
 
-      - name: Validar Compose de produccion
+      - name: Validar Compose de producción
         run: docker compose -f compose.production.yml config --quiet
 
-      - name: Construir imagenes de produccion
+      - name: Construir imágenes de producción
         run: docker compose -f compose.production.yml build backend web
+
+  deploy:
+    name: Deploy production on Kali
+    needs:
+      - check
+      - infrastructure
+
+    # Solo se despliega al hacer push sobre master.
+    # Las pull requests y el resto de ramas únicamente se validan.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+
+    # Este job lo ejecuta el runner instalado como servicio en la Kali.
+    runs-on: self-hosted
+    timeout-minutes: 30
+
+    steps:
+      - name: Sincronizar repositorio de producción
+        working-directory: /home/kali/phoenix-knowledge
+        run: |
+          set -euo pipefail
+
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "El repositorio de producción contiene cambios locales:"
+            git status --short
+            exit 1
+          fi
+
+          git fetch --prune origin
+          git switch master
+          git reset --hard origin/master
+
+          echo "Repositorio sincronizado con:"
+          git log -1 --oneline
+
+      - name: Validar configuración de producción
+        working-directory: /home/kali/phoenix-knowledge
+        run: |
+          set -euo pipefail
+
+          test -f .env.production
+
+          docker compose \
+            --env-file .env.production \
+            -f compose.production.yml \
+            config --quiet
+
+      - name: Construir y desplegar producción
+        working-directory: /home/kali/phoenix-knowledge
+        run: |
+          set -euo pipefail
+
+          docker compose \
+            --env-file .env.production \
+            -f compose.production.yml \
+            up -d --build --remove-orphans
+
+      - name: Mostrar estado del despliegue
+        working-directory: /home/kali/phoenix-knowledge
+        run: |
+          docker compose \
+            --env-file .env.production \
+            -f compose.production.yml \
+            ps
