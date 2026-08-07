@@ -32,7 +32,7 @@ export function App() {
     () => window.localStorage.getItem(LAST_DOMAIN_KEY) ?? DEFAULT_DOMAIN,
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () => window.localStorage.getItem("phoenix.sidebar-collapsed") === "true",
+    () => window.matchMedia("(max-width: 900px)").matches || window.localStorage.getItem("phoenix.sidebar-collapsed") === "true",
   );
 
   useEffect(() => {

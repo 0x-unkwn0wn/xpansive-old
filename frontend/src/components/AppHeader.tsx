@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { Domain, KnowledgeSpace, User } from "../api/types.js";
 import { hrefFor, navigate, type Route } from "../router.js";
 import { SessionPanel } from "./SessionPanel.js";
@@ -20,6 +21,9 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
   const { locale, setLocale, t } = useI18n();
   const inRoutes = ["routes", "route", "route-editor"].includes(route.view);
   const canAdmin = user?.role === "admin";
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => { setMenuOpen(false); }, [route]);
 
   return (
     <header className="topbar">
@@ -27,9 +31,13 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
         <img className="wordmark-symbol" src="/brand/xpansive-mark.svg?v=20260805-5" alt="" />
         Xpansive
       </a>
+      <button className="mobile-menu-toggle" type="button" aria-label={menuOpen ? "Cerrar navegación" : "Abrir navegación"} aria-expanded={menuOpen} aria-controls="primary-navigation" onClick={() => setMenuOpen((open) => !open)}>
+        <span aria-hidden="true">{menuOpen ? "×" : "☰"}</span>
+      </button>
+      <div className={`topbar-content${menuOpen ? " is-open" : ""}`} id="primary-navigation">
       <span className="topbar-divider" aria-hidden="true" />
-      {knowledgeSpaces.length > 0 && <label className="knowledge-space-switch"><span className="sr-only">Espacio de conocimiento</span><select aria-label="Espacio de conocimiento" value={knowledgeSpace} onChange={(event) => onKnowledgeSpaceChanged(event.target.value)}>{knowledgeSpaces.map((space) => <option key={space.id} value={space.code}>{space.name}</option>)}</select></label>}
-      <nav className="topbar-nav" aria-label="Vistas">
+      {knowledgeSpaces.length > 0 && <label className="knowledge-space-switch"><span className="sr-only">Espacio de conocimiento</span><select aria-label="Espacio de conocimiento" value={knowledgeSpace} onChange={(event) => { onKnowledgeSpaceChanged(event.target.value); setMenuOpen(false); }}>{knowledgeSpaces.map((space) => <option key={space.id} value={space.code}>{space.name}</option>)}</select></label>}
+      <nav className="topbar-nav" aria-label="Vistas" onClick={() => setMenuOpen(false)}>
         <NavLink href={hrefFor({ view: "index" })} active={route.view === "index"}>{t("home")}</NavLink>
         <NavLink href={hrefFor({ view: "map" })} active={route.view === "map"}>{t("map")}</NavLink>
         <NavLink href={hrefFor({ view: "routes", domain: routesDomain })} active={inRoutes}>{t("routes")}</NavLink>
@@ -54,6 +62,7 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
       <div className="topbar-spacer" />
       <label className="language-switch"><span className="sr-only">{t("language")}</span><select aria-label={t("language")} value={locale} onChange={(event) => setLocale(event.target.value as "es" | "en")}><option value="es">ES</option><option value="en">EN</option></select></label>
       <SessionPanel user={user ?? null} onSignedIn={onSignedIn} onSignedOut={onSignedOut} />
+      </div>
     </header>
   );
 }

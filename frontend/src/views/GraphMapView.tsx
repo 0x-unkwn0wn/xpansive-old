@@ -177,11 +177,12 @@ function fitFocus(cy: Core, slugs: ReadonlySet<string>): void {
 
 type LabelMode = "smart" | "all" | "none";
 interface MapTooltip { x: number; y: number; title: string; detail: string; color?: string }
+interface MapSelection { kind: "node" | "edge"; title: string; detail: string; slug?: string; color?: string }
 
 function overlapGap(separation: number): number { return 10 + separation * 0.75; }
 const MAP_COPY = {
-  es: { controls: "Controles del mapa", view: "Vista", zoomOut: "Alejar", zoomIn: "Acercar", fit: "Encajar", fitTitle: "Mostrar y encajar todo el mapa", redistribute: "Redistribuir", redistributeTitle: "Recalcular la posición de los nodos", focus: "Foco", search: "Buscar concepto", searchPlaceholder: "Buscar concepto…", hops: "Saltos", clearFocus: "Quitar foco", filters: "Filtros", area: "Área", allCatalog: "Todo el catálogo", labels: "Etiquetas", smart: "Inteligentes", all: "Todas", none: "Ninguna", minimumConnections: "Conexiones mín.", distribution: "Distribución", separation: "Separación", compact: "Compacta", balanced: "Equilibrada", wide: "Amplia", loading: "Calculando disposición…", hint: "Arrastra para recorrer · rueda para acercar · pasa el cursor para ver detalles · clic para abrir", relationTypes: "Tipos de relación", nodes: "Nodos", nodeLegend: "El tamaño representa el grado: cuántas relaciones vigentes tocan el concepto. Borde rojo discontinuo = concepto deprecado.", concepts: "conceptos", edges: "relaciones", concept: "Concepto", noRelations: "sin relaciones visibles", relationType: "tipo de relación", relationTypesCount: "tipos de relación", identified: "identificados sobre cada línea", error: "No se pudo dibujar el mapa" },
-  en: { controls: "Map controls", view: "View", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", fitTitle: "Show and fit the entire map", redistribute: "Rearrange", redistributeTitle: "Recalculate node positions", focus: "Focus", search: "Search concept", searchPlaceholder: "Search concept…", hops: "Hops", clearFocus: "Clear focus", filters: "Filters", area: "Area", allCatalog: "Entire catalog", labels: "Labels", smart: "Smart", all: "All", none: "None", minimumConnections: "Min. connections", distribution: "Layout", separation: "Spacing", compact: "Compact", balanced: "Balanced", wide: "Wide", loading: "Calculating layout…", hint: "Drag to pan · scroll to zoom · hover for details · click to open", relationTypes: "Relationship types", nodes: "Nodes", nodeLegend: "Size represents degree: the number of active relationships touching the concept. Dashed red border = deprecated concept.", concepts: "concepts", edges: "relationships", concept: "Concept", noRelations: "no visible relationships", relationType: "relationship type", relationTypesCount: "relationship types", identified: "identified on each line", error: "The map could not be drawn" },
+  es: { controls: "Controles del mapa", showControls: "Mostrar controles", hideControls: "Ocultar controles", showLegend: "Mostrar leyenda", hideLegend: "Ocultar leyenda", openConcept: "Abrir concepto", selected: "Elemento seleccionado", view: "Vista", zoomOut: "Alejar", zoomIn: "Acercar", fit: "Encajar", fitTitle: "Mostrar y encajar todo el mapa", redistribute: "Redistribuir", redistributeTitle: "Recalcular la posición de los nodos", focus: "Foco", search: "Buscar concepto", searchPlaceholder: "Buscar concepto…", hops: "Saltos", clearFocus: "Quitar foco", filters: "Filtros", area: "Área", allCatalog: "Todo el catálogo", labels: "Etiquetas", smart: "Inteligentes", all: "Todas", none: "Ninguna", minimumConnections: "Conexiones mín.", distribution: "Distribución", separation: "Separación", compact: "Compacta", balanced: "Equilibrada", wide: "Amplia", loading: "Calculando disposición…", hint: "Arrastra para recorrer · rueda para acercar · pasa el cursor para ver detalles · clic para abrir", touchHint: "Arrastra para recorrer · pellizca para acercar · toca un elemento para inspeccionarlo", relationTypes: "Tipos de relación", nodes: "Nodos", nodeLegend: "El tamaño representa el grado: cuántas relaciones vigentes tocan el concepto. Borde rojo discontinuo = concepto deprecado.", concepts: "conceptos", edges: "relaciones", concept: "Concepto", noRelations: "sin relaciones visibles", relationType: "tipo de relación", relationTypesCount: "tipos de relación", identified: "identificados sobre cada línea", error: "No se pudo dibujar el mapa" },
+  en: { controls: "Map controls", showControls: "Show controls", hideControls: "Hide controls", showLegend: "Show legend", hideLegend: "Hide legend", openConcept: "Open concept", selected: "Selected item", view: "View", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", fitTitle: "Show and fit the entire map", redistribute: "Rearrange", redistributeTitle: "Recalculate node positions", focus: "Focus", search: "Search concept", searchPlaceholder: "Search concept…", hops: "Hops", clearFocus: "Clear focus", filters: "Filters", area: "Area", allCatalog: "Entire catalog", labels: "Labels", smart: "Smart", all: "All", none: "None", minimumConnections: "Min. connections", distribution: "Layout", separation: "Spacing", compact: "Compact", balanced: "Balanced", wide: "Wide", loading: "Calculating layout…", hint: "Drag to pan · scroll to zoom · hover for details · click to open", touchHint: "Drag to pan · pinch to zoom · tap an item to inspect it", relationTypes: "Relationship types", nodes: "Nodes", nodeLegend: "Size represents degree: the number of active relationships touching the concept. Dashed red border = deprecated concept.", concepts: "concepts", edges: "relationships", concept: "Concept", noRelations: "no visible relationships", relationType: "relationship type", relationTypesCount: "relationship types", identified: "identified on each line", error: "The map could not be drawn" },
 } as const;
 
 const EN_RELATION_LABELS: Record<string, string> = {
@@ -244,6 +245,9 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
   const [focusSlug, setFocusSlug] = useState<string | null>(null);
   const [focusDepth, setFocusDepth] = useState(1);
   const [tooltip, setTooltip] = useState<MapTooltip | null>(null);
+  const [selection, setSelection] = useState<MapSelection | null>(null);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const separationRef = useRef(DEFAULT_SEPARATION);
   const hadAreaFilterRef = useRef(false);
 
@@ -462,35 +466,56 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
     };
     updateSemanticZoom();
 
-    cy.on("tap", 'node[isCluster = "no"]', (event) => {
-      navigate({ view: "article", slug: event.target.data("slug") as string });
-    });
-
-    cy.on("mouseover", 'node[isCluster = "no"]', (event) => {
-      const node = event.target as NodeSingular;
+    const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const interactionCopy = MAP_COPY[locale];
+    const clearInspection = (): void => {
+      cy.nodes('[isCluster = "no"]').removeClass("dimmed related-label label-hovered");
+      cy.edges().removeClass("dimmed highlighted relation-context");
+    };
+    const inspectNode = (node: NodeSingular): MapSelection => {
+      clearInspection();
       node.addClass("label-hovered");
-      // Los padres compuestos solo agrupan el layout. Atenuar uno atenua por
-      // herencia visual a todos sus hijos, incluso al foco y sus vecinos.
-      // Por eso el estado hover se aplica exclusivamente a entidades reales.
       cy.nodes('[isCluster = "no"]').addClass("dimmed");
       cy.edges().addClass("dimmed");
       node.removeClass("dimmed");
-      const visibleNeighbors = node.neighborhood('node[isCluster = "no"]').filter((neighbor) => neighbor.visible());
-      visibleNeighbors.addClass("related-label").removeClass("dimmed");
-      node.neighborhood("edge").removeClass("dimmed");
-      node.connectedEdges().filter((edge) => edge.visible()).addClass("highlighted relation-context");
-      const relationLabels = [...new Set(node.connectedEdges().filter((edge) => edge.visible()).map((edge) => edge.data("label") as string))];
+      node.neighborhood('node[isCluster = "no"]').filter((neighbor) => neighbor.visible()).addClass("related-label").removeClass("dimmed");
+      node.connectedEdges().filter((edge) => edge.visible()).removeClass("dimmed").addClass("highlighted relation-context");
+      const labels = [...new Set(node.connectedEdges().filter((edge) => edge.visible()).map((edge) => edge.data("label") as string))];
+      return { kind: "node", slug: node.data("slug") as string, title: node.data("label") as string, detail: labels.length === 0 ? `${kindLabel(node.data("kind"), locale, interactionCopy.concept)} · ${interactionCopy.noRelations}` : `${kindLabel(node.data("kind"), locale, interactionCopy.concept)} · ${labels.length} ${labels.length === 1 ? interactionCopy.relationType : interactionCopy.relationTypesCount}; ${interactionCopy.identified}` };
+    };
+    const inspectEdge = (edge: EdgeSingular): MapSelection => {
+      clearInspection();
+      cy.nodes('[isCluster = "no"]').addClass("dimmed"); cy.edges().addClass("dimmed");
+      edge.removeClass("dimmed").addClass("highlighted relation-context");
+      edge.source().removeClass("dimmed"); edge.target().removeClass("dimmed");
+      return { kind: "edge", title: edge.data("label") as string, detail: `${edge.source().data("label")} → ${edge.target().data("label")}`, color: edge.data("color") as string };
+    };
+
+    cy.on("tap", 'node[isCluster = "no"]', (event) => {
+      const node = event.target as NodeSingular;
+      if (finePointer.matches) navigate({ view: "article", slug: node.data("slug") as string });
+      else { setTooltip(null); setSelection(inspectNode(node)); }
+    });
+    cy.on("tap", "edge", (event) => { if (!finePointer.matches) { setTooltip(null); setSelection(inspectEdge(event.target as EdgeSingular)); } });
+    cy.on("tap", (event) => { if (!finePointer.matches && event.target === cy) { clearInspection(); setSelection(null); } });
+
+    cy.on("mouseover", 'node[isCluster = "no"]', (event) => {
+      if (!finePointer.matches) return;
+      const node = event.target as NodeSingular;
+      const inspected = inspectNode(node);
+      // Los padres compuestos solo agrupan el layout. Atenuar uno atenua por
+      // herencia visual a todos sus hijos, incluso al foco y sus vecinos.
+      // Por eso el estado hover se aplica exclusivamente a entidades reales.
       setTooltip({
         x: event.renderedPosition.x,
         y: event.renderedPosition.y,
-        title: node.data("label") as string,
-        detail: relationLabels.length === 0
-          ? `${kindLabel(node.data("kind"), locale, copy.concept)} · ${copy.noRelations}`
-          : `${kindLabel(node.data("kind"), locale, copy.concept)} · ${relationLabels.length} ${relationLabels.length === 1 ? copy.relationType : copy.relationTypesCount}; ${copy.identified}`,
+        title: inspected.title,
+        detail: inspected.detail,
       });
     });
 
     cy.on("mouseout", 'node[isCluster = "no"]', (event) => {
+      if (!finePointer.matches) return;
       cy.nodes('[isCluster = "no"]').removeClass("dimmed");
       cy.edges().removeClass("dimmed highlighted relation-context");
       cy.nodes('[isCluster = "no"]').removeClass("related-label");
@@ -500,21 +525,19 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
     });
 
     cy.on("mouseover", "edge", (event) => {
+      if (!finePointer.matches) return;
       const edge = event.target as EdgeSingular;
-      cy.nodes('[isCluster = "no"]').addClass("dimmed");
-      cy.edges().addClass("dimmed");
-      edge.removeClass("dimmed").addClass("highlighted relation-context");
-      edge.source().removeClass("dimmed"); edge.target().removeClass("dimmed");
-      const label = edge.data("label") as string;
+      const inspected = inspectEdge(edge);
       setTooltip({
         x: event.renderedPosition.x,
         y: event.renderedPosition.y,
-        title: label,
-        detail: `${edge.source().data("label")} → ${edge.target().data("label")}`,
+        title: inspected.title,
+        detail: inspected.detail,
         color: edge.data("color") as string,
       });
     });
     cy.on("mouseout", "edge", () => {
+      if (!finePointer.matches) return;
       cy.nodes('[isCluster = "no"]').removeClass("dimmed");
       cy.edges().removeClass("dimmed highlighted relation-context");
       setTooltip(null);
@@ -549,6 +572,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
       observer.disconnect();
       cy.destroy();
       cyRef.current = null;
+      setSelection(null);
     };
   }, [graph, styles, locale]);
   const focusSlugs = useMemo(() => graph !== null && focusSlug !== null
@@ -688,8 +712,9 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
     <div className="map">
       <div className="map-canvas">
         <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
+        {graph !== null && <button type="button" className="map-controls-toggle" aria-expanded={controlsOpen} aria-controls="map-controls" onClick={() => setControlsOpen((open) => !open)}>{controlsOpen ? copy.hideControls : copy.showControls}</button>}
         {graph !== null && (
-          <div className="map-controls" aria-label={copy.controls}>
+          <div className={`map-controls${controlsOpen ? " is-open" : ""}`} id="map-controls" aria-label={copy.controls}>
             <div className="map-control-group map-view-controls" role="group" aria-label={copy.view}>
               <span className="map-control-title">{copy.view}</span>
               <div className="map-control-buttons">
@@ -769,16 +794,18 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
             <span>{tooltip.detail}</span>
           </div>
         )}
+        {selection !== null && <section className="map-context-panel" aria-labelledby="map-selection-title" style={{ borderTopColor: selection.color }}><span className="map-context-eyebrow">{copy.selected}</span><strong id="map-selection-title">{selection.title}</strong><p>{selection.detail}</p>{selection.slug !== undefined && <button type="button" onClick={() => navigate({ view: "article", slug: selection.slug! })}>{copy.openConcept}</button>}</section>}
         {graph === null ? (
           <p className="loading">{copy.loading}</p>
         ) : (
           <p className="map-hint">
-            {copy.hint}
+            <span className="pointer-fine-hint">{copy.hint}</span><span className="pointer-coarse-hint">{copy.touchHint}</span>
           </p>
         )}
       </div>
 
-      <aside className="map-legend">
+      <button type="button" className="map-legend-toggle" aria-expanded={legendOpen} aria-controls="map-legend" onClick={() => setLegendOpen((open) => !open)}>{legendOpen ? copy.hideLegend : copy.showLegend}</button>
+      <aside className={`map-legend${legendOpen ? " is-open" : ""}`} id="map-legend">
         <div className="legend-group">
           <h2 className="legend-title">{copy.relationTypes}</h2>
           {typesInGraph.map(({ style, count }) => (

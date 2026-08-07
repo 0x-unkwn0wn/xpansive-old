@@ -42,6 +42,19 @@ export function ConceptIndex({ activeSlug, canEdit, collapsed, onToggle, domains
   const [area, setArea] = useState("");
 
   useEffect(() => {
+    if (collapsed) return;
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key === "Escape" && window.matchMedia("(max-width: 900px)").matches) onToggle();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [collapsed, onToggle]);
+
+  const closeMobileIndex = (): void => {
+    if (!collapsed && window.matchMedia("(max-width: 900px)").matches) onToggle();
+  };
+
+  useEffect(() => {
     let cancelled = false;
     setError(null);
     // Se piden todos una vez y se filtra en cliente: son decenas, no miles, y
@@ -164,6 +177,7 @@ export function ConceptIndex({ activeSlug, canEdit, collapsed, onToggle, domains
               className={`concept-link${concept.status === "deprecated" ? " is-deprecated" : ""}`}
               href={hrefFor({ view: "article", slug: concept.slug })}
               aria-current={concept.slug === activeSlug ? "page" : undefined}
+              onClick={closeMobileIndex}
             >
               {concept.name}
             </a>

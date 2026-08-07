@@ -8,6 +8,27 @@ const domains = [
 ];
 
 describe("AppHeader: selector de rutas", () => {
+  it("expone una navegación móvil accesible y la cierra al navegar", () => {
+    const props = {
+      routesDomain: "cs",
+      domains,
+      knowledgeSpaces: [],
+      knowledgeSpace: "computer-science",
+      onKnowledgeSpaceChanged: vi.fn(),
+      user: null,
+      onSignedIn: vi.fn(),
+      onSignedOut: vi.fn(),
+    };
+    const { rerender } = render(<AppHeader {...props} route={{ view: "index" }} />);
+    const toggle = screen.getByRole("button", { name: "Abrir navegación" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Cerrar navegación" })).toHaveAttribute("aria-expanded", "true");
+
+    rerender(<AppHeader {...props} route={{ view: "map" }} />);
+    expect(screen.getByRole("button", { name: "Abrir navegación" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("muestra Rutas de y permite cambiar entre dominios editoriales", () => {
     render(
       <AppHeader
