@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from "re
 
 export type Locale = "es" | "en";
 const STORAGE_KEY = "phoenix.locale";
-const messages = {
+export const messages = {
   es: { home: "Inicio", map: "Mapa", routes: "Rutas", proposals: "Propuestas", admin: "Administración", routesOf: "Rutas de", language: "Idioma", spanish: "Español", english: "English" },
   en: { home: "Home", map: "Map", routes: "Paths", proposals: "Proposals", admin: "Administration", routesOf: "Paths for", language: "Language", spanish: "Español", english: "English" },
 } as const;

@@ -35,6 +35,8 @@ export interface CreateConceptPayload {
 }
 
 export interface EditConceptPayload {
+  /** Locale de contenido explicito. Nunca se deduce de Accept-Language. */
+  locale: "es" | "en";
   /** Solo los campos presentes se cambian; el resto se arrastra de la version vigente. */
   name: string | undefined;
   kind: string | undefined;
@@ -96,11 +98,14 @@ export function parseEditConceptPayload(raw: unknown): EditConceptPayload {
 
   rejectUnknownKeys(
     payload,
-    ["name", "kind", "aliases", "summary", "body", "evidence"],
+    ["locale", "name", "kind", "aliases", "summary", "body", "evidence"],
     "payload",
   );
 
   const parsed: EditConceptPayload = {
+    locale: payload["locale"] === "es" || payload["locale"] === "en"
+      ? payload["locale"]
+      : (() => { throw new BadRequestError('"payload.locale" debe ser "es" o "en".'); })(),
     name: optionalString(payload, "name", { max: 200 }),
     kind: optionalString(payload, "kind", { max: 60 }),
     aliases: optionalStringArray(payload, "aliases", { maxLength: 200 }),
@@ -108,6 +113,12 @@ export function parseEditConceptPayload(raw: unknown): EditConceptPayload {
     body: optionalString(payload, "body", { max: 100_000 }),
     evidence: parseEvidenceList(payload["evidence"]),
   };
+
+  if (parsed.locale !== "es" && (parsed.kind !== undefined || parsed.evidence.length > 0)) {
+    throw new BadRequestError(
+      "Una traduccion solo puede cambiar campos linguisticos; kind y evidence pertenecen al contenido canonico.",
+    );
+  }
 
   const changesSomething =
     parsed.name !== undefined ||

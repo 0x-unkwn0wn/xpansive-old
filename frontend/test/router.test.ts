@@ -28,6 +28,10 @@ import {
 const ROUTES: Route[] = [
   { view: "index" },
   { view: "map" },
+  // El mapa admite abrirse ya enfocado en un concepto: es como una ficha manda al
+  // lector al grafo completo sin obligarle a buscar su nodo entre doscientos.
+  { view: "map", focus: "tcp" },
+  { view: "map", focus: "tcp", perspective: "dependencies" },
   { view: "users" },
   { view: "domains" },
   { view: "system-status" },

@@ -158,6 +158,18 @@ export interface ConceptVersionEntry {
   isCurrent: boolean;
 }
 
+/** Como se agrupa un tipo de relacion en la interfaz. Lo declara el backend (0028). */
+export type RelationSemanticGroup =
+  | "architecture"
+  | "dependency"
+  | "effect"
+  | "comparison"
+  | "sequence"
+  | "equivalence"
+  | "other";
+
+export type RelationSemanticDirection = "forward" | "backward" | "peer" | "neutral";
+
 export interface RelationType {
   id: string;
   code: string;
@@ -167,6 +179,184 @@ export interface RelationType {
   isTransitive: boolean;
   allowCycles: boolean;
   cardinality: "one-to-one" | "one-to-many" | "many-to-many";
+  /**
+   * Semantica del tipo. Viene del servidor a proposito: si el frontend tuviera su
+   * propia tabla de codigos, la primera discrepancia con la del backend seria
+   * invisible. La interfaz pregunta "de que grupo es este tipo", nunca "es
+   * requires".
+   */
+  group: RelationSemanticGroup;
+  direction: RelationSemanticDirection;
+  weight: number;
+  inDependencies: boolean;
+  inLearning: boolean;
+  inSimilarity: boolean;
+  displayPriority: number;
+}
+
+/** Perspectivas del grafo: que familia de aristas se mira a la vez. */
+export const GRAPH_PERSPECTIVES = [
+  "all",
+  "architecture",
+  "dependencies",
+  "learning",
+  "comparisons",
+] as const;
+
+export type GraphPerspective = (typeof GRAPH_PERSPECTIVES)[number];
+
+export type StructuralRole =
+  | "foundational"
+  | "connector"
+  | "hub"
+  | "specialized"
+  | "peripheral";
+
+export interface ConceptRef {
+  id: string;
+  slug: string;
+  name: string;
+  kind: string | null;
+  status: EntityStatus;
+}
+
+export interface ReachedConcept {
+  concept: ConceptRef;
+  depth: number;
+  via: string[];
+  weight: number;
+}
+
+export interface DependencyNode {
+  concept: ConceptRef;
+  via: string;
+  children: DependencyNode[];
+}
+
+export interface NeighborhoodView {
+  nodes: Array<{
+    slug: string;
+    name: string;
+    kind: string | null;
+    status: EntityStatus;
+    degree: number;
+    hop: number;
+  }>;
+  edges: Array<{
+    id: string;
+    sourceSlug: string;
+    targetSlug: string;
+    type: string;
+    label: string;
+    emphasis: "primary" | "secondary";
+  }>;
+  totalNeighbors: number;
+  hiddenNeighbors: number;
+}
+
+/**
+ * Analisis DERIVADO de un concepto: nada de esto esta guardado en ninguna columna.
+ *
+ * No trae las aristas ni los usos en rutas, que ya vienen en `ConceptDetail`:
+ * mandarlos dos veces seria pedir que las dos copias discrepen.
+ */
+export interface ConceptInsight {
+  revision: string;
+  concept: ConceptRef;
+  placement: {
+    space: { code: string; name: string };
+    primaryDomain: { code: string; name: string; routeCount: number } | null;
+    domains: Array<{ code: string; name: string; routeCount: number; blockCount: number }>;
+    routeCount: number;
+    blockCount: number;
+    publishedRouteCount: number;
+  };
+  foundation: {
+    level: number | null;
+    isFoundation: boolean;
+    nearest: ConceptRef | null;
+    reachable: number;
+  };
+  structure: {
+    role: StructuralRole;
+    degree: number;
+    dependentReach: number;
+    betweenness: number;
+    closeness: number;
+    pagerank: number;
+    domainSpread: number;
+    rank: number;
+    totalConcepts: number;
+  };
+  prerequisites: {
+    items: ReachedConcept[];
+    total: number;
+    maxDepth: number;
+    /** El servidor ya decidio que las dos secciones dirian lo mismo. Se obedece. */
+    sameAsDependencies: boolean;
+  };
+  dependencies: { tree: DependencyNode[]; directCount: number; totalCount: number };
+  dependents: { items: ReachedConcept[]; total: number; directCount: number };
+  related: Array<{
+    concept: ConceptRef;
+    score: number;
+    factors: Array<{ factor: string; score: number }>;
+  }>;
+  equivalents: ConceptRef[];
+  neighborhood: NeighborhoodView;
+}
+
+/** Analisis derivado de una ruta. Complementa lo editorial; no lo sustituye. */
+export interface RouteInsight {
+  revision: string;
+  route: { id: string; slug: string; title: string };
+  placement: {
+    space: { code: string; name: string };
+    domain: { code: string; name: string };
+  };
+  coreConcepts: Array<{
+    concept: ConceptRef;
+    internalDegree: number;
+    role: StructuralRole;
+    blocks: number[];
+  }>;
+  missingPrerequisites: Array<{ concept: ConceptRef; neededBy: ConceptRef[] }>;
+  nextConcepts: Array<{ concept: ConceptRef; buildsOn: ConceptRef[] }>;
+  relatedRoutes: Array<{
+    slug: string;
+    title: string;
+    status: LearningPathStatus;
+    domain: { code: string; name: string };
+    sharedConcepts: number;
+  }>;
+  coverage: {
+    concepts: number;
+    internalEdges: number;
+    outboundEdges: number;
+    catalogConcepts: number;
+    share: number;
+    foundations: number;
+  };
+}
+
+/**
+ * Caminos derivados entre dos conceptos.
+ *
+ * `origin: "derived"` viaja en la respuesta para que nunca se lea como una ruta de
+ * aprendizaje: una ruta la firma una persona y pasa por revision, esto lo calcula
+ * el grafo.
+ */
+export interface DerivedPaths {
+  revision: string;
+  origin: "derived";
+  from: { slug: string; name: string };
+  to: { slug: string; name: string };
+  items: Array<{
+    length: number;
+    weight: number;
+    concepts: Array<{ slug: string; name: string; status: EntityStatus }>;
+    steps: Array<{ from: string; to: string; via: string }>;
+  }>;
 }
 
 export interface GraphNode {

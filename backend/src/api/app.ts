@@ -9,6 +9,7 @@ import { config } from "../config.js";
 import { authRouter } from "./routes/auth.js";
 import { catalogRouter } from "./routes/catalog.js";
 import { conceptsRouter } from "./routes/concepts.js";
+import { graphAnalysisRouter } from "./routes/graphAnalysis.js";
 import { learningPathsRouter } from "./routes/learningPaths.js";
 import { proposalsRouter } from "./routes/proposals.js";
 import { relationsRouter } from "./routes/relations.js";
@@ -57,6 +58,7 @@ export function createApp(): express.Express {
   api.use(catalogRouter);
   api.use(conceptsRouter);
   api.use(relationsRouter);
+  api.use(graphAnalysisRouter);
   api.use(learningPathsRouter);
   api.use(proposalsRouter);
   api.use(systemRouter);

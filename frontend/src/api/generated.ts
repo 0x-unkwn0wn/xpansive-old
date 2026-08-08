@@ -1025,6 +1025,245 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/concepts/{slug}/insight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analisis derivado del concepto: prerrequisitos, dependencias, afinidad y sitio en el mapa.
+         * @description Todo se CALCULA sobre el grafo publicado; no hay ninguna columna con un prerrequisito ni un contador de rutas. Es una sola respuesta y no siete endpoints porque las siete secciones salen del mismo recorrido: separarlas multiplicaria las peticiones sin ahorrar un calculo.
+         *
+         *     El servidor cachea el grafo en memoria por `revision`, asi que la primera peticion tras un merge paga cuatro consultas y las siguientes una.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Tope de elementos por lista; el total real viaja aparte. */
+                    limit?: number;
+                    /** @description Profundidad maxima de los recorridos transitivos. */
+                    maxDepth?: number;
+                    /** @description Que familia de aristas entra en el mini-grafo. */
+                    perspective?: "all" | "architecture" | "dependencies" | "learning" | "comparisons";
+                };
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Analisis del concepto. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConceptInsight"];
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/concepts/{slug}/translations/{locale}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Corrige una traduccion sin modificar el contenido canonico. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    locale: "en";
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Traduccion manual guardada. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/concepts/{slug}/versions": {
         parameters: {
             query?: never;
@@ -1719,6 +1958,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/graph/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Que conceptos son centrales, cuales unen áreas, cuales son el suelo y cuales muy especificos.
+         * @description Aqui si aparecen los nombres tecnicos de las metricas, porque este endpoint sirve para entender el grafo. Lo que llega a una ficha es la etiqueta legible (`role`), nunca el numero: "betweenness 0.42" no informa a quien lee sobre TCP.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Metricas del grafo. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/graph/paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Caminos derivados entre dos conceptos, el mas corto primero.
+         * @description **No son rutas de aprendizaje.** Una ruta la escribe una persona, tiene bloques, autoria y revision; esto es una consecuencia de las aristas y se recalcula solo. Por eso viaja con `origin: "derived"` y por eso vive en otro endpoint: mezclarlos convertiria "el grafo sugiere" en "alguien recomienda".
+         *
+         *     Solo caminos simples (ningun concepto se repite), lo que hace el recorrido inmune a ciclos sin tener que detectarlos.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description `up` recorre hacia lo que se apoya en el origen (el sentido en que se aprende); `down` hacia los fundamentos. */
+                    direction?: "up" | "down";
+                    /** @description slug de origen. */
+                    from: string;
+                    lens?: "learning" | "dependencies";
+                    maxDepth?: number;
+                    maxPaths?: number;
+                    /** @description slug de destino. */
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Caminos derivados. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            from: {
+                                name: string;
+                                slug: string;
+                            };
+                            items: {
+                                concepts: {
+                                    name: string;
+                                    slug: string;
+                                    status: string;
+                                }[];
+                                length: number;
+                                steps: {
+                                    from: string;
+                                    to: string;
+                                    via: string;
+                                }[];
+                                weight: number;
+                            }[];
+                            /** @enum {string} */
+                            origin: "derived";
+                            revision: string;
+                            to: {
+                                name: string;
+                                slug: string;
+                            };
+                        };
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -2093,6 +2540,11 @@ export interface paths {
                             canMerge: boolean;
                             canRebase: boolean;
                             canReview: boolean;
+                            /**
+                             * @description Locale de contenido editado; independiente del locale de interfaz.
+                             * @enum {string}
+                             */
+                            contentLocale: "es" | "en";
                             /** Format: date-time */
                             createdAt: string;
                             diff: {
@@ -2282,6 +2734,11 @@ export interface paths {
                             canMerge: boolean;
                             canRebase: boolean;
                             canReview: boolean;
+                            /**
+                             * @description Locale de contenido editado; independiente del locale de interfaz.
+                             * @enum {string}
+                             */
+                            contentLocale: "es" | "en";
                             /** Format: date-time */
                             createdAt: string;
                             diff: {
@@ -2466,6 +2923,11 @@ export interface paths {
                             canMerge: boolean;
                             canRebase: boolean;
                             canReview: boolean;
+                            /**
+                             * @description Locale de contenido editado; independiente del locale de interfaz.
+                             * @enum {string}
+                             */
+                            contentLocale: "es" | "en";
                             /** Format: date-time */
                             createdAt: string;
                             diff: {
@@ -2702,6 +3164,11 @@ export interface paths {
                                 canMerge: boolean;
                                 canRebase: boolean;
                                 canReview: boolean;
+                                /**
+                                 * @description Locale de contenido editado; independiente del locale de interfaz.
+                                 * @enum {string}
+                                 */
+                                contentLocale: "es" | "en";
                                 /** Format: date-time */
                                 createdAt: string;
                                 diff: {
@@ -2948,6 +3415,11 @@ export interface paths {
                             canMerge: boolean;
                             canRebase: boolean;
                             canReview: boolean;
+                            /**
+                             * @description Locale de contenido editado; independiente del locale de interfaz.
+                             * @enum {string}
+                             */
+                            contentLocale: "es" | "en";
                             /** Format: date-time */
                             createdAt: string;
                             diff: {
@@ -3165,6 +3637,11 @@ export interface paths {
                             canMerge: boolean;
                             canRebase: boolean;
                             canReview: boolean;
+                            /**
+                             * @description Locale de contenido editado; independiente del locale de interfaz.
+                             * @enum {string}
+                             */
+                            contentLocale: "es" | "en";
                             /** Format: date-time */
                             createdAt: string;
                             diff: {
@@ -3494,6 +3971,8 @@ export interface paths {
         /**
          * Tipos de relacion y su politica.
          * @description Incluye cardinalidad, simetria, transitividad y si admite ciclos. Esa politica no es decorativa: la aplican las reglas de validacion al proponer una relacion de ese tipo, y el frontend la usa para dibujar cada arista con un trazo distinto.
+         *
+         *     Desde la 0028 incluye tambien la SEMANTICA del tipo (grupo, direccion, peso y en que analisis participa). Es lo que permite que la interfaz agrupe las conexiones y ofrezca perspectivas del mapa sin tener su propia tabla de codigos: pregunta de que grupo es un tipo, no si es `requires`.
          */
         get: {
             parameters: {
@@ -3510,7 +3989,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": {
+                            items: components["schemas"]["RelationType"][];
+                        };
                     };
                 };
                 /** @description Error interno. El sobre es el mismo, sin detalles. */
@@ -4449,6 +4930,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/routes/{slug}/insight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analisis derivado de una ruta: conceptos que la sostienen, lo que da por sabido y su cobertura.
+         * @description Complementa la estructura editorial de la ruta; no la reordena ni le anade conceptos. Responde `null` si la ruta existe pero todavia no tiene bloques — un 404 ahi mandaria a la interfaz a ensenar un error sobre una ruta que si esta.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Analisis de la ruta, o null. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RouteInsight"] | null;
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -4890,6 +5448,178 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Analisis DERIVADO de un concepto. Nada de esto esta guardado: se calcula en cada peticion sobre el grafo publicado, asi que no puede desincronizarse. Lo que no incluye son las aristas del concepto ni sus usos en rutas, que ya vienen en GET /concepts/{slug}: mandarlos dos veces seria pedir que las dos copias discrepen. */
+        ConceptInsight: {
+            concept: {
+                /** Format: uuid */
+                id: string;
+                kind: string | null;
+                name: string;
+                slug: string;
+                /** @enum {string} */
+                status: "published" | "deprecated";
+            };
+            /** @description De que depende tecnicamente, en arbol y directo. Un concepto aparece una sola vez en todo el arbol. */
+            dependencies: {
+                directCount: number;
+                totalCount: number;
+                tree: components["schemas"]["DependencyNode"][];
+            };
+            /** @description Que se apoya en esto: la vista inversa, y la medida de su impacto. */
+            dependents: {
+                directCount: number;
+                items: {
+                    concept: {
+                        /** Format: uuid */
+                        id: string;
+                        kind: string | null;
+                        name: string;
+                        slug: string;
+                        /** @enum {string} */
+                        status: "published" | "deprecated";
+                    };
+                    /** @description Saltos desde el concepto consultado; 1 = directo. */
+                    depth: number;
+                    /** @description Tipos por los que se llego. */
+                    via: string[];
+                    weight: number;
+                }[];
+                total: number;
+            };
+            /** @description Conceptos declarados equivalentes con el tipo `equivalent_to`. Es editorial y pasa por revision: nadie la infiere. Distinta de 'es alternativa a' (dos cosas entre las que se elige) y de `aliases` (otros nombres del mismo). */
+            equivalents: {
+                /** Format: uuid */
+                id: string;
+                kind: string | null;
+                name: string;
+                slug: string;
+                /** @enum {string} */
+                status: "published" | "deprecated";
+            }[];
+            /** @description Distancia al fundamento, en SALTOS de dependencia. Un fundamento es un concepto que no depende de nada y sobre el que si se apoya algo: se deduce de la forma del grafo, no hay columna que lo marque. `level` es null cuando el concepto no alcanza ninguno (todavia sin conectar). */
+            foundation: {
+                isFoundation: boolean;
+                level: number | null;
+                nearest: {
+                    /** Format: uuid */
+                    id: string;
+                    kind: string | null;
+                    name: string;
+                    slug: string;
+                    /** @enum {string} */
+                    status: "published" | "deprecated";
+                } | null;
+                reachable: number;
+            };
+            /** @description Vecindad acotada para el mini-grafo de la ficha: pocos vecinos, variedad de tipos y lo que sobra contado en `hiddenNeighbors` en vez de escondido. */
+            neighborhood: {
+                edges: {
+                    /** @enum {string} */
+                    emphasis: "primary" | "secondary";
+                    /** Format: uuid */
+                    id: string;
+                    label: string;
+                    sourceSlug: string;
+                    targetSlug: string;
+                    type: string;
+                }[];
+                hiddenNeighbors: number;
+                nodes: {
+                    degree: number;
+                    hop: number;
+                    kind: string | null;
+                    name: string;
+                    slug: string;
+                    status: string;
+                }[];
+                totalNeighbors: number;
+            };
+            /** @description Donde vive el concepto en la estructura real: espacio -> área -> ruta. La ubicacion principal es el área que mas lo estudia; las demas se listan al lado, porque desde la 0014 un concepto no pertenece a ninguna. */
+            placement: {
+                blockCount: number;
+                domains: {
+                    blockCount: number;
+                    code: string;
+                    name: string;
+                    routeCount: number;
+                }[];
+                primaryDomain: {
+                    code: string;
+                    name: string;
+                    routeCount: number;
+                } | null;
+                publishedRouteCount: number;
+                routeCount: number;
+                space: {
+                    code: string;
+                    name: string;
+                };
+            };
+            /** @description Que hay que saber antes. Pedagogico y transitivo: recorre los tipos que declaran `inLearning`, evita ciclos y limita profundidad. */
+            prerequisites: {
+                items: {
+                    concept: {
+                        /** Format: uuid */
+                        id: string;
+                        kind: string | null;
+                        name: string;
+                        slug: string;
+                        /** @enum {string} */
+                        status: "published" | "deprecated";
+                    };
+                    /** @description Saltos desde el concepto consultado; 1 = directo. */
+                    depth: number;
+                    /** @description Tipos por los que se llego. */
+                    via: string[];
+                    weight: number;
+                }[];
+                maxDepth: number;
+                /** @description Los prerrequisitos coinciden con las dependencias directas. La interfaz debe pintar UNO de los dos bloques: dos secciones identicas con titulos distintos no informan de dos cosas. La decision la toma el servidor para que no discrepe entre clientes. */
+                sameAsDependencies: boolean;
+                total: number;
+            };
+            /** @description Afinidad estructural: NO es 'tiene una arista con esto'. Compone distancia, vecinos comunes, tipos compartidos y coincidencia en rutas y bloques. `score` ordena y no se ensena como porcentaje: ninguno de los factores respalda esa precision. */
+            related: {
+                concept: {
+                    /** Format: uuid */
+                    id: string;
+                    kind: string | null;
+                    name: string;
+                    slug: string;
+                    /** @enum {string} */
+                    status: "published" | "deprecated";
+                };
+                factors: {
+                    factor: string;
+                    score: number;
+                }[];
+                score: number;
+            }[];
+            /** @description Huella del grafo con el que se calculo. Cambia en cuanto cambia el grafo, y es la clave con la que el servidor cachea el snapshot en memoria. */
+            revision: string;
+            /** @description Importancia estructural. `role` es la unica parte pensada para ensenar: los numeros existen para ordenar y para responder internamente que conceptos son centrales o unen áreas. */
+            structure: {
+                betweenness: number;
+                closeness: number;
+                degree: number;
+                dependentReach: number;
+                domainSpread: number;
+                pagerank: number;
+                rank: number;
+                /** @enum {string} */
+                role: "foundational" | "connector" | "hub" | "specialized" | "peripheral";
+                totalConcepts: number;
+            };
+        };
+        ConceptRef: {
+            /** Format: uuid */
+            id: string;
+            kind: string | null;
+            name: string;
+            slug: string;
+            /** @enum {string} */
+            status: "published" | "deprecated";
+        };
         ConceptSummary: {
             aliases: string[];
             /** Format: uuid */
@@ -4905,6 +5635,19 @@ export interface components {
             status: "published" | "deprecated";
             summary: string | null;
             versionNum: number;
+        };
+        DependencyNode: {
+            children: components["schemas"]["DependencyNode"][];
+            concept: {
+                /** Format: uuid */
+                id: string;
+                kind: string | null;
+                name: string;
+                slug: string;
+                /** @enum {string} */
+                status: "published" | "deprecated";
+            };
+            via: string;
         };
         Domain: {
             code: string;
@@ -5011,6 +5754,11 @@ export interface components {
             canMerge: boolean;
             canRebase: boolean;
             canReview: boolean;
+            /**
+             * @description Locale de contenido editado; independiente del locale de interfaz.
+             * @enum {string}
+             */
+            contentLocale: "es" | "en";
             /** Format: date-time */
             createdAt: string;
             diff: {
@@ -5107,6 +5855,132 @@ export interface components {
             /** Format: uuid */
             versionId: string;
             versionNum: number;
+        };
+        /** @description Un tipo de relacion con su politica y su SEMANTICA (0028). La semantica vive en la fila y no en el codigo del cliente: es lo que permite agrupar las conexiones de una ficha y filtrar el mapa por perspectiva sin que ningun componente tenga su propia tabla de codigos. */
+        RelationType: {
+            allowCycles: boolean;
+            /** @enum {string} */
+            cardinality: "one-to-one" | "one-to-many" | "many-to-many";
+            code: string;
+            /**
+             * @description Hacia donde apunta la PROFUNDIDAD, no la arista. forward = el origen se apoya en el destino; backward lo dice al reves (es lo que hacen las inversas); peer = ninguno es mas fundamental. Solo se materializa una direccion de cada par, asi que recorrer dependencias exige seguir las forward hacia adelante y las backward hacia atras.
+             * @enum {string}
+             */
+            direction: "forward" | "backward" | "peer" | "neutral";
+            /** @description Menor va antes. */
+            displayPriority: number;
+            /**
+             * @description Como se agrupa en la interfaz.
+             * @enum {string}
+             */
+            group: "architecture" | "dependency" | "effect" | "comparison" | "sequence" | "equivalence" | "other";
+            /** Format: uuid */
+            id: string;
+            inDependencies: boolean;
+            inLearning: boolean;
+            inSimilarity: boolean;
+            inverseCode: string | null;
+            isSymmetric: boolean;
+            isTransitive: boolean;
+            label: string;
+            /** @description Peso en distancias y afinidad, en (0, 1]. */
+            weight: number;
+        };
+        /** @description Analisis derivado de una ruta. COMPLEMENTA la estructura editorial: no la reordena, no le anade conceptos y no sustituye lo que decidio una persona. Responde null si la ruta existe pero no tiene bloques. */
+        RouteInsight: {
+            /** @description Los que sostienen la ruta: mas conectados con el resto de SU ruta. */
+            coreConcepts: {
+                blocks: number[];
+                concept: {
+                    /** Format: uuid */
+                    id: string;
+                    kind: string | null;
+                    name: string;
+                    slug: string;
+                    /** @enum {string} */
+                    status: "published" | "deprecated";
+                };
+                internalDegree: number;
+                role: string;
+            }[];
+            coverage: {
+                catalogConcepts: number;
+                concepts: number;
+                foundations: number;
+                internalEdges: number;
+                outboundEdges: number;
+                share: number;
+            };
+            /** @description Lo que la ruta da por sabido y no abre en ningun bloque. */
+            missingPrerequisites: {
+                concept: {
+                    /** Format: uuid */
+                    id: string;
+                    kind: string | null;
+                    name: string;
+                    slug: string;
+                    /** @enum {string} */
+                    status: "published" | "deprecated";
+                };
+                neededBy: {
+                    /** Format: uuid */
+                    id: string;
+                    kind: string | null;
+                    name: string;
+                    slug: string;
+                    /** @enum {string} */
+                    status: "published" | "deprecated";
+                }[];
+            }[];
+            nextConcepts: {
+                buildsOn: {
+                    /** Format: uuid */
+                    id: string;
+                    kind: string | null;
+                    name: string;
+                    slug: string;
+                    /** @enum {string} */
+                    status: "published" | "deprecated";
+                }[];
+                concept: {
+                    /** Format: uuid */
+                    id: string;
+                    kind: string | null;
+                    name: string;
+                    slug: string;
+                    /** @enum {string} */
+                    status: "published" | "deprecated";
+                };
+            }[];
+            placement: {
+                domain: {
+                    code: string;
+                    name: string;
+                };
+                space: {
+                    code: string;
+                    name: string;
+                };
+            };
+            /** @description Otras rutas EDITORIALES que comparten conceptos con esta. */
+            relatedRoutes: {
+                domain: {
+                    code: string;
+                    name: string;
+                };
+                sharedConcepts: number;
+                slug: string;
+                /** @enum {string} */
+                status: "draft" | "published";
+                title: string;
+            }[];
+            revision: string;
+            route: {
+                /** Format: uuid */
+                id: string;
+                slug: string;
+                title: string;
+            };
         };
         /** @description Resultado de la validacion automatica. errorCount > 0 bloquea la revision y el merge. */
         ValidationReport: {

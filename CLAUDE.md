@@ -160,6 +160,11 @@ Ir **fase a fase** y **parar al final de cada una** a esperar confirmacion.
     existente captura su version base. La lectura calcula antes/despues para
     conceptos, relaciones y rutas; revisar y fusionar quedan bloqueados si el
     head avanzo, con rebase explicito del autor.
+13. ✅ **Analisis derivado del grafo** (migracion 0028): prerrequisitos,
+    dependencias, dependientes, caminos, distancia al fundamento, afinidad y
+    centralidad, todo CALCULADO sobre el grafo publicado y nada persistido. Lo
+    unico que se guarda es lo que no se puede derivar: la semantica de cada tipo
+    de relacion (fuera del MVP original; pedido explicitamente).
 
 **MVP completo.** Lo que queda fuera sigue siendo lo de "NO entra", mas los dos
 huecos conocidos: `one-to-many` sin comprobar y la deprecacion en cascada. El
@@ -251,6 +256,11 @@ tercero —los slugs homonimos entre dominios— lo cerro la fase 10.
 - Los tipos de relacion (`requires`, `uses`, `implements`...) son **del motor**,
   sin excepcion desde la 0014: `relation_type.domain_id` no existe. Un tipo propio
   de un dominio no tendria aristas a las que aplicarse.
+- **Un tipo de relacion nuevo nace sin semantica, y eso es deliberado** (0028): con
+  los valores por defecto no participa en dependencias ni en aprendizaje, asi que
+  declararlo no cambia en silencio los prerrequisitos de nada. Quien lo declare tiene
+  que decir a que grupo pertenece y hacia donde apunta su profundidad. El seed lo hace
+  en `csDomain.ts`; una base ya sembrada, en la propia migracion.
 - `required_by` y `preceded_by` existen solo como inversas para recorrer el
   grafo en la direccion contraria. No se siembran instancias: materializar las
   dos direcciones duplicaria la misma arista.
@@ -411,6 +421,107 @@ componente conexa — no volver a atar el concepto a un dominio.
   conceptos y los 25 slugs de `cs` ya eran unicos globalmente. La guarda de la
   migracion queda como red, no como fusionador — construir uno para cero filas
   habria sido codigo sin caso de uso ni forma de probarlo.
+
+### Decisiones de la fase 13: analisis derivado (migracion 0028)
+
+**La regla que ordena la fase entera: lo derivable no se persiste.** Prerrequisitos,
+dependencias, dependientes, caminos, distancia al fundamento, afinidad, centralidad
+y contadores de rutas salen del grafo publicado en cada peticion. Una columna con
+cualquiera de ellos seria una copia de algo calculable, y una copia se desincroniza.
+
+- **Lo unico que se guardo es lo que NO se puede derivar**: que significa cada tipo
+  de relacion (`semantic_group`, `semantic_direction`, `traversal_weight`,
+  `in_dependencies`, `in_learning`, `in_similarity`, `display_priority`). Vive en la
+  fila del tipo y no en `engine/`, porque una constante `{ requires: "dependency" }`
+  en el motor seria exactamente lo que el principio 9 prohibe. El motor sabe que un
+  tipo tiene grupo y direccion; no sabe cuales.
+- **`semantic_direction` es la pieza que hace correcto el recorrido.** Solo se
+  materializa una direccion de cada par (no hay ni una arista `required_by`), asi que
+  ir "hacia los fundamentos" es seguir las `forward` hacia adelante Y las `backward`
+  hacia atras. Sin la columna habria que deducirlo del sufijo del codigo, que es
+  adivinar. Resuelto en un sitio (`graph/traversal.ts:orientedIndex`) para que
+  ninguna otra funcion tenga que acordarse.
+- **`graph/` es puro y `graph/snapshot.ts` es el unico que habla con Postgres.** Eso
+  compra tres cosas: los algoritmos se prueban con snapshots de cinco lineas sin base
+  de datos, un analisis transitivo no puede degenerar en N+1, y el dia que el grafo no
+  quepa en memoria lo que cambia esta acotado a dos ficheros.
+- **La cache es por REVISION del grafo, no por TTL.** La revision es
+  `max(graph_event.event_seq)` mas la ultima version de ruta (las rutas se editan sin
+  pasar por el log de eventos). Un TTL serviria datos viejos dentro de su ventana y
+  recalcularia cuando nadie ha cambiado nada; esto cuesta una consulta barata por
+  peticion y garantiza que un merge se vea en la siguiente. Sin cron, sin cola, sin
+  Redis. **Los tests tienen que llamar a `resetSnapshotCache()`**: los fixtures
+  truncan con RESTART IDENTITY, asi que dos casos seguidos pueden producir la misma
+  revision con grafos distintos.
+- **El fundamento se deduce de la forma del grafo, sin columna nueva.** Se busco
+  primero: `concept_kind` es una etiqueta, los dominios agrupan rutas y los bloques
+  ordenan una ruta — ninguno afirma "esto es un fundamento". Lo que si lo afirma es
+  ser sumidero de dependencias con algo apoyado encima. La segunda condicion es la que
+  evita que un concepto recien creado y sin conectar aparezca como cimiento: un nodo
+  aislado no es un suelo. Si algun dia hace falta marcarlo a mano, es una columna
+  booleana y `foundationIds` pasa a mirarla tambien.
+- **La distancia se dice en SALTOS, no en un nivel del 1 al 5.** Saltos es lo que se
+  mide; una escala pedagogica seria precision inventada — que Docker este a tres
+  saltos del kernel no dice cuanto cuesta aprenderlo. Igual con la afinidad: hay
+  puntuacion interna para ordenar y **no se ensena como porcentaje**, porque ninguno
+  de sus ocho factores respaldaria un "87% de similitud".
+- **Los nombres matematicos no se le ensenan a nadie.** Betweenness, closeness y
+  PageRank se calculan y se convierten en una etiqueta legible (`fundamental`, `puente
+  entre áreas`, `muy conectado`, `especializado`). Los numeros solo salen por
+  `GET /graph/metrics`, que existe para entender el grafo y no para pintar una ficha.
+  Los umbrales son PERCENTILES del grafo actual: un grado de 12 es enorme en 200
+  conceptos y anecdotico en 20.000.
+- **"Que conceptos unen áreas distintas" no lo contesta ninguna metrica de grafo.**
+  El área no es una propiedad del nodo desde la 0014: esta en las rutas que lo usan.
+  De ahi que `connector` mire tambien `domainSpread`, que se cuenta por usos.
+- **Un camino derivado NO es una ruta de aprendizaje, y no se mezclan en el modelo.**
+  Una ruta la escribe una persona, tiene bloques, autoria y revision; un camino es una
+  consecuencia de las aristas y se recalcula solo. Endpoints distintos, tipos
+  distintos, y `origin: "derived"` en la respuesta. Confundirlos convertiria "el grafo
+  sugiere" en "alguien recomienda".
+- **La ficha no muestra dos veces los mismos nodos.** Cada bloque responde una
+  pregunta distinta (antes / depende de / continua con / relacionado con / explorar), y
+  cuando "antes" y "depende de" coinciden —pasa en cualquier concepto sin profundidad,
+  y son mayoria— **lo decide el servidor** (`prerequisites.sameAsDependencies`) y la
+  interfaz obedece. Es la misma politica que los permisos de una propuesta: una regla
+  duplicada en el cliente acaba discrepando.
+- **`GET /concepts/:slug/insight` no devuelve las aristas ni los usos en rutas.** Ya
+  los da `GET /concepts/:slug`; mandarlos dos veces es pedir que las dos copias
+  discrepen. Lo que viaja son los agregados que no se pueden calcular sin el grafo
+  completo.
+- **El analisis se pide APARTE y falla en silencio.** Si no responde, la ficha y la
+  ruta se leen igual: es un complemento derivado, no contenido. Mismo criterio que la
+  miga de pan de la fase 8, y el motivo por el que no esta en el `Promise.all` del
+  contenido.
+- **`equivalent_to` es editorial y nadie la infiere.** Dos conceptos con vecinos
+  identicos siguen siendo dos hasta que una persona firme que son el mismo, y esa
+  firma pasa por revision. No sustituye a `concept_version.aliases`, que son otros
+  nombres del MISMO registro; y no es "es alternativa a" (dos cosas entre las que se
+  elige) ni "se compara con" (dos cosas que se contrastan). En la ficha se pinta
+  arriba, junto a los alias, y **por eso se excluye del listado de conexiones**: es
+  identidad, no una relacion mas.
+- **Una perspectiva del mapa es un preajuste del filtro que ya existia**, no un
+  mecanismo nuevo, y se resuelve en el cliente con la metadata de `/relation-types`:
+  cambiar de perspectiva no pierde el contexto ni espera a la red. Con una puesta, los
+  conceptos sin arista visible se ocultan — si no, "Comparaciones" seria doscientos
+  puntos sueltos, la nube que las perspectivas existen para evitar.
+- **El mini-grafo de la ficha no usa Cytoscape.** La fase 6 lo movio a carga diferida
+  porque era la mitad del peso inicial; meterlo en la pagina que mas se lee desharia
+  esa decision entera. Con ocho vecinos no hace falta motor de layout: anillo y SVG
+  plano. Lo que si se reutiliza es la gramatica de `relationStyle`, la misma del mapa
+  y la portada.
+- **La frase determinista se compone en el cliente** (`relationSemantics.ts`): es
+  texto, y sus plantillas viven donde vive el resto del idioma de la interfaz. Sin IA
+  y sin coste — mismo grafo, misma frase.
+- **Indices que faltaban** (0028): `relation_version (target, type) WHERE published`,
+  porque la mitad del analisis va en direccion inversa y `uniq_published_relation`
+  solo sirve para el origen; y `learning_path_block_concept (concept_id)`, que es el
+  contrario del que ya existia.
+- **Lo que NO se hizo:** no hay job, cron ni tabla de metricas precalculadas. Con 195
+  conceptos y 209 aristas, Brandes son decenas de miles de operaciones y todo cabe en
+  una peticion. Añadir infraestructura para eso seria resolver un problema que no
+  existe; cuando exista, la salida documentada es materializar la centralidad al
+  cerrar un merge, sin tocar la forma del snapshot.
 
 ### Decisiones de la fase 7: cuentas y solo lectura
 
@@ -726,3 +837,26 @@ de una vez; necesitaria un payload compuesto y queda fuera del MVP.
   de cada nodo, porque la vista mapa de la fase 5 no debe hacer N peticiones.
 - **`supersedeVersion` filtra por `status = 'published'`** para ser idempotente y
   para no poder "resucitar" una version deprecada convirtiendola en superada.
+
+### Internacionalizacion
+
+**Ninguna funcionalidad nueva puede introducir texto visible para el usuario
+directamente en el codigo. Todo texto de interfaz traducible debe añadirse al
+sistema i18n para todos los locales soportados.** Los catalogos viven en
+`frontend/src/i18n.tsx`: añade la misma clave a `es` y `en` y ejecuta
+`npm run i18n:check` (tambien incluido en `npm run check`).
+
+El locale de interfaz solo decide presentacion y lecturas. Toda escritura debe
+incluir el locale de contenido explicitamente. `edit_concept` lo conserva en
+`payload.locale` y `proposal.content_locale`; los campos estructurales se editan
+solo en el español canonico. Un campo traducible nuevo debe añadirse a la tabla
+de traduccion versionada, parser/API, lectura localizada y worker.
+
+Las traducciones automaticas llevan `manually_edited = false`. Una correccion
+humana registra exactamente los campos tocados en `manual_fields`, gana al
+persistir incluso frente a un job antiguo y alimenta el glosario cuando corrige
+un nombre. Al cambiar el original, esos campos se conservan como `needs_review`,
+pero el worker puede regenerar el resto: corregir `name` no congela `summary` ni
+`body`. Las filas manuales anteriores a 0030 protegen todos sus campos porque no
+existe historial fiable para deducir cuales corrigio una persona. La navegacion
+solo lee traducciones persistidas; no llama al traductor en tiempo real.

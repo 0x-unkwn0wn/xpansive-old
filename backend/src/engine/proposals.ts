@@ -107,6 +107,7 @@ export interface ProposalRecord {
   targetRelationId: string | null;
   targetPathId: string | null;
   baseVersionId: string | null;
+  contentLocale: "es" | "en";
   validationReport: ValidationReport | null;
   createdAt: string;
 }
@@ -139,6 +140,7 @@ interface ProposalRow {
   target_relation_id: string | null;
   target_path_id: string | null;
   base_version_id: string | null;
+  content_locale: "es" | "en";
   validation_report: unknown;
   created_at: unknown;
   authorId: string;
@@ -156,6 +158,7 @@ function toProposalRecord(row: ProposalRow): ProposalRecord {
     targetRelationId: row.target_relation_id,
     targetPathId: row.target_path_id,
     baseVersionId: row.base_version_id,
+    contentLocale: row.content_locale,
     validationReport: (row.validation_report as ValidationReport | null) ?? null,
     createdAt: new Date(row.created_at as string).toISOString(),
   };
@@ -170,6 +173,7 @@ const PROPOSAL_COLUMNS = [
   "p.target_relation_id as target_relation_id",
   "p.target_path_id as target_path_id",
   "p.base_version_id as base_version_id",
+  "p.content_locale as content_locale",
   "p.validation_report as validation_report",
   "p.created_at as created_at",
   "u.id as authorId",
@@ -208,6 +212,7 @@ export function parseProposalPayload(kind: ProposalKind, payload: unknown): unkn
 export interface CreateProposalInput {
   kind: ProposalKind;
   payload: unknown;
+  contentLocale?: "es" | "en";
   /** Slug del concepto objetivo, para edit/deprecate de concepto. */
   targetSlug?: string | undefined;
   /** Id de la relacion objetivo, para edit/deprecate de relacion. */
@@ -236,8 +241,13 @@ export async function createProposal(
     );
   }
 
-  // Falla antes de escribir nada si el payload no tiene la forma esperada.
-  parseProposalPayload(input.kind, input.payload);
+  // Los llamadores internos historicos representan ediciones canonicas. La API
+  // publica exige locale explicitamente antes de llegar aqui; esta normalizacion
+  // conserva fixtures y migraciones sin volver ambiguas las escrituras HTTP.
+  const normalizedPayload = input.kind === "edit_concept" && typeof input.payload === "object" && input.payload !== null && !("locale" in input.payload)
+    ? { ...(input.payload as Record<string, unknown>), locale: input.contentLocale ?? "es" }
+    : input.payload;
+  parseProposalPayload(input.kind, normalizedPayload);
 
   const target = await resolveTarget(database, input);
 
@@ -246,11 +256,12 @@ export async function createProposal(
     .values({
       author_id: actor.id,
       kind: input.kind,
-      payload: JSON.stringify(input.payload),
+      payload: JSON.stringify(normalizedPayload),
       target_concept_id: target.conceptId,
       target_relation_id: target.relationId,
       target_path_id: target.pathId,
       base_version_id: target.baseVersionId,
+      content_locale: input.contentLocale ?? "es",
       status: "open",
     })
     .returning("id")

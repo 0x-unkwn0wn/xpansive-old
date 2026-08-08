@@ -47,11 +47,30 @@
   --state-superseded: #627178;
   --warning: #b49a62;
 
+  /*
+   * EL ACENTO SE RESERVA. Un solo teal para toda la interfaz solo dice algo si
+   * no lo dice en todas partes: cuando marcaba a la vez el foco, el punto del
+   * logotipo, cada antetitulo, el boton primario y el rail de la portada, dejo
+   * de significar "mira aqui" para significar "esto es de Xpansive", que es
+   * justo lo que ya dice el resto de la pagina.
+   *
+   * La regla, y se aplica a lo que se escriba de aqui en adelante: el acento
+   * marca EL GRAFO VIVO y el foco del teclado. Es decir, el slug canonico de un
+   * concepto, el trazo de una arista, el nodo enfocado en el mapa y el anillo
+   * de `:focus-visible`. Lo demas —antetitulos, botones, numeritos, adornos—
+   * se resuelve con tinta y regla.
+   */
   --focus: #58b7c4;
 
-  /* Alias conservado para no reescribir cada selector histórico: visualmente
-     ya no es monoespaciada; toda esa capa utiliza también Inter. */
-  --mono: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /*
+   * `--utility` es la voz de las etiquetas, los codigos y los metadatos.
+   *
+   * Se llamaba `--mono` y hacia tiempo que no era monoespaciada: la variable
+   * decia una familia y servia otra, asi que 97 reglas afirmaban algo falso
+   * sobre si mismas. El nombre describe ahora el PAPEL —utilitario, de apoyo—
+   * y no una familia de la que puede volver a moverse sin renombrar nada.
+   */
+  --utility: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
   --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     system-ui, sans-serif;
@@ -230,7 +249,7 @@ button {
   border: 1px solid var(--rule-bright);
   background: var(--panel);
   color: var(--ink-dim);
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.7rem;
   padding: 0.25rem 0.45rem;
 }
@@ -264,7 +283,7 @@ button {
 }
 
 .actor-label {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.68rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -274,7 +293,7 @@ button {
 
 /* Monoespaciada porque un nombre de usuario es un identificador, no prosa. */
 .actor-name {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.8rem;
   color: var(--ink);
   overflow: hidden;
@@ -325,7 +344,7 @@ button {
 }
 
 .role-chip {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.62rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -386,7 +405,7 @@ button {
   background: transparent;
   color: var(--ink-faint);
   cursor: pointer;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.68rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -427,7 +446,7 @@ button {
 .search input,
 .sidebar-filter select {
   width: 100%;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.82rem;
   background: var(--ground);
   color: var(--ink);
@@ -445,7 +464,7 @@ button {
 }
 
 .kind-heading {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.64rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -457,7 +476,7 @@ button {
 
 .concept-link {
   display: block;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.82rem;
   padding: 0.28rem 1rem 0.28rem 1.5rem;
   color: var(--ink-dim);
@@ -548,13 +567,18 @@ button {
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.75rem;
   color: var(--ink-faint);
   border-bottom: 1px solid var(--rule-bright);
   padding-bottom: 0.5rem;
 }
 
+/*
+ * El unico acento de la ficha, y se lo lleva el slug por la regla de `--focus`:
+ * es la identidad del concepto en el grafo, no un adorno de la pagina. Todo lo
+ * demas que aqui se coloreaba en teal —el filete del resumen— ha pasado a regla.
+ */
 .article-slug {
   color: var(--focus);
   letter-spacing: 0.04em;
@@ -562,20 +586,26 @@ button {
 }
 
 /*
- * El titulo va en monoespaciada: es el nombre canonico de una entidad del
- * grafo, no un titular editorial.
+ * El titulo va en condensada y en caja alta.
+ *
+ * Habia aqui una regla que lo ponia en monoespaciada, con su comentario
+ * explicando por que, y las dos cosas eran falsas desde hacia tiempo: la capa
+ * tipografica del final del fichero lo reescribia a condensada y a caja alta, y
+ * ganaba por orden de fuente. La familia y el interletraje que se declaraban
+ * aqui no llegaban a pintarse nunca. Se declara una sola vez, y es esto.
  */
 .article-title {
-  font-family: var(--mono);
+  font-family: var(--display);
   font-size: clamp(2rem, 6vw, 3.2rem);
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: 0.025em;
   line-height: 1.05;
+  text-transform: uppercase;
   margin: 1.5rem 0 0.5rem;
 }
 
 .article-aliases {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.8rem;
   color: var(--ink-faint);
   margin: 0 0 1.5rem;
@@ -594,7 +624,7 @@ button {
   font-size: 1.12rem;
   line-height: 1.55;
   color: var(--ink);
-  border-left: 2px solid var(--focus);
+  border-left: 2px solid var(--rule-bright);
   padding-left: 1.1rem;
   margin: 0 0 2.5rem;
 }
@@ -603,13 +633,21 @@ button {
   margin-top: 2.75rem;
 }
 
+/*
+ * Micro-rotulo en caja alta, y por eso el interletraje es generoso.
+ *
+ * La capa del final lo bajaba a 0.025em, que es el interletraje de un TITULAR
+ * condensado y no el de una etiqueta de 0.68rem en mayusculas: a ese tamano las
+ * letras se tocaban. Se sube el cuerpo un punto y se recupera la separacion.
+ */
 .section-heading {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  font-family: var(--mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.2em;
+  font-family: var(--display);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--ink-faint);
   margin: 0 0 1rem;
@@ -627,7 +665,7 @@ button {
 }
 
 .prose code {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.88em;
   background: var(--panel-raised);
   border: 1px solid var(--rule);
@@ -661,7 +699,7 @@ button {
 }
 
 .connection-verb {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.72rem;
   letter-spacing: 0.02em;
   text-align: right;
@@ -677,7 +715,7 @@ button {
 }
 
 .connection-target {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.92rem;
   color: var(--ink);
 }
@@ -694,15 +732,13 @@ button {
 }
 
 /*
- * Arista que sale del dominio. El slug ya viaja cualificado ("/sec/mitm"), asi
- * que aqui solo hace falta que el ojo lo distinga sin leerlo: se marca el prefijo
- * y se deja el nombre intacto, porque el destino sigue siendo un concepto normal
- * y no un estado degradado como la deprecacion.
+ * Aqui vivia `.connection.is-cross-domain`, que pintaba el prefijo de una arista
+ * que salia del dominio. La fase 10 dejo el catalogo global y `Connection` dejo
+ * de emitir esa clase el mismo dia: la regla llevaba desde entonces sin poder
+ * casar con nada. Se retira ahora porque ademas era el ultimo sitio que leia
+ * `var(--accent, ...)`, un token que no existe y que sobrevivia solo gracias a
+ * su valor de reserva.
  */
-.connection.is-cross-domain .connection-target .slug {
-  color: var(--accent, #58b7c4);
-  opacity: 0.85;
-}
 
 /* ============================================================
    Fuentes
@@ -725,7 +761,7 @@ button {
 }
 
 .source-type {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.62rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -760,7 +796,7 @@ button {
   list-style: none;
   margin: 0;
   padding: 0;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.8rem;
 }
 
@@ -839,7 +875,7 @@ button {
   border-radius: var(--radius);
   box-shadow: 0 5px 24px rgba(0, 0, 0, 0.28);
   backdrop-filter: blur(6px);
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.7rem;
 }
 
@@ -947,13 +983,15 @@ button {
   background: color-mix(in srgb, var(--ground) 96%, transparent);
   box-shadow: 0 7px 28px rgba(0, 0, 0, 0.38);
   color: var(--ink);
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.72rem;
   line-height: 1.35;
   pointer-events: none;
   transform: translate(0.85rem, 0.85rem);
 }
 
+/* Este acento se queda: lo que va en negrita aqui es el nombre de un nodo del
+   grafo bajo el cursor, que es exactamente lo que `--focus` marca. */
 .map-tooltip strong { color: var(--focus); font-weight: 700; }
 .map-tooltip span { color: var(--ink-dim); }
 
@@ -979,7 +1017,10 @@ button {
 
 .route-metadata-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .route-card-meta { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.85rem; }
-.route-card-meta span { border-left: 2px solid var(--focus); padding-left: 0.45rem; color: var(--ink-dim); font-size: 0.78rem; }
+/* Los datos de una ruta —bloques, conceptos, actualizacion— son metadatos, y
+   cada uno llevaba su filete en acento. Cinco acentos seguidos no destacan
+   ninguno; la regla los separa igual de bien y no gasta el color. */
+.route-card-meta span { border-left: 2px solid var(--rule-bright); padding-left: 0.45rem; color: var(--ink-dim); font-size: 0.78rem; }
 .route-brief { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0 2rem; padding: 1.25rem; border-block: 1px solid var(--rule-bright); }
 .route-brief p, .route-brief ul { margin: 0.4rem 0 0; color: var(--ink-dim); }
 .area-hero { display: flex; justify-content: space-between; align-items: end; gap: 2rem; padding: 2rem 0 1rem; }
@@ -1006,9 +1047,12 @@ button {
   margin-top: 1.75rem;
 }
 
+/* Mismo rotulo que `.section-heading`: condensada, caja alta y separacion
+   generosa. Los dos son la misma clase de etiqueta y sonaban distinto. */
 .legend-title {
-  font-family: var(--mono);
-  font-size: 0.64rem;
+  font-family: var(--display);
+  font-size: 0.72rem;
+  font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--ink-faint);
@@ -1038,21 +1082,29 @@ button {
 }
 
 .legend-name {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.78rem;
   color: var(--ink);
 }
 
+/*
+ * La politica de un tipo ("dirigida · aciclica") se dice en dos sitios: aqui y
+ * bajo la figura de la portada. Es el mismo texto, sale de la misma funcion
+ * (`describePolicy`) y ahora tambien se compone igual, para que quien la lee en
+ * la portada la reconozca al llegar al mapa.
+ */
 .legend-policy {
   display: block;
-  font-family: var(--mono);
-  font-size: 0.62rem;
+  font-family: var(--display);
+  font-size: 0.68rem;
+  font-weight: 600;
   color: var(--ink-faint);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .legend-count {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.68rem;
   color: var(--ink-faint);
 }
@@ -1061,7 +1113,7 @@ button {
   position: absolute;
   left: 1rem;
   bottom: 1rem;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.68rem;
   color: var(--ink-faint);
   background: rgba(8, 11, 15, 0.9);
@@ -1081,11 +1133,13 @@ button {
   padding: 3.5rem 2rem 6rem;
 }
 
+/* Declarado entero aqui, no a medias con la capa del final del fichero. */
 .overview h1 {
-  font-family: var(--mono);
+  font-family: var(--display);
   font-size: clamp(1.8rem, 5vw, 2.6rem);
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
   margin: 0 0 0.5rem;
 }
 
@@ -1112,7 +1166,7 @@ button {
 }
 
 .stat-value {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 1.6rem;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -1120,176 +1174,256 @@ button {
 }
 
 .stat-label {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.62rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-faint);
 }
 
+/*
+ * El hero ya no lleva cuadricula ni resplandor teal de fondo.
+ *
+ * Los dos estaban ahi para que el hueco de la derecha no se viera vacio, y ese
+ * hueco lo ocupa ahora `GraphHero` con aristas de verdad. Un fondo tramado
+ * detras de un diagrama de lineas compite con el diagrama, que era el unico
+ * argumento que la trama tenia que respetar.
+ */
 .home-hero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(250px, 0.75fr);
-  gap: clamp(2rem, 6vw, 5rem);
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 1.02fr);
+  gap: clamp(1.75rem, 5vw, 4rem);
   align-items: center;
-  padding: clamp(2rem, 5vw, 4.5rem);
+  padding: clamp(1.75rem, 4vw, 3.25rem);
   border: 1px solid var(--rule-bright);
-  background:
-    radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--focus) 13%, transparent), transparent 32%),
-    linear-gradient(145deg, var(--panel-raised), var(--panel));
-  overflow: hidden;
+  background: linear-gradient(150deg, var(--panel-raised), var(--panel));
 }
 
-.home-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.14;
-  background-image:
-    linear-gradient(var(--rule-bright) 1px, transparent 1px),
-    linear-gradient(90deg, var(--rule-bright) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: linear-gradient(90deg, transparent 35%, black);
-}
-
-.home-hero-copy,
-.home-model { position: relative; z-index: 1; }
-
+/* Antetitulo en tinta apagada, no en acento: ver la regla de `--focus`. La voz
+   de etiqueta la da la condensada, que es para lo que esta. */
 .home-eyebrow {
-  margin: 0 0 0.8rem;
-  color: var(--focus);
-  font-family: var(--mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.17em;
+  margin: 0 0 0.9rem;
+  color: var(--ink-faint);
+  font-family: var(--display);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
 }
 
 .overview .home-hero h1 {
-  max-width: 16ch;
+  max-width: 19ch;
   font-family: var(--sans);
-  font-size: clamp(2.25rem, 5vw, 4.3rem);
+  font-size: clamp(2rem, 4.4vw, 3.3rem);
   font-weight: 500;
-  line-height: 0.98;
-  letter-spacing: -0.055em;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
   text-transform: none;
-  margin: 0 0 1.4rem;
+  margin: 0 0 1.2rem;
 }
-
-.home-subtitle {
-  max-width: 48ch;
-  margin: -0.35rem 0 1rem;
-  color: var(--ink);
-  font-size: clamp(1.15rem, 2vw, 1.45rem);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.home-space-available { margin: 0 0 1.35rem; font-weight: 700; }
 
 .home-hero .overview-lede {
-  max-width: 62ch;
+  max-width: 60ch;
   margin-bottom: 1.8rem;
   line-height: 1.65;
 }
 
 .home-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; }
 
+/*
+ * El boton primario es de tinta, no de acento. Un relleno teal solido lo
+ * convertia en lo mas saturado de la pantalla justo al lado de la figura, que
+ * es donde el color SI significa algo (el tipo de cada arista). Blanco sobre
+ * grafito contrasta mas y no le quita el turno.
+ */
 .home-action {
   display: inline-flex;
   min-height: 2.65rem;
   align-items: center;
-  padding: 0.65rem 1rem;
+  padding: 0.65rem 1.1rem;
   border: 1px solid var(--rule-bright);
   color: var(--ink);
-  background: color-mix(in srgb, var(--ground) 70%, transparent);
-  font-family: var(--mono);
-  font-size: 0.76rem;
+  background: transparent;
+  font-family: var(--display);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
   text-decoration: none;
 }
 
-.home-action:hover,
-.home-action:focus-visible { border-color: var(--focus); background: var(--panel-raised); }
-.home-action.is-primary { border-color: var(--focus); color: var(--ground); background: var(--focus); }
+.home-action:hover { border-color: var(--ink-faint); background: var(--panel-raised); }
+.home-action.is-primary { border-color: var(--ink); color: var(--ground); background: var(--ink); }
+.home-action.is-primary:hover { border-color: #ffffff; background: #ffffff; }
 
-.home-model {
-  --model-rail: 1.2rem;
-  position: relative;
+/* ------------------------------------------------------------
+   GraphHero — la figura viva
+   ------------------------------------------------------------ */
+
+.graph-hero {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  text-align: left;
-  padding-block: 0.4rem;
+  gap: 1rem;
+  margin: 0;
+  min-width: 0;
 }
-.home-model::before {
-  content: "";
-  position: absolute;
-  top: 1.25rem;
-  bottom: 1.25rem;
-  left: var(--model-rail);
-  width: 1px;
-  background: linear-gradient(var(--focus), var(--rule-bright) 48%, var(--ink-faint));
+
+.graph-hero-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.graph-hero a { cursor: pointer; text-decoration: none; }
+.graph-hero a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+.graph-hero-center rect {
+  fill: var(--panel-raised);
+  stroke: var(--rule-bright);
+  stroke-width: 1;
+}
+.graph-hero-center text {
+  fill: var(--ink);
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.graph-hero-center:hover rect,
+.graph-hero-center:focus-visible rect { stroke: var(--focus); }
+
+.graph-hero-label {
+  fill: var(--ink-dim);
+  font-family: var(--sans);
+  font-size: 13px;
+}
+
+/* El punto mide 5px: sin esta area invisible no habria donde pulsar en tactil. */
+.graph-hero-hit { fill: transparent; }
+
+.graph-hero a:hover .graph-hero-label,
+.graph-hero a:focus-visible .graph-hero-label { fill: var(--ink); }
+.graph-hero a:hover .graph-hero-dot,
+.graph-hero a:focus-visible .graph-hero-dot { stroke: var(--ink); stroke-width: 2; }
+
+/*
+ * Un solo momento orquestado: los radios entran en cadena desde la placa
+ * central, y no vuelve a moverse nada en toda la pagina. La animacion dice algo
+ * —el grafo se compone arista a arista— y por eso se anima la aparicion y no,
+ * por ejemplo, el trazado del guion: el patron de guiones YA significa "admite
+ * ciclos", y dibujarlo progresivamente lo leeria como una linea continua.
+ */
+.graph-hero-spoke {
+  opacity: 0;
+  animation: hero-spoke-in 0.5s ease-out forwards;
+}
+
+@keyframes hero-spoke-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* La regla global recorta la duracion pero no el retardo, y con retardo un
+     radio se quedaria invisible medio segundo. Aqui se apaga entera. */
+  .graph-hero-spoke { animation: none; opacity: 1; }
+}
+
+.graph-hero-caption { display: flex; flex-direction: column; gap: 0.6rem; }
+.graph-hero-caption-text { color: var(--ink-faint); font-size: 0.78rem; }
+
+.graph-hero-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+}
+.graph-hero-legend li { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.graph-hero-legend-swatch { width: 1.4rem; }
+.graph-hero-legend-label { color: var(--ink-dim); font-size: 0.76rem; }
+.graph-hero-legend-policy {
+  color: var(--ink-faint);
+  font-family: var(--display);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------
+   El modelo, ya sin numerar
+   ------------------------------------------------------------ */
+
+.home-model-section { margin-top: 4rem; }
+
+.home-section-title,
+.home-section-heading h2 {
+  margin: 0 0 1.5rem;
+  font-family: var(--display);
+  font-size: clamp(1.45rem, 3vw, 2.1rem);
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+/*
+ * La cadena es horizontal y el conector va ENTRE dos celdas, no colgando de un
+ * rail. Asi el orden lo dibuja la propia lectura de izquierda a derecha y no
+ * hace falta un 01/02/03 que lo repita.
+ */
+.home-model {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  border: 1px solid var(--rule-bright);
 }
 .home-model-step {
-  position: relative;
-  display: grid;
-  grid-template-columns: 2.4rem minmax(0, 1fr);
-  gap: 0.85rem;
-  align-items: center;
-}
-.home-model-marker {
-  position: relative;
-  z-index: 1;
-  width: 2.4rem;
-  height: 2.4rem;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--ink-faint);
+  min-width: 0;
+  padding: 1.15rem 1.25rem;
   background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--rule-bright);
-  font-family: var(--mono);
-  font-size: 0.58rem;
 }
-.home-model-step.is-concept .home-model-marker {
-  color: var(--ground);
-  background: var(--focus);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--focus) 24%, transparent);
-}
+/* El concepto es el cimiento del modelo; se marca con relieve, no con color. */
+.home-model-step.is-concept { background: var(--panel-raised); }
 .home-model-step strong {
   display: block;
   color: var(--ink);
   font-family: var(--sans);
   font-size: 1rem;
-  font-weight: 550;
+  font-weight: 600;
 }
 .home-model-step small {
   display: block;
-  margin-top: 0.16rem;
+  margin-top: 0.3rem;
   color: var(--ink-dim);
-  font-size: 0.72rem;
-  line-height: 1.45;
+  font-size: 0.78rem;
+  line-height: 1.5;
 }
 .home-model-relation {
-  position: relative;
-  z-index: 1;
-  align-self: flex-start;
-  margin: 0.8rem 0 0.8rem 3.25rem;
-  padding: 0.16rem 0.45rem;
+  display: grid;
+  place-items: center;
+  max-width: 11rem;
+  margin: 0;
+  padding: 0 0.9rem;
+  border-inline: 1px solid var(--rule-bright);
+  background: var(--ground);
   color: var(--ink-faint);
-  background: var(--panel);
-  font-family: var(--mono);
-  font-size: 0.58rem;
+  font-family: var(--display);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   line-height: 1.35;
+  text-align: center;
+  text-transform: uppercase;
 }
 
 .home-introduction { margin-top: 4rem; }
-.home-section-heading h2 { margin: 0 0 1.5rem; font-family: var(--sans); font-size: clamp(1.55rem, 3vw, 2.25rem); letter-spacing: -0.035em; }
 .home-guide-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--rule-bright); background: var(--rule-bright); }
 .home-guide-card { min-width: 0; padding: 1.25rem; background: var(--panel); }
-.home-guide-number { color: var(--focus); font-family: var(--mono); font-size: 0.68rem; }
-.home-guide-card h3 { margin: 1.8rem 0 0.6rem; font-family: var(--sans); font-size: 1.05rem; }
+.home-guide-card h3 { margin: 0 0 0.6rem; font-family: var(--display); font-size: 1.2rem; font-weight: 600; letter-spacing: 0.015em; }
 .home-guide-card p { margin: 0; color: var(--ink-dim); font-size: 0.88rem; line-height: 1.6; }
 
 .home-principles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2rem; margin: 3rem 0; padding: 1.4rem 0; border-block: 1px solid var(--rule-bright); }
@@ -1298,8 +1432,16 @@ button {
 
 @media (max-width: 800px) {
   .home-hero { grid-template-columns: 1fr; }
-  .home-model { max-width: 420px; }
   .home-guide-grid, .home-principles { grid-template-columns: 1fr; }
+  /* La cadena se apila y el conector pasa a separar arriba/abajo en vez de
+     izquierda/derecha, que es lo unico que cambia al girar el eje. */
+  .home-model { grid-template-columns: 1fr; }
+  .home-model-relation {
+    max-width: none;
+    padding: 0.5rem 0.9rem;
+    border-inline: 0;
+    border-block: 1px solid var(--rule-bright);
+  }
 }
 
 @media (max-width: 520px) {
@@ -1307,6 +1449,7 @@ button {
   .home-hero { padding: 1.4rem; }
   .home-actions { flex-direction: column; }
   .home-action { justify-content: center; }
+  .graph-hero-legend { gap: 0.3rem 0.7rem; }
 }
 
 .catalog-areas {
@@ -1347,7 +1490,7 @@ button {
 .area-card-code,
 .area-card-metrics,
 .area-card-action {
-  font-family: var(--mono);
+  font-family: var(--utility);
 }
 
 .area-card-code {
@@ -1382,7 +1525,7 @@ button {
   list-style: none;
   margin: 0;
   padding: 0;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.78rem;
 }
 
@@ -1427,7 +1570,7 @@ button {
 }
 
 .notice h2 {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.9rem;
   letter-spacing: 0.02em;
   margin: 0 0 0.5rem;
@@ -1439,13 +1582,13 @@ button {
 }
 
 .notice code {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.85em;
   color: var(--focus);
 }
 
 .loading {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.75rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -1455,7 +1598,7 @@ button {
 }
 
 .empty {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.78rem;
   color: var(--ink-faint);
   padding: 0.5rem 0;
@@ -1557,7 +1700,7 @@ button {
 
 .button {
   display: inline-block;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.76rem;
   letter-spacing: 0.04em;
   padding: 0.45rem 0.85rem;
@@ -1652,7 +1795,7 @@ button {
   align-items: baseline;
   gap: 0.5rem;
   margin-bottom: 1.5rem;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.76rem;
 }
 
@@ -1684,9 +1827,10 @@ button {
   padding-bottom: 1.5rem;
 }
 
+/* El interletraje lo fija el bloque tipografico del final del fichero, que es
+   el que gana. Declararlo aqui tambien solo servia para desmentirlo. */
 .route-detail .article-title {
   max-width: 14ch;
-  letter-spacing: 0;
   margin-top: 1.25rem;
 }
 
@@ -1709,10 +1853,18 @@ button {
   border: 1px solid var(--rule-bright);
 }
 
+/*
+ * El titulo de una ruta lo escribe una persona y se lee como prosa, asi que va
+ * en la sans y no en la condensada de los rotulos. Estaba declarado en tres
+ * sitios —aqui, en la capa tipografica y en el bloque que la corregia— y solo
+ * mandaba el ultimo. Ahora manda este.
+ */
 .route-card h3 {
   margin: 0 0 0.35rem;
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
 .route-card p {
@@ -1721,7 +1873,7 @@ button {
 }
 
 .route-count {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.72rem;
   color: var(--ink-faint);
   text-transform: uppercase;
@@ -1773,11 +1925,15 @@ button {
   margin-left: -3.75rem;
 }
 
-.route-block h2 {
+/* Mismo caso que `.route-card h3`: el titulo de una leccion es prosa. Se
+   selecciona por `.route-block-heading h2`, que es el selector que de verdad
+   ganaba antes, para no depender del orden del fichero. */
+.route-block-heading h2 {
   margin: 0;
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: 1rem;
-  letter-spacing: 0.02em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
 
@@ -1797,11 +1953,14 @@ button {
   border-bottom: 1px solid var(--rule-bright);
 }
 
+/* `.user-admin h1` recibe su familia del bloque tipografico del final; solo
+   `.create-user h2` necesita declararla, y por eso la regla se ha partido. */
 .user-admin h1,
 .create-user h2 {
   margin: 0.25rem 0;
-  font-family: var(--mono);
 }
+
+.create-user h2 { font-family: var(--utility); }
 
 .user-admin h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1; }
 /*
@@ -1833,7 +1992,7 @@ button {
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--rule-bright);
   color: var(--ink-faint);
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.66rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1849,8 +2008,8 @@ button {
   margin: 2.5rem 0 0.75rem;
 }
 
-.admin-section-heading h2 { margin: 0.15rem 0 0; font-family: var(--mono); font-size: 1rem; }
-.admin-section-heading > span { color: var(--ink-faint); font-family: var(--mono); font-size: 0.72rem; }
+.admin-section-heading h2 { margin: 0.15rem 0 0; font-size: 1rem; }
+.admin-section-heading > span { color: var(--ink-faint); font-family: var(--utility); font-size: 0.72rem; }
 .directory-filters { display: flex; gap: 0.4rem; }
 .directory-filters .is-selected { color: var(--focus); border-color: var(--focus); }
 
@@ -1883,7 +2042,7 @@ button {
   border: 1px solid var(--rule-bright);
   background: var(--panel-raised);
   color: var(--focus);
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-weight: 700;
 }
 
@@ -1895,13 +2054,13 @@ button {
 .user-identity > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.55rem; }
 .user-identity strong {
   flex: 0 0 auto;
-  font-family: var(--mono);
+  font-family: var(--utility);
   overflow-wrap: normal;
   word-break: normal;
 }
 .user-identity span,
 .user-identity small { color: var(--ink-dim); }
-.user-identity small { padding: 0.05rem 0.35rem; border: 1px solid var(--rule-bright); font-family: var(--mono); font-size: 0.62rem; text-transform: uppercase; }
+.user-identity small { padding: 0.05rem 0.35rem; border: 1px solid var(--rule-bright); font-family: var(--utility); font-size: 0.62rem; text-transform: uppercase; }
 .user-row .action-row { min-width: 0; justify-content: flex-end; }
 .user-row label { display: grid; gap: 0.25rem; color: var(--ink-faint); font-size: 0.72rem; text-transform: uppercase; }
 .user-row select { min-height: 2.25rem; border-color: var(--rule-bright); background: var(--panel-raised); color: var(--ink); }
@@ -1911,7 +2070,7 @@ button {
   align-items: center;
   gap: 0.45rem;
   color: var(--ink-faint);
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.75rem;
 }
 
@@ -1952,7 +2111,7 @@ button {
 }
 
 .admin-tab {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.78rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1979,7 +2138,7 @@ button {
 
 .admin-section-title {
   margin: 2.75rem 0 0.75rem;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 1.05rem;
   font-weight: 500;
 }
@@ -2047,7 +2206,7 @@ button {
 
 .admin-table th {
   text-align: left;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.72rem;
   font-weight: 500;
   letter-spacing: 0.06em;
@@ -2085,7 +2244,9 @@ button {
 .status-ok { color: #65d49a; }
 .system-metrics { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1.25rem; }
 .system-metrics article { display: grid; gap: .25rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
-.system-metrics strong { font: 600 1.65rem/1 var(--display); color: var(--accent); }
+/* `var(--accent)` sin valor de reserva y sin token que lo definiera: la cifra se
+   quedaba con el color heredado. Es tinta, no acento — no es del grafo vivo. */
+.system-metrics strong { font: 600 1.65rem/1 var(--display); color: var(--ink); }
 .system-metrics span { color: var(--muted); font-size: .82rem; }
 @media (max-width: 1050px) { .system-status-grid { grid-template-columns: 1fr; } .system-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .audit-table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid var(--line); border-radius: var(--radius); }
@@ -2139,7 +2300,7 @@ button {
   border-bottom: 1px solid transparent;
   padding: 0;
   cursor: pointer;
-  font-family: var(--mono);
+  font-family: var(--utility);
 }
 
 .admin-row-actions button.connection-action:disabled {
@@ -2150,7 +2311,7 @@ button {
 
 .tag {
   display: inline-block;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.7rem;
   letter-spacing: 0.03em;
   padding: 0.15rem 0.5rem;
@@ -2178,7 +2339,7 @@ button {
 }
 
 .domain-switch-eyebrow {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.6rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -2186,13 +2347,13 @@ button {
 }
 
 .domain-switch.is-static {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.82rem;
   color: var(--ink);
 }
 
 .domain-switch select {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.82rem;
   padding: 0.2rem 0.4rem;
   color: var(--ink);
@@ -2274,7 +2435,7 @@ button {
 
 .password-modal-heading h2 {
   margin: 0.2rem 0 0;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 1.15rem;
 }
 
@@ -2302,7 +2463,7 @@ button {
   font-size: 0.75rem;
 }
 
-.password-modal-user strong { color: var(--ink); font-family: var(--mono); font-size: 0.9rem; }
+.password-modal-user strong { color: var(--ink); font-family: var(--utility); font-size: 0.9rem; }
 .password-modal-user span { color: var(--ink-dim); }
 .password-modal form { display: grid; gap: 1rem; padding: 1.25rem 1.35rem 1.35rem; }
 
@@ -2339,7 +2500,7 @@ button {
   border-bottom: 1px solid var(--rule-bright);
 }
 
-.profile-heading h1 { margin: 0.15rem 0; font-family: var(--mono); font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1; }
+.profile-heading h1 { margin: 0.15rem 0; font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1; }
 .profile-heading p { margin: 0.65rem 0 0; color: var(--ink-dim); }
 
 .profile-avatar {
@@ -2351,7 +2512,7 @@ button {
   border: 1px solid var(--focus);
   background: color-mix(in srgb, var(--focus) 8%, var(--panel));
   color: var(--focus);
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 1.8rem;
   font-weight: 700;
   box-shadow: 0 0 28px color-mix(in srgb, var(--focus) 10%, transparent);
@@ -2420,7 +2581,7 @@ button {
 .block-label {
   display: block;
   margin-bottom: 0.6rem;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.66rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2458,7 +2619,7 @@ button {
 }
 
 .block-concepts a strong {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.9rem;
   overflow-wrap: normal;
   word-break: normal;
@@ -2474,7 +2635,7 @@ button {
   display: grid;
   gap: 0.3rem;
   margin-bottom: 0.55rem;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.68rem;
   color: var(--ink-faint);
   text-transform: uppercase;
@@ -2505,7 +2666,7 @@ button {
 
 .login-modal-heading h2 {
   margin: .2rem 0 0;
-  font: 600 1.15rem/1.3 var(--mono);
+  font: 600 1.15rem/1.3 var(--utility);
 }
 
 .login-modal .login {
@@ -2544,7 +2705,7 @@ button {
 }
 
 .block-optional {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.66rem !important;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -2581,7 +2742,7 @@ button {
 }
 
 .used-in-domain {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.7rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2597,7 +2758,7 @@ button {
 
 .used-in-role {
   margin-left: 0.5rem;
-  font-family: var(--mono);
+  font-family: var(--utility);
   letter-spacing: 0.06em;
 }
 
@@ -2607,7 +2768,7 @@ button {
 
 .used-in-optional {
   margin-left: 0.5rem;
-  font-family: var(--mono);
+  font-family: var(--utility);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -2639,7 +2800,7 @@ button {
 
 .route-editor-concept strong {
   display: block;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.9rem;
   /* Los nombres son identidad legible: nunca se parten en mitad de una palabra
      para compensar una fila demasiado estrecha. */
@@ -2663,7 +2824,7 @@ button {
   flex: 0 0 auto;
   width: 2rem;
   height: 2rem;
-  font-family: var(--mono);
+  font-family: var(--utility);
   color: var(--focus);
   border: 1px solid var(--rule-bright);
   background: var(--ground);
@@ -2683,10 +2844,7 @@ button {
 }
 
 .route-editor h1 {
-  font-family: var(--mono);
   font-size: clamp(1.8rem, 5vw, 2.6rem);
-  font-weight: 600;
-  letter-spacing: 0;
   margin: 0 0 0.5rem;
 }
 
@@ -2699,7 +2857,7 @@ button {
 
 .route-add-row select {
   width: 100%;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.85rem;
   background: var(--ground);
   color: var(--ink);
@@ -2755,7 +2913,7 @@ button {
 
 .route-editor-concepts select {
   width: 100%;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.78rem;
   background: var(--panel);
   color: var(--ink);
@@ -2832,7 +2990,7 @@ button {
 
 .field-label {
   display: block;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.68rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -2853,7 +3011,7 @@ button {
 .evidence-row input,
 .evidence-row select {
   width: 100%;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.85rem;
   background: var(--ground);
   color: var(--ink);
@@ -2890,7 +3048,7 @@ button {
 /* --- informe de validacion --- */
 
 .report-verdict {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.82rem;
   margin: 0 0 1rem;
   padding: 0.6rem 0.75rem;
@@ -2938,7 +3096,7 @@ button {
 }
 
 .violation-rule {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.7rem;
   color: var(--ink-faint);
 }
@@ -2949,7 +3107,7 @@ button {
 }
 
 .violation-detail {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.78rem;
   margin: 0.4rem 0 0;
   color: var(--ink-dim);
@@ -2976,7 +3134,7 @@ button {
 }
 
 .report-meta {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.68rem;
   color: var(--ink-faint);
   margin: 1rem 0 0;
@@ -2985,7 +3143,7 @@ button {
 /* --- payload y revisiones --- */
 
 .payload {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.76rem;
   line-height: 1.5;
   background: var(--panel);
@@ -3019,7 +3177,7 @@ button {
 }
 
 .review-who {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.85rem;
 }
 
@@ -3039,7 +3197,7 @@ button {
 }
 
 .filter {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.72rem;
   padding: 0.3rem 0.65rem;
   background: none;
@@ -3078,21 +3236,21 @@ button {
 
 .proposal-kind {
   display: block;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.82rem;
   color: var(--ink);
 }
 
 .proposal-target {
   display: block;
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.72rem;
   color: var(--ink-faint);
 }
 
 .proposal-signal,
 .proposal-author {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.72rem;
 }
 
@@ -3188,7 +3346,7 @@ button {
 }
 
 .connection-action {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.7rem;
   letter-spacing: 0.02em;
   color: var(--ink-faint);
@@ -3222,7 +3380,7 @@ button {
 }
 
 .violation-action-verb {
-  font-family: var(--mono);
+  font-family: var(--utility);
   font-size: 0.68rem;
   color: var(--ink-faint);
   white-space: nowrap;
@@ -3269,43 +3427,48 @@ button {
 .proposal-diff-heading > span { color: var(--ink-dim); font-size: .82rem; }
 .proposal-diff-list { display: grid; gap: 1rem; }
 .proposal-diff-change { border: 1px solid var(--rule-bright); border-radius: 6px; overflow: hidden; background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / 12%); }
-.proposal-diff-change h3 { display: flex; align-items: center; gap: .55rem; margin: 0; padding: .68rem .9rem; font: 650 .82rem/1.3 var(--mono); background: var(--panel-raised); border-bottom: 1px solid var(--rule-bright); }
+.proposal-diff-change h3 { display: flex; align-items: center; gap: .55rem; margin: 0; padding: .68rem .9rem; font: 650 .82rem/1.3 var(--utility); background: var(--panel-raised); border-bottom: 1px solid var(--rule-bright); }
 .proposal-diff-file-icon { color: var(--ink-faint); font-size: 1rem; }
 .proposal-diff-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .proposal-diff-before, .proposal-diff-after { min-width: 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--rule-bright) transparent; }
 .proposal-diff-before { background: color-mix(in srgb, #da3633 7%, var(--panel)); border-right: 1px solid var(--rule-bright); }
 .proposal-diff-after { background: color-mix(in srgb, #2ea043 7%, var(--panel)); }
-.proposal-diff-label { display: flex; align-items: center; gap: .45rem; padding: .45rem .8rem; border-bottom: 1px solid var(--rule); font: 700 .68rem/1.3 var(--mono); text-transform: uppercase; letter-spacing: .07em; color: var(--ink-dim); }
+.proposal-diff-label { display: flex; align-items: center; gap: .45rem; padding: .45rem .8rem; border-bottom: 1px solid var(--rule); font: 700 .68rem/1.3 var(--utility); text-transform: uppercase; letter-spacing: .07em; color: var(--ink-dim); }
 .proposal-diff-before .proposal-diff-label > span { color: #ff7b72; }
 .proposal-diff-after .proposal-diff-label > span { color: #7ee787; }
-.proposal-diff-document { min-width: max-content; padding: 1rem 1.15rem 1.15rem; white-space: pre; overflow-wrap: normal; word-break: normal; font: 400 .84rem/1.65 var(--mono); color: var(--ink); tab-size: 2; }
+.proposal-diff-document { min-width: max-content; padding: 1rem 1.15rem 1.15rem; white-space: pre; overflow-wrap: normal; word-break: normal; font: 400 .84rem/1.65 var(--utility); color: var(--ink); tab-size: 2; }
 .proposal-diff-context { color: color-mix(in srgb, var(--ink) 82%, transparent); }
 .proposal-diff-emphasis { color: inherit; text-decoration: none; border-radius: 2px; padding: .08em 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .proposal-diff-before .proposal-diff-emphasis { background: color-mix(in srgb, #f85149 34%, transparent); }
 .proposal-diff-after .proposal-diff-emphasis { background: color-mix(in srgb, #3fb950 34%, transparent); }
-.proposal-diff-lines { padding: .45rem 0; font: 400 .82rem/1.6 var(--mono); }
+.proposal-diff-lines { padding: .45rem 0; font: 400 .82rem/1.6 var(--utility); }
 
 /* ============================================================
-   Capa tipográfica aeroespacial
+   Capa tipográfica: la condensada como voz de titular
+
+   Esta capa se ha adelgazado. Traia `.article-title`, `.section-heading`,
+   `.route-card h3` y `.route-block-heading h2`, y con los cuatro hacia lo mismo:
+   pisar por orden de fuente una familia declarada trescientas lineas mas arriba,
+   dejando dos reglas que decian cosas distintas del mismo elemento. Peor con los
+   dos ultimos, que el bloque siguiente devolvia a la sans acto seguido: la
+   declaracion no llegaba viva ni al final del propio fichero.
+
+   Los cuatro estan ahora declarados una sola vez, cada uno en su seccion. Aqui
+   solo quedan los titulos de pagina, que no se declaran en ningun otro sitio.
    ============================================================ */
 
-.article-title,
 .overview h1,
 .page-heading h1,
 .user-admin h1,
 .domain-admin h1,
 .profile-heading h1,
 .route-editor h1,
-.section-heading,
-.route-card h3,
-.route-block-heading h2,
 .admin-section-heading h2 {
   font-family: var(--display);
   font-weight: 600;
   letter-spacing: 0.025em;
 }
 
-.article-title,
 .overview h1,
 .page-heading h1,
 .user-admin h1,
@@ -3331,12 +3494,15 @@ button {
   .proposal-diff-document { padding: .85rem .9rem 1rem; font-size: .8rem; }
 }
 
-/* La condensada funciona como señal, no como fuente universal. Los títulos de
-   contenido necesitan una sans más serena; índice y selector reciben una
-   jerarquía explícita en vez de heredar la antigua voz monoespaciada. */
-.route-detail .article-title,
-.route-card h3,
-.route-block-heading h2 {
+/*
+ * La condensada funciona como señal, no como fuente universal.
+ *
+ * El titulo de una RUTA es la excepcion a `.article-title`: una ficha titula una
+ * entidad del grafo y va en caja alta condensada, pero una ruta la titula quien
+ * la escribe ("Fundamentos de redes") y eso es prosa. `.route-card h3` y
+ * `.route-block-heading h2` salieron de esta lista: ya lo declaran en su seccion.
+ */
+.route-detail .article-title {
   font-family: var(--sans);
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -3404,7 +3570,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .map { position: relative; }
   .map-legend { display: none; position: absolute; z-index: 9; inset: 3.75rem 0.75rem auto auto; width: min(20rem, calc(100% - 1.5rem)); max-height: min(65dvh, 34rem); border: 1px solid var(--rule-bright); box-shadow: 0 8px 32px rgb(0 0 0 / 45%); }
   .map-legend.is-open { display: block; }
-  .map-legend-toggle { display: block; position: absolute; z-index: 10; top: 0.75rem; right: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: var(--ground); color: var(--ink); font: 0.72rem var(--mono); }
+  .map-legend-toggle { display: block; position: absolute; z-index: 10; top: 0.75rem; right: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: var(--ground); color: var(--ink); font: 0.72rem var(--utility); }
 }
 
 @media (max-width: 560px) {
@@ -3420,7 +3586,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 }
 
 @media (max-width: 760px), (hover: none), (pointer: coarse) {
-  .map-controls-toggle { display: block; position: absolute; z-index: 8; top: 0.75rem; left: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: var(--ground); color: var(--ink); font: 0.72rem var(--mono); }
+  .map-controls-toggle { display: block; position: absolute; z-index: 8; top: 0.75rem; left: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: var(--ground); color: var(--ink); font: 0.72rem var(--utility); }
   .map-controls { display: none; top: 3.75rem; right: 0.75rem; left: 0.75rem; max-width: none; max-height: min(52dvh, 28rem); overflow: auto; overscroll-behavior: contain; }
   .map-controls.is-open { display: flex; }
   .map-control-group { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
@@ -3428,7 +3594,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .map-controls button, .map-controls select, .map-controls input:not([type="range"]) { min-height: 2.75rem; }
   .map-controls .map-icon-button { width: 2.75rem; }
   .map-context-panel { display: grid; position: absolute; z-index: 7; left: 0.75rem; right: 0.75rem; bottom: 0.75rem; max-height: min(36dvh, 15rem); overflow-y: auto; overscroll-behavior: contain; gap: 0.35rem; padding: 0.8rem; border: 1px solid var(--rule-bright); border-top: 3px solid var(--focus); border-radius: var(--radius); background: color-mix(in srgb, var(--ground) 97%, transparent); box-shadow: 0 8px 28px rgb(0 0 0 / 45%); }
-  .map-context-eyebrow { color: var(--ink-faint); font: 0.62rem var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
+  .map-context-eyebrow { color: var(--ink-faint); font: 0.62rem var(--utility); letter-spacing: 0.12em; text-transform: uppercase; }
   .map-context-panel p { margin: 0; color: var(--ink-dim); font-size: 0.82rem; }
   .map-context-panel button { justify-self: start; min-height: 2.75rem; padding: 0.5rem 0.85rem; border: 1px solid var(--focus); border-radius: var(--radius); background: var(--panel); color: var(--focus); }
   .map-tooltip { display: none; }
@@ -3478,4 +3644,595 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .sidebar-content { min-width: 0; }
   .search input, .sidebar-filter select { min-height: 2.75rem; }
   .concept-link { display: flex; align-items: center; min-height: 2.75rem; }
+}
+
+/* ============================================================
+   ANALISIS DERIVADO DEL GRAFO
+   ============================================================
+
+   Todo lo de aqui abajo pinta informacion CALCULADA, no escrita. La regla visual
+   que lo separa de lo editorial es una sola y se aplica sin excepciones: lo
+   derivado se compone con tinta atenuada y regla, nunca con el acento. El acento
+   sigue reservado al grafo vivo (el trazo de una arista, el nodo enfocado) y al
+   foco del teclado, asi que una arista del mini-grafo SI lleva su color de tipo
+   —es grafo vivo— y una etiqueta de "3 saltos" no.
+
+   Sin esa disciplina, una ficha con seis bloques derivados grita mas que el
+   contenido que alguien se sento a escribir. */
+
+/* --- Tira de situacion: espacio, área, nivel y papel estructural ----------- */
+
+/*
+ * Se compone como `.article-meta`, con filetes y sin caja, y no como un panel.
+ *
+ * Era el unico bloque con fondo propio en la parte alta de la ficha, y eso lo
+ * ponia por delante del resumen que hay justo encima —que si lo escribio una
+ * persona— por el solo hecho de estar levantado. El articulo entero es plano:
+ * un dato calculado no puede ser lo unico con relieve en la pagina.
+ */
+.concept-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  margin: 0 0 1.75rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.signal {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+  font-family: var(--utility);
+  font-size: 0.8rem;
+}
+
+.signal-key {
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.68rem;
+}
+
+.signal-value { color: var(--ink); }
+.signal-value a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--rule-bright); }
+.signal-value a:hover { border-bottom-color: var(--ink-dim); }
+.signal-extra { color: var(--ink-faint); font-size: 0.74rem; }
+
+/*
+ * El papel estructural es la unica etiqueta derivada con color, y lo lleva porque
+ * el color ES la informacion: distingue un cimiento de una pieza especializada de
+ * un vistazo. Reutiliza los tonos de estado ya definidos en :root en vez de abrir
+ * una paleta nueva para cinco valores.
+ */
+.signal-role {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid currentcolor;
+  border-radius: var(--radius);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-dim);
+}
+
+.signal-role.is-foundational { color: var(--state-published); }
+.signal-role.is-connector { color: var(--warning); }
+.signal-role.is-hub { color: var(--focus); }
+.signal-role.is-specialized { color: var(--ink-dim); }
+.signal-role.is-peripheral { color: var(--state-superseded); }
+
+/* --- Frase determinista ---------------------------------------------------- */
+
+/*
+ * Se compone como prosa y no como metadato: es una frase, aunque la haya escrito
+ * una plantilla. Va en cursiva para no confundirse con el resumen editorial, que
+ * si lo redacto una persona.
+ */
+.concept-sentence {
+  margin: 0 0 1.1rem;
+  color: var(--ink-dim);
+  font-style: italic;
+  line-height: 1.55;
+  max-width: 62ch;
+}
+
+/* --- Conexiones agrupadas por significado --------------------------------- */
+
+.connection-groups {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.connection-group { min-width: 0; }
+
+.connection-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+}
+
+.connection-group-count {
+  padding: 0 0.35rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  font-family: var(--utility);
+  font-size: 0.68rem;
+  color: var(--ink-faint);
+}
+
+.connection-group-hint {
+  margin: 0.15rem 0 0.5rem;
+  font-size: 0.76rem;
+  color: var(--ink-faint);
+  max-width: 60ch;
+}
+
+.article-equivalent {
+  color: var(--ink-dim);
+  text-decoration: none;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.article-equivalent:hover { color: var(--ink); }
+
+/* --- El eje de saltos: secciones derivadas sobre una sola vertical --------- */
+
+/*
+ * LA DECISION DE FORMA DE TODO ESTE BLOQUE.
+ *
+ * Antes esto eran cuatro fichas identicas, apiladas, cada una con su borde y su
+ * fondo. El comentario de `ConceptDerived.tsx` se titula "la regla que evita el
+ * panel de control" y describe cuatro preguntas distintas — pero la pantalla las
+ * dibujaba iguales, asi que la distincion vivia entera en el texto. Cuatro cajas
+ * del mismo tamano ES un panel de control, por mucho que dentro pongan cosas
+ * diferentes.
+ *
+ * Lo que las ordena ahora es un EJE, y el eje afirma dos cosas que el modelo ya
+ * sabe y la pantalla tiraba:
+ *
+ *   1. DIRECCION. La 0028 se tomo el trabajo de guardar `semantic_direction`
+ *      porque sin ella no se puede recorrer el grafo bien. Aqui se ve: hacia los
+ *      fundamentos apunta abajo (un cimiento esta debajo), hacia lo que se apoya
+ *      en esto apunta arriba. La forma del marcador lo dice sin leyenda.
+ *   2. DISTANCIA. "La distancia se dice en SALTOS, no en un nivel del 1 al 5" es
+ *      una decision explicita de la fase, y estaba compuesta a 0.68rem en gris:
+ *      la unica magnitud que el sistema sostiene era lo mas callado de la ficha.
+ *      Ahora el numero es una marca sobre el eje y pesa mas que su rotulo.
+ *
+ * Y la afinidad se sale del eje. No lleva rail ni marcador direccional, porque no
+ * tiene distancia: puede no haber ni una arista entre los dos conceptos. Sacarla
+ * de la vertical dice eso mejor que darle otro color, que la habria dejado dentro
+ * del mismo sistema fingiendo ser otra cosa.
+ *
+ * Nada de esto usa el acento: se cumple la ley de arriba —lo derivado es tinta y
+ * regla— y el eje entero se dibuja con `--rule-bright`.
+ */
+
+.derived-sections {
+  display: grid;
+  /* Sin hueco: los tramos de rail de cada bloque se tocan y forman una sola
+     vertical continua. El ritmo lo da el padding de cada bloque. */
+  gap: 0;
+  margin: 0 0 var(--gap);
+}
+
+/*
+ * El rotulo de procedencia se pone UNA vez, no una por bloque.
+ *
+ * "Calculado desde el grafo" estaba en el diccionario de copy y no lo renderizaba
+ * nadie: la ficha afirmaba su propia procedencia solo en un comentario. Repetirlo
+ * en cada bloque seria decir cuatro veces un hecho que vale para toda la columna.
+ */
+.derived-provenance {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.8rem;
+  font-family: var(--utility);
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ink-faint);
+}
+
+.derived-provenance::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+
+.derived {
+  position: relative;
+  padding-left: 1.85rem;
+}
+
+/* El tramo de rail. Lo dibuja cada bloque que esta SOBRE el eje; la afinidad no
+   lo declara, asi que la vertical termina justo donde deja de haber distancia. */
+.derived[data-flow="backward"]::before,
+.derived[data-flow="forward"]::before,
+.derived[data-flow="inward"]::before {
+  content: "";
+  position: absolute;
+  left: 0.5rem;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--rule-bright);
+}
+
+.derived > summary {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.6rem 0;
+  cursor: pointer;
+  /* El marcador nativo se sustituye por el de orientacion, que sí dice algo. */
+  list-style: none;
+}
+
+.derived > summary::-webkit-details-marker { display: none; }
+
+/*
+ * El marcador es el mando de apertura Y la orientacion del bloque.
+ *
+ * Son dos trabajos en una marca, y se sostiene porque cada uno usa un canal
+ * distinto: la FORMA no cambia nunca y dice hacia donde mira el bloque; el TONO
+ * cambia al abrir y al pasar por encima. El estado de plegado lo anuncia ademas
+ * `<details>` por su cuenta, asi que el color es refuerzo, no el unico aviso.
+ */
+.derived > summary::before {
+  content: "";
+  position: absolute;
+  /* Centrado sobre el rail: 0.5rem del bloque − 1.85rem de sangria. */
+  left: -1.35rem;
+  margin-left: -5px;
+  top: 0.85rem;
+  width: 10px;
+  height: 10px;
+  background: var(--ink-faint);
+  transition: background-color 120ms ease;
+}
+
+/* Abajo = hacia los fundamentos. Arriba = hacia lo que se apoya en esto. */
+.derived[data-flow="backward"] > summary::before {
+  clip-path: polygon(50% 100%, 0 0, 100% 0);
+}
+
+.derived[data-flow="forward"] > summary::before {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* El nucleo de una ruta no va a ningun lado: esta dentro. Rombo, sin punta. */
+.derived[data-flow="inward"] > summary::before {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+/* Fuera del eje: un guion suelto donde el rail ya no llega. */
+.derived[data-flow="lateral"] > summary::before {
+  top: 1.05rem;
+  width: 12px;
+  height: 1px;
+  margin-left: -6px;
+}
+
+.derived[open] > summary::before,
+.derived > summary:hover::before { background: var(--ink-dim); }
+
+/*
+ * La afinidad se separa con un filete: es donde el eje se acaba.
+ *
+ * Solo si hay eje del que salirse. Un concepto puede tener afines y ni un
+ * prerrequisito —pasa en cualquier hoja del grafo— y entonces este es el unico
+ * bloque de la columna: el filete no separaria de nada y quedaria repitiendo la
+ * linea del rotulo de procedencia, tres milimetros mas abajo.
+ */
+.derived + .derived[data-flow="lateral"] {
+  margin-top: 0.6rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--rule);
+}
+
+/*
+ * El titulo baja a la escala de micro-rotulo de `.section-heading` (0.74rem /
+ * 0.16em). Estaba a 1rem, es decir, GRITANDO mas que los encabezados reales de
+ * la ficha: un desplegable derivado no puede pesar mas que la seccion que lo
+ * contiene. Al ceder ese peso, lo recoge el numero de saltos, que es el dato.
+ */
+.derived-title {
+  font-family: var(--display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ink-dim);
+}
+
+.derived[open] > summary .derived-title,
+.derived > summary:hover .derived-title { color: var(--ink); }
+
+/* Sin caja: la que llevaba era la de `.connection-group-count`, que rotula las
+   conexiones EDITORIALES. Compartir el adorno igualaba las dos procedencias. */
+.derived-count {
+  font-family: var(--utility);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+
+.derived-hint {
+  margin: 0 0 0.7rem;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--ink-faint);
+  max-width: 60ch;
+}
+
+.derived-levels,
+.derived-items,
+.derived-related,
+.dependency-tree {
+  margin: 0;
+  padding: 0 0 0.7rem;
+  list-style: none;
+}
+
+.derived-levels > li { padding: 0 0 0.6rem; }
+
+/* --- La marca de salto: el dato con mas peso de la columna ----------------- */
+
+.derived-depth {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin-bottom: 0.35rem;
+}
+
+/* Cruza el rail. Un salto es un punto MEDIDO sobre el eje, no un rotulo que
+   acompana a la lista, y una marca que corta la vertical lo dice asi. */
+.derived-depth::before {
+  content: "";
+  position: absolute;
+  left: -1.35rem;
+  margin-left: -4px;
+  top: 0.55em;
+  width: 8px;
+  height: 1px;
+  background: var(--rule-bright);
+}
+
+.derived-depth-n {
+  font-family: var(--display);
+  font-size: 1.06rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+
+.derived-depth-unit {
+  font-family: var(--utility);
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--ink-faint);
+}
+
+.derived-items,
+.derived-related { padding-bottom: 0; }
+
+.derived-items > li,
+.derived-related > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.18rem 0;
+  min-width: 0;
+}
+
+.derived-link {
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.derived-link:hover { border-bottom-color: var(--ink-dim); }
+.derived-link.is-deprecated { color: var(--state-deprecated); }
+
+/* El "por que" de cada fila: el tipo de arista por el que se llego. */
+.derived-via,
+.derived-factors {
+  font-family: var(--utility);
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+}
+
+.derived-more {
+  margin: 0;
+  padding: 0.15rem 0 0.7rem;
+  font-size: 0.73rem;
+  color: var(--ink-faint);
+}
+
+/* El arbol de dependencias se indenta con una guia, no con vinetas. Las guias
+   son paralelas al eje a proposito: una rama es profundidad, como un salto. */
+.dependency-tree { padding: 0 0 0.7rem; }
+
+.dependency-tree > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.18rem 0;
+}
+
+.dependency-tree .dependency-tree {
+  flex-basis: 100%;
+  margin-left: 0.15rem;
+  padding: 0 0 0 0.8rem;
+  border-left: 1px solid var(--rule);
+}
+
+/* --- Mini-grafo contextual ------------------------------------------------ */
+
+.mini-graph {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.mini-graph-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.mini-graph-perspective {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-dim);
+  font-family: var(--utility);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.mini-graph-perspective:hover { color: var(--ink); }
+
+.mini-graph-perspective[aria-pressed="true"] {
+  border-color: var(--ink-dim);
+  background: var(--panel-raised);
+  color: var(--ink);
+}
+
+.mini-graph-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Las aristas conservan el color de su tipo: son grafo vivo, no adorno. */
+.mini-graph-edge { opacity: 0.9; }
+.mini-graph-edge.is-secondary { opacity: 0.55; }
+.mini-graph-edge.is-peer { opacity: 0.3; }
+
+.mini-graph-node circle { fill: var(--ink-dim); }
+.mini-graph-node text {
+  fill: var(--ink-dim);
+  font-family: var(--utility);
+  font-size: 12px;
+}
+
+.mini-graph-node:hover circle { fill: var(--ink); }
+.mini-graph-node:hover text { fill: var(--ink); }
+.mini-graph-node.is-deprecated text { fill: var(--state-deprecated); }
+.mini-graph-hit { fill: transparent; }
+
+.mini-graph-center rect {
+  fill: var(--panel-raised);
+  stroke: var(--focus);
+  stroke-width: 1.5;
+}
+
+.mini-graph-center text {
+  fill: var(--ink);
+  font-family: var(--display);
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mini-graph-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.9rem;
+  margin: 0;
+  padding: 0.6rem 0.7rem;
+  border-top: 1px solid var(--rule);
+  font-family: var(--utility);
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+}
+
+.mini-graph-hint { flex: 1 1 18rem; min-width: 0; }
+.mini-graph-hidden { color: var(--ink-dim); }
+
+.mini-graph-open {
+  color: var(--ink-dim);
+  text-decoration: none;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.mini-graph-open:hover { color: var(--ink); }
+
+/* --- Perspectivas del mapa ------------------------------------------------ */
+
+.map-perspective-control .map-control-buttons { flex-wrap: wrap; }
+
+.map-perspective-control button.is-active {
+  border-color: var(--ink-dim);
+  background: var(--panel-raised);
+  color: var(--ink);
+}
+
+/* --- Analisis de una ruta ------------------------------------------------- */
+
+.route-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.8rem;
+  font-family: var(--utility);
+  font-size: 0.76rem;
+  color: var(--ink-dim);
+}
+
+.route-coverage-key {
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.68rem;
+}
+
+@media (max-width: 700px) {
+  /*
+   * En movil la tira de situacion pasa a columna: en fila, cinco chips con su
+   * etiqueta y su valor se parten por donde no toca y dejan pares huerfanos.
+   */
+  .concept-signals { flex-direction: column; gap: 0.45rem; }
+
+  /*
+   * El eje se estrecha, no desaparece: es la estructura del bloque, y sin el
+   * los cuatro desplegables vuelven a ser una lista de acordeones iguales.
+   * Solo se recolocan el rail y las dos marcas que cuelgan de el.
+   */
+  .derived { padding-left: 1.4rem; }
+  .derived[data-flow="backward"]::before,
+  .derived[data-flow="forward"]::before,
+  .derived[data-flow="inward"]::before { left: 0.36rem; }
+  .derived > summary { padding: 0.75rem 0; min-height: 2.75rem; }
+  .derived > summary::before { left: -1.04rem; top: 1.15rem; }
+  .derived[data-flow="lateral"] > summary::before { top: 1.35rem; }
+  .derived-depth::before { left: -1.04rem; }
+
+  .mini-graph-perspective { min-height: 2.5rem; }
+  .mini-graph-node text { font-size: 15px; }
+  .mini-graph-center text { font-size: 20px; }
 }

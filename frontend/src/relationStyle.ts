@@ -48,6 +48,18 @@ export interface RelationStyle {
   directed: boolean;
   cardinality: RelationType["cardinality"];
   allowCycles: boolean;
+  /**
+   * Semantica que publica el backend (0028). Viaja dentro del estilo porque los
+   * dos sitios que ya reciben este mapa —la ficha y el mapa— son exactamente los
+   * que necesitan agrupar y filtrar. Anadir un segundo canal para lo mismo seria
+   * la forma comoda de que uno de los dos se quedara desactualizado.
+   */
+  group: RelationType["group"];
+  direction: RelationType["direction"];
+  /** Menor va antes. Es el orden en que se pintan los grupos y sus filas. */
+  priority: number;
+  /** La arista ordena el conocimiento (dependencia o aprendizaje). */
+  structural: boolean;
 }
 
 export type RelationStyleMap = Map<string, RelationStyle>;
@@ -67,6 +79,10 @@ export function buildRelationStyles(types: readonly RelationType[]): RelationSty
       directed: !type.isSymmetric,
       cardinality: type.cardinality,
       allowCycles: type.allowCycles,
+      group: type.group,
+      direction: type.direction,
+      priority: type.displayPriority,
+      structural: type.inDependencies || type.inLearning,
     });
   });
 
@@ -93,6 +109,12 @@ export const FALLBACK_STYLE: RelationStyle = {
   directed: true,
   cardinality: "many-to-many",
   allowCycles: true,
+  // Un tipo desconocido no se cuela en ninguna seccion con significado: cae en
+  // "otras" y no ordena nada. Es el mismo defecto prudente que la columna.
+  group: "other",
+  direction: "neutral",
+  priority: 99,
+  structural: false,
 };
 
 export function styleFor(map: RelationStyleMap, code: string): RelationStyle {

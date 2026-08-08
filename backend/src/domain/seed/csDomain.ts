@@ -9,6 +9,8 @@
 import type {
   Cardinality,
   LearningPathConceptRole,
+  RelationSemanticDirection,
+  RelationSemanticGroup,
   SourceType,
   UserRole,
 } from "../../db/schema.js";
@@ -33,6 +35,22 @@ export interface SeedRelationType {
   isTransitive?: boolean;
   allowCycles?: boolean;
   cardinality?: Cardinality;
+  /**
+   * Semantica del tipo (0028). Se declara aqui porque una base recien migrada no
+   * tiene tipos que rellenar: el backfill de la migracion es para las que ya
+   * existen, y el vocabulario de una instalacion nueva nace de este fichero.
+   *
+   * Los valores por defecto son los prudentes de la columna — un tipo sin
+   * declarar no participa en dependencias ni en aprendizaje — para que anadir un
+   * verbo no cambie en silencio los prerrequisitos de nada.
+   */
+  group?: RelationSemanticGroup;
+  direction?: RelationSemanticDirection;
+  weight?: number;
+  inDependencies?: boolean;
+  inLearning?: boolean;
+  inSimilarity?: boolean;
+  displayPriority?: number;
 }
 
 export interface SeedSource {
@@ -142,6 +160,12 @@ export const relationTypes: SeedRelationType[] = [
     inverse: "required_by",
     isTransitive: true,
     allowCycles: false,
+    group: "dependency",
+    direction: "forward",
+    weight: 1,
+    inDependencies: true,
+    inLearning: true,
+    displayPriority: 10,
   },
   {
     code: "required_by",
@@ -149,81 +173,175 @@ export const relationTypes: SeedRelationType[] = [
     inverse: "requires",
     isTransitive: true,
     allowCycles: false,
+    group: "dependency",
+    direction: "backward",
+    weight: 1,
+    inDependencies: true,
+    inLearning: true,
+    displayPriority: 15,
   },
-  { code: "uses", label: "Utiliza", allowCycles: false },
-  { code: "implements", label: "Implementa", allowCycles: false },
-  { code: "part_of", label: "Es parte de", isTransitive: true, allowCycles: false },
+  {
+    code: "uses",
+    label: "Utiliza",
+    allowCycles: false,
+    group: "dependency",
+    direction: "forward",
+    weight: 0.8,
+    inDependencies: true,
+    inLearning: true,
+    displayPriority: 20,
+  },
+  {
+    code: "implements",
+    label: "Implementa",
+    allowCycles: false,
+    group: "architecture",
+    direction: "forward",
+    weight: 0.8,
+    inDependencies: true,
+    inLearning: true,
+    displayPriority: 18,
+  },
+  {
+    code: "part_of",
+    label: "Es parte de",
+    isTransitive: true,
+    allowCycles: false,
+    group: "architecture",
+    direction: "forward",
+    weight: 0.9,
+    inDependencies: true,
+    inLearning: true,
+    displayPriority: 12,
+  },
   {
     code: "runs_on",
     label: "Se ejecuta sobre",
     inverse: "hosts",
     allowCycles: false,
+    group: "dependency",
+    direction: "forward",
+    weight: 0.9,
+    inDependencies: true,
+    inLearning: true,
+    displayPriority: 25,
   },
   {
     code: "hosts",
     label: "Aloja la ejecucion de",
     inverse: "runs_on",
     allowCycles: false,
+    group: "dependency",
+    direction: "backward",
+    weight: 0.9,
+    inDependencies: true,
+    inLearning: true,
+    displayPriority: 30,
   },
   {
     code: "produces",
     label: "Produce",
     inverse: "produced_by",
     allowCycles: false,
+    group: "effect",
+    direction: "backward",
+    weight: 0.4,
+    displayPriority: 45,
   },
   {
     code: "produced_by",
     label: "Es producido por",
     inverse: "produces",
     allowCycles: false,
+    group: "effect",
+    direction: "forward",
+    weight: 0.4,
+    displayPriority: 46,
   },
   {
+    // Encapsular ordena el aprendizaje sin ser una dependencia tecnica: TCP no
+    // deja de funcionar porque nadie lo encapsule, pero saber que transporta
+    // ayuda a entenderlo.
     code: "encapsulates",
     label: "Encapsula",
     inverse: "encapsulated_by",
     allowCycles: false,
+    group: "architecture",
+    direction: "backward",
+    weight: 0.6,
+    inLearning: true,
+    displayPriority: 35,
   },
   {
     code: "encapsulated_by",
     label: "Es encapsulado por",
     inverse: "encapsulates",
     allowCycles: false,
+    group: "architecture",
+    direction: "forward",
+    weight: 0.6,
+    inLearning: true,
+    displayPriority: 36,
   },
   {
     code: "secures",
     label: "Protege",
     inverse: "secured_by",
     allowCycles: false,
+    group: "effect",
+    direction: "backward",
+    weight: 0.4,
+    displayPriority: 50,
   },
   {
     code: "secured_by",
     label: "Es protegido por",
     inverse: "secures",
     allowCycles: false,
+    group: "effect",
+    direction: "forward",
+    weight: 0.4,
+    displayPriority: 51,
   },
   {
     code: "exposes",
     label: "Expone",
     inverse: "exposed_by",
     allowCycles: false,
+    group: "architecture",
+    direction: "backward",
+    weight: 0.5,
+    displayPriority: 40,
   },
   {
     code: "exposed_by",
     label: "Es expuesto por",
     inverse: "exposes",
     allowCycles: false,
+    group: "architecture",
+    direction: "forward",
+    weight: 0.5,
+    displayPriority: 41,
   },
   {
     code: "alternative_to",
     label: "Es alternativa a",
     isSymmetric: true,
     allowCycles: true,
+    group: "comparison",
+    direction: "peer",
+    weight: 0.3,
+    displayPriority: 60,
   },
   {
     code: "compares_with",
     label: "Se compara con",
     isSymmetric: true,
     allowCycles: true,
+    group: "comparison",
+    direction: "peer",
+    weight: 0.3,
+    displayPriority: 61,
   },
   {
     // Sucesion de estandares: cada version tiene como maximo una predecesora
@@ -233,6 +351,11 @@ export const relationTypes: SeedRelationType[] = [
     inverse: "preceded_by",
     allowCycles: false,
     cardinality: "one-to-one",
+    group: "sequence",
+    direction: "forward",
+    weight: 0.5,
+    inLearning: true,
+    displayPriority: 55,
   },
   {
     code: "preceded_by",
@@ -240,6 +363,37 @@ export const relationTypes: SeedRelationType[] = [
     inverse: "succeeds",
     allowCycles: false,
     cardinality: "one-to-one",
+    group: "sequence",
+    direction: "backward",
+    weight: 0.5,
+    inLearning: true,
+    displayPriority: 56,
+  },
+  {
+    /*
+     * Dos fichas que nombran practicamente lo mismo (0028).
+     *
+     * NO es "es alternativa a" (dos cosas distintas entre las que se elige) ni
+     * "se compara con" (dos cosas que se contrastan), y no sustituye a
+     * `aliases`, que son los nombres alternativos de UN concepto. Es editorial y
+     * nadie la deduce: dos conceptos con vecinos identicos siguen siendo dos
+     * hasta que una persona firme que son el mismo, y esa firma pasa por
+     * revision como cualquier otra arista.
+     *
+     * Se declara sin instancias: no hay ninguna equivalencia que afirmar en el
+     * dataset actual, y afirmar una por tener el tipo seria justo lo que el tipo
+     * no debe usarse para.
+     */
+    code: "equivalent_to",
+    label: "Es equivalente a",
+    isSymmetric: true,
+    isTransitive: true,
+    allowCycles: true,
+    group: "equivalence",
+    direction: "peer",
+    weight: 0.2,
+    inSimilarity: false,
+    displayPriority: 5,
   },
 ];
 

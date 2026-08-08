@@ -7,6 +7,19 @@
  * notas al pie: el principio 3 dice que nada se publica sin respaldo, asi que
  * tienen seccion propia. Y la HISTORIA se muestra siempre, porque el grafo esta
  * versionado y ocultarlo seria fingir que el contenido es definitivo.
+ *
+ * ## Lo DERIVADO y lo escrito
+ *
+ * La ficha mezcla dos clases de contenido y no las presenta igual. Lo escrito
+ * —resumen, cuerpo, fuentes— lo firmo alguien y paso por revision. Lo derivado
+ * —prerrequisitos, dependencias, afines, situacion en el mapa, mini-grafo— sale de
+ * las aristas y se recalcula solo, asi que va en secciones desplegables, rotulado
+ * como calculado, y **se pide aparte y falla en silencio**: si el analisis no
+ * responde, el articulo se lee igual. Es un complemento, no parte de la ficha.
+ *
+ * Cada bloque derivado responde una pregunta distinta (ver ConceptDerived.tsx), y
+ * el que coincidiria con otro no se pinta: el servidor manda esa decision en
+ * `prerequisites.sameAsDependencies`.
  */
 import { useEffect, useState } from "react";
 import { api, ApiError, asApiError } from "../api/client.js";
@@ -14,13 +27,19 @@ import { ErrorNotice } from "../components/ErrorNotice.js";
 import type {
   AdjacentRelation,
   ConceptDetail,
+  ConceptInsight,
   ConceptUsage,
   ConceptVersionEntry,
+  GraphPerspective,
   LearningPathDetail,
   RelationSummary,
 } from "../api/types.js";
 import { Connection } from "../components/Connection.js";
-import { hrefFor, type BlockContext, type RelationTriple } from "../router.js";
+import { ConceptConnections } from "../components/ConceptConnections.js";
+import { ConceptDerived, ConceptSignals } from "../components/ConceptDerived.js";
+import { ConceptNeighborhood } from "../components/ConceptNeighborhood.js";
+import { hrefFor, type BlockContext } from "../router.js";
+import { buildConceptSentence } from "../relationSemantics.js";
 import type { RelationStyleMap } from "../relationStyle.js";
 import { useI18n } from "../i18n.js";
 
@@ -78,31 +97,10 @@ const STATE_LABEL: Record<string, string> = {
 };
 const STATE_LABEL_EN: Record<string, string> = { published: "current", superseded: "superseded", deprecated: "deprecated", draft: "draft", in_review: "in review", rejected: "rejected" };
 const ARTICLE_COPY = {
-  es: { learningPath: "Ruta de aprendizaje", onePath: "Ruta que estudia este concepto", manyPaths: "Rutas que estudian este concepto", shared: "Este concepto es compartido entre áreas. Cada ruta aporta su enfoque; la ficha permanece igual para todas.", primary: "principal", support: "apoyo", optional: "opcional", openError: "No se pudo abrir", loading: "Cargando…", connections: "Conexiones", noConnections: "Este concepto todavía no está conectado con ningún otro.", reclassify: "reclasificar", withdraw: "retirar", retired: "Conexiones retiradas", retiredNote: "Fueron ciertas y dejaron de serlo. Permanecen en el grafo versionado y en el registro de eventos.", development: "Desarrollo", sources: "Fuentes", noSources: "Sin respaldo documental. El motor lo avisa al revisor en cada propuesta.", propose: "Proponer un cambio", edit: "Editar", connect: "Conectar con otro concepto", deprecate: "Deprecar", actionNote: "Ningún cambio entra directo: se abre una propuesta, el motor la valida y otra persona la revisa.", history: "Historia", correct: "Corregir nombre inglés", correctionPrompt: "Nombre correcto en inglés" },
-  en: { learningPath: "Learning path", onePath: "Learning path that covers this concept", manyPaths: "Learning paths that cover this concept", shared: "This concept is shared across areas. Each path provides its own perspective; the concept page remains the same.", primary: "primary", support: "support", optional: "optional", openError: "Could not open", loading: "Loading…", connections: "Connections", noConnections: "This concept is not connected to any other concept yet.", reclassify: "reclassify", withdraw: "withdraw", retired: "Retired connections", retiredNote: "These connections were once current and later retired. They remain in the versioned graph and event log.", development: "In depth", sources: "Sources", noSources: "No documentary evidence. The validation engine warns reviewers on every proposal.", propose: "Propose a change", edit: "Edit", connect: "Connect to another concept", deprecate: "Deprecate", actionNote: "Changes are never applied directly: a proposal is opened, validated by the engine, and reviewed by another person.", history: "History", correct: "Correct English name", correctionPrompt: "Correct English name" },
+  es: { learningPath: "Ruta de aprendizaje", onePath: "Ruta que estudia este concepto", manyPaths: "Rutas que estudian este concepto", shared: "Este concepto es compartido entre áreas. Cada ruta aporta su enfoque; la ficha permanece igual para todas.", primary: "principal", support: "apoyo", optional: "opcional", openError: "No se pudo abrir", loading: "Cargando…", connections: "Conexiones", noConnections: "Este concepto todavía no está conectado con ningún otro.", reclassify: "reclasificar", withdraw: "retirar", retired: "Conexiones retiradas", retiredNote: "Fueron ciertas y dejaron de serlo. Permanecen en el grafo versionado y en el registro de eventos.", development: "Desarrollo", sources: "Fuentes", noSources: "Sin respaldo documental. El motor lo avisa al revisor en cada propuesta.", propose: "Proponer un cambio", edit: "Editar", connect: "Conectar con otro concepto", deprecate: "Deprecar", actionNote: "Ningún cambio entra directo: se abre una propuesta, el motor la valida y otra persona la revisa.", history: "Historia", correct: "Corregir nombre inglés", correctionPrompt: "Nombre correcto en inglés", equivalentTo: "Equivale a", explore: "Explorar el mapa", derivedNote: "Derivado del grafo, no escrito a mano." },
+  en: { learningPath: "Learning path", onePath: "Learning path that covers this concept", manyPaths: "Learning paths that cover this concept", shared: "This concept is shared across areas. Each path provides its own perspective; the concept page remains the same.", primary: "primary", support: "support", optional: "optional", openError: "Could not open", loading: "Loading…", connections: "Connections", noConnections: "This concept is not connected to any other concept yet.", reclassify: "reclassify", withdraw: "withdraw", retired: "Retired connections", retiredNote: "These connections were once current and later retired. They remain in the versioned graph and event log.", development: "In depth", sources: "Sources", noSources: "No documentary evidence. The validation engine warns reviewers on every proposal.", propose: "Propose a change", edit: "Edit", connect: "Connect to another concept", deprecate: "Deprecate", actionNote: "Changes are never applied directly: a proposal is opened, validated by the engine, and reviewed by another person.", history: "History", correct: "Correct English name", correctionPrompt: "Correct English name", equivalentTo: "Equivalent to", explore: "Explore the map", derivedNote: "Derived from the graph, not written by hand." },
 } as const;
 const ENGLISH_DOMAIN_NAMES: Record<string, string> = { algorithms: "Algorithms and data structures", backend: "Backend and web platforms", cloud: "Cloud and infrastructure", "computer-systems": "Computer architecture and systems", cs: "Computer science", "data-ai": "Data and artificial intelligence", "data-platforms": "Data platforms", db: "Databases", devops: "DevOps", distributed: "Distributed systems", "human-computing": "Interactive and physical computing", "programming-languages": "Languages and paradigms", "responsible-tech": "Responsible technology", sec: "Cybersecurity", software: "Software engineering", "web-mobile": "Web and mobile development" };
-
-/**
- * El trio que nombra la arista, visto desde el concepto que se esta leyendo.
- *
- * En una arista entrante los extremos van al reves que en la lectura: el otro
- * concepto es el origen. `type.code` es siempre el tipo REAL del borde (el verbo
- * inverso es solo como se lee), asi que no hay que invertirlo.
- */
-function tripleFor(slug: string, relation: AdjacentRelation): RelationTriple {
-  return relation.direction === "outgoing"
-    ? {
-        sourceSlug: slug,
-        relationType: relation.type.code,
-        targetSlug: relation.other.slug,
-      }
-    : {
-        sourceSlug: relation.other.slug,
-        relationType: relation.type.code,
-        targetSlug: slug,
-      };
-}
 
 function formatDate(iso: string, locale: "es" | "en"): string {
   return new Date(iso).toLocaleDateString(locale === "en" ? "en-GB" : "es-ES", {
@@ -113,10 +111,13 @@ function formatDate(iso: string, locale: "es" | "en"): string {
 }
 
 /**
- * Agrupa las aristas por tipo y direccion, para que el lector vea "todo lo que
- * este concepto requiere" junto en vez de una lista plana desordenada.
+ * Ordena aristas por tipo y direccion.
+ *
+ * Las vigentes ya no se pintan asi: van agrupadas por significado en
+ * `ConceptConnections`. Esto queda para las RETIRADAS, que son pocas y no merecen
+ * cinco titulos de grupo para tres filas.
  */
-function groupConnections(relations: readonly AdjacentRelation[]): AdjacentRelation[] {
+function sortConnections(relations: readonly AdjacentRelation[]): AdjacentRelation[] {
   return [...relations].sort((a, b) => {
     if (a.type.code !== b.type.code) return a.type.code.localeCompare(b.type.code);
     if (a.direction !== b.direction) return a.direction === "outgoing" ? -1 : 1;
@@ -272,6 +273,8 @@ export function ArticleView({ slug, from, styles, canEdit, canCorrectTranslation
   const { locale } = useI18n(); const copy = ARTICLE_COPY[locale];
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [insight, setInsight] = useState<ConceptInsight | null>(null);
+  const [perspective, setPerspective] = useState<GraphPerspective>("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -303,6 +306,34 @@ export function ArticleView({ slug, from, styles, canEdit, canCorrectTranslation
     };
   }, [slug, canEdit]);
 
+  /*
+   * El analisis va en su propia peticion y su propio estado, y no en el Promise.all
+   * de arriba, por dos razones que apuntan a lo mismo:
+   *
+   *  1. **Si falla, el articulo se lee igual.** Es un complemento derivado, no parte
+   *     de la ficha. Un fallo aqui no puede llevarse por delante el contenido que si
+   *     escribio alguien — es el mismo criterio que la miga de pan de la ruta.
+   *  2. Cambiar de perspectiva vuelve a pedirlo, y no tiene sentido volver a pedir
+   *     el concepto entero para redibujar un mini-grafo.
+   *
+   * El insight anterior se conserva mientras llega el nuevo: sin eso, tocar una
+   * perspectiva haria desaparecer media pagina durante la ida y vuelta.
+   */
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .conceptInsight(slug, perspective)
+      .then((item) => {
+        if (!cancelled) setInsight(item);
+      })
+      .catch(() => {
+        if (!cancelled) setInsight(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, perspective]);
+
   useEffect(() => {
     if (data?.concept.translationFallback !== true) return;
     const timer = window.setInterval(() => {
@@ -320,8 +351,10 @@ export function ArticleView({ slug, from, styles, canEdit, canCorrectTranslation
   if (data === null) return <p className="loading">{copy.loading}</p>;
 
   const { concept, versions, retired } = data;
-  const connections = groupConnections(concept.relations);
-  const retiredConnections = groupConnections(retired);
+  const retiredConnections = sortConnections(retired);
+  // La frase se compone en el cliente y no en el servidor porque es TEXTO: sus
+  // plantillas viven donde vive el resto del idioma de la interfaz.
+  const sentence = buildConceptSentence(concept.name, concept.relations, styles, locale);
 
   return (
     <article className="article">
@@ -343,63 +376,79 @@ export function ArticleView({ slug, from, styles, canEdit, canCorrectTranslation
 
       <h1 className="article-title">{concept.name}</h1>
 
-      {concept.aliases.length > 0 && (
+      {/*
+        Alias y equivalencias juntos, y arriba: los dos responden "como se llama
+        esto tambien". La diferencia es que un alias es otro nombre del MISMO
+        registro y una equivalencia es otra ficha que un editor firmo como
+        practicamente lo mismo. Por eso las equivalencias no se repiten luego entre
+        las conexiones: alli serian una relacion mas, y aqui son identidad.
+      */}
+      {(concept.aliases.length > 0 || (insight !== null && insight.equivalents.length > 0)) && (
         <p className="article-aliases">
           {concept.aliases.map((alias) => (
             <span key={alias}>{alias}</span>
+          ))}
+          {insight?.equivalents.map((other) => (
+            <a className="article-equivalent" key={other.id} href={hrefFor({ view: "article", slug: other.slug })}>
+              {copy.equivalentTo} {other.name}
+            </a>
           ))}
         </p>
       )}
 
       {concept.summary !== null && <p className="article-summary">{concept.summary}</p>}
 
+      {/*
+        La tira de situacion va antes de las conexiones porque contesta la pregunta
+        con la que llega el lector —"¿donde encaja esto y cuanto importa?"— en una
+        linea. Desaparece entera si el analisis no responde.
+      */}
+      {insight !== null && <ConceptSignals insight={insight} />}
+
       <section className="section">
         <h2 className="section-heading">
-          {copy.connections} {connections.length > 0 && `· ${connections.length}`}
+          {copy.connections} {concept.relations.length > 0 && `· ${concept.relations.length}`}
         </h2>
-        {connections.length === 0 ? (
+        {concept.relations.length === 0 ? (
           <p className="empty">
             {copy.noConnections}
           </p>
         ) : (
-          <div className="connections">
-            {connections.map((relation) => {
-              const triple = tripleFor(slug, relation);
-              return (
-                <div className="connection-row" key={relation.relationId}>
-                  <Connection relation={relation} styles={styles} />
-                  {canEdit && (
-                    <span className="connection-actions">
-                      <a
-                        className="connection-action"
-                        href={hrefFor({
-                          view: "propose-relation",
-                          kind: "edit_relation",
-                          triple,
-                        })}
-                        title={`Reclasificar: ${triple.sourceSlug} ${triple.relationType} ${triple.targetSlug}`}
-                      >
-                        {copy.reclassify}
-                      </a>
-                      <a
-                        className="connection-action is-danger"
-                        href={hrefFor({
-                          view: "propose-relation",
-                          kind: "deprecate_relation",
-                          triple,
-                        })}
-                        title={`Retirar: ${triple.sourceSlug} ${triple.relationType} ${triple.targetSlug}`}
-                      >
-                        {copy.withdraw}
-                      </a>
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <>
+            {/*
+              La frase dice en prosa lo que la lista dice en columnas: "Docker se
+              ejecuta sobre Kernel y utiliza Namespaces y cgroups". Es una plantilla
+              determinista sobre las mismas aristas — mismo grafo, misma frase — y
+              existe para quien prefiere leer antes que escanear.
+            */}
+            {sentence !== null && <p className="concept-sentence">{sentence}</p>}
+            <ConceptConnections
+              slug={slug}
+              relations={concept.relations}
+              styles={styles}
+              canEdit={canEdit}
+              actionLabels={{ reclassify: copy.reclassify, withdraw: copy.withdraw }}
+            />
+          </>
         )}
       </section>
+
+      {insight !== null && <ConceptDerived insight={insight} styles={styles} />}
+
+      {insight !== null && (
+        <section className="section">
+          <h2 className="section-heading">{copy.explore}</h2>
+          <p className="section-note">{copy.derivedNote}</p>
+          <ConceptNeighborhood
+            centerSlug={concept.slug}
+            centerName={concept.name}
+            view={insight.neighborhood}
+            styles={styles}
+            perspective={perspective}
+            onPerspectiveChange={setPerspective}
+          />
+        </section>
+      )}
 
       {/*
         Seccion aparte, no mezcladas con las vigentes. "Conexiones" afirma lo que

@@ -42,6 +42,7 @@ export interface ConceptProposalForMerge {
   author_id: string;
   payload: unknown;
   target_concept_id: string | null;
+  content_locale: "es" | "en";
 }
 
 export async function mergeConcept(
@@ -125,6 +126,51 @@ async function mergeEdit(
   const current = await requireCurrent(trx, proposal);
   await lockHead(trx, "concept", current.conceptId);
 
+  if (proposal.content_locale !== payload.locale) {
+    throw new ConflictError("El locale de la propuesta no coincide con el locale de su payload.");
+  }
+  if (payload.locale !== "es") {
+    const existing = await trx.selectFrom("concept_version_translation").selectAll()
+      .where("concept_version_id", "=", current.versionId).where("locale", "=", payload.locale)
+      .forUpdate().executeTakeFirst();
+    const changedFields = (["name", "aliases", "summary", "body"] as const)
+      .filter((field) => payload[field] !== undefined);
+    const manualFields = [...new Set([...(existing?.manual_fields ?? []), ...changedFields])];
+    await trx.insertInto("concept_version_translation").values({
+      concept_version_id: current.versionId,
+      locale: payload.locale,
+      name: payload.name ?? existing?.name ?? current.name,
+      aliases: payload.aliases ?? existing?.aliases ?? current.aliases,
+      summary: payload.summary ?? existing?.summary ?? current.summary,
+      body: payload.body ?? existing?.body ?? current.body,
+      status: "manual",
+      source_hash: existing?.source_hash ?? "legacy-source-unknown",
+      translated_by: proposal.author_id,
+      manually_edited: true,
+      manual_fields: manualFields,
+    }).onConflict((oc) => oc.columns(["concept_version_id", "locale"]).doUpdateSet({
+      ...(payload.name !== undefined ? { name: payload.name } : {}),
+      ...(payload.aliases !== undefined ? { aliases: payload.aliases } : {}),
+      ...(payload.summary !== undefined ? { summary: payload.summary } : {}),
+      ...(payload.body !== undefined ? { body: payload.body } : {}),
+      status: "manual", translated_by: proposal.author_id, manually_edited: true, manual_fields: manualFields, updated_at: new Date(),
+    })).execute();
+    if (payload.name !== undefined) {
+      await trx.insertInto("translation_glossary").values({
+        source_locale: "es", target_locale: payload.locale,
+        source_text: current.name.trim().toLocaleLowerCase("es"),
+        target_text: payload.name, updated_by: proposal.author_id,
+      }).onConflict((oc) => oc.columns(["source_locale", "target_locale", "source_text"]).doUpdateSet({
+        target_text: payload.name!, updated_by: proposal.author_id, updated_at: new Date(),
+      })).execute();
+    }
+    return {
+      conceptId: current.conceptId, slug: current.slug,
+      fromVersionId: current.versionId, toVersionId: current.versionId,
+      versionNum: current.versionNum, status: current.status,
+    };
+  }
+
   let kindId = current.kindId;
   if (payload.kind !== undefined) {
     const kind = await findConceptKindByCode(trx, payload.kind);
@@ -164,6 +210,17 @@ async function mergeEdit(
   await moveHead(trx, "concept", current.conceptId, version.id);
   await carryForwardEvidence(trx, "concept", current.versionId, version.id);
   await attachEvidence(trx, "concept", version.id, payload.evidence);
+  const manualTranslations = await trx.selectFrom("concept_version_translation").selectAll()
+    .where("concept_version_id", "=", current.versionId).where("manually_edited", "=", true).execute();
+  for (const translation of manualTranslations) {
+    await trx.insertInto("concept_version_translation").values({
+      concept_version_id: version.id, locale: translation.locale, name: translation.name,
+      aliases: translation.aliases, summary: translation.summary, body: translation.body,
+      status: "needs_review", source_hash: translation.source_hash,
+      translated_by: translation.translated_by, manually_edited: true,
+      manual_fields: translation.manual_fields,
+    }).execute();
+  }
   await enqueueTranslation(trx, "concept", version.id);
 
   return {

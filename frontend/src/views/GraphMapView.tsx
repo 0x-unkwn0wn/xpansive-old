@@ -22,16 +22,24 @@ import cytoscape from "cytoscape";
 import fcose from "cytoscape-fcose";
 import type { Core, EdgeSingular, ElementDefinition, NodeSingular } from "cytoscape";
 import { api, ApiError, asApiError } from "../api/client.js";
-import type { Domain, Graph } from "../api/types.js";
+import { GRAPH_PERSPECTIVES, type Domain, type Graph, type GraphPerspective } from "../api/types.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import { useI18n, type Locale } from "../i18n.js";
 import { navigate } from "../router.js";
+import { perspectiveLabel, typesInPerspective } from "../relationSemantics.js";
 import { describePolicy, styleFor, type RelationStyleMap } from "../relationStyle.js";
 
 interface Props {
   styles: RelationStyleMap;
   domains: Domain[];
   knowledgeSpace: string;
+  /**
+   * Concepto en el que abrir el mapa ya enfocado, si se llego desde una ficha.
+   * Llegar al mapa completo y tener que buscar tu nodo entre doscientos es
+   * exactamente lo que el mini-grafo de la ficha existe para evitar.
+   */
+  focus?: string | undefined;
+  perspective?: string | undefined;
 }
 
 /** Colores de los estados, en linea con :root de styles.css. */
@@ -181,8 +189,8 @@ interface MapSelection { kind: "node" | "edge"; title: string; detail: string; s
 
 function overlapGap(separation: number): number { return 10 + separation * 0.75; }
 const MAP_COPY = {
-  es: { controls: "Controles del mapa", showControls: "Mostrar controles", hideControls: "Ocultar controles", showLegend: "Mostrar leyenda", hideLegend: "Ocultar leyenda", openConcept: "Abrir concepto", selected: "Elemento seleccionado", view: "Vista", zoomOut: "Alejar", zoomIn: "Acercar", fit: "Encajar", fitTitle: "Mostrar y encajar todo el mapa", redistribute: "Redistribuir", redistributeTitle: "Recalcular la posición de los nodos", focus: "Foco", search: "Buscar concepto", searchPlaceholder: "Buscar concepto…", hops: "Saltos", clearFocus: "Quitar foco", filters: "Filtros", area: "Área", allCatalog: "Todo el catálogo", labels: "Etiquetas", smart: "Inteligentes", all: "Todas", none: "Ninguna", minimumConnections: "Conexiones mín.", distribution: "Distribución", separation: "Separación", compact: "Compacta", balanced: "Equilibrada", wide: "Amplia", loading: "Calculando disposición…", hint: "Arrastra para recorrer · rueda para acercar · pasa el cursor para ver detalles · clic para abrir", touchHint: "Arrastra para recorrer · pellizca para acercar · toca un elemento para inspeccionarlo", relationTypes: "Tipos de relación", nodes: "Nodos", nodeLegend: "El tamaño representa el grado: cuántas relaciones vigentes tocan el concepto. Borde rojo discontinuo = concepto deprecado.", concepts: "conceptos", edges: "relaciones", concept: "Concepto", noRelations: "sin relaciones visibles", relationType: "tipo de relación", relationTypesCount: "tipos de relación", identified: "identificados sobre cada línea", error: "No se pudo dibujar el mapa" },
-  en: { controls: "Map controls", showControls: "Show controls", hideControls: "Hide controls", showLegend: "Show legend", hideLegend: "Hide legend", openConcept: "Open concept", selected: "Selected item", view: "View", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", fitTitle: "Show and fit the entire map", redistribute: "Rearrange", redistributeTitle: "Recalculate node positions", focus: "Focus", search: "Search concept", searchPlaceholder: "Search concept…", hops: "Hops", clearFocus: "Clear focus", filters: "Filters", area: "Area", allCatalog: "Entire catalog", labels: "Labels", smart: "Smart", all: "All", none: "None", minimumConnections: "Min. connections", distribution: "Layout", separation: "Spacing", compact: "Compact", balanced: "Balanced", wide: "Wide", loading: "Calculating layout…", hint: "Drag to pan · scroll to zoom · hover for details · click to open", touchHint: "Drag to pan · pinch to zoom · tap an item to inspect it", relationTypes: "Relationship types", nodes: "Nodes", nodeLegend: "Size represents degree: the number of active relationships touching the concept. Dashed red border = deprecated concept.", concepts: "concepts", edges: "relationships", concept: "Concept", noRelations: "no visible relationships", relationType: "relationship type", relationTypesCount: "relationship types", identified: "identified on each line", error: "The map could not be drawn" },
+  es: { perspective: "Perspectiva", controls: "Controles del mapa", showControls: "Mostrar controles", hideControls: "Ocultar controles", showLegend: "Mostrar leyenda", hideLegend: "Ocultar leyenda", openConcept: "Abrir concepto", selected: "Elemento seleccionado", view: "Vista", zoomOut: "Alejar", zoomIn: "Acercar", fit: "Encajar", fitTitle: "Mostrar y encajar todo el mapa", redistribute: "Redistribuir", redistributeTitle: "Recalcular la posición de los nodos", focus: "Foco", search: "Buscar concepto", searchPlaceholder: "Buscar concepto…", hops: "Saltos", clearFocus: "Quitar foco", filters: "Filtros", area: "Área", allCatalog: "Todo el catálogo", labels: "Etiquetas", smart: "Inteligentes", all: "Todas", none: "Ninguna", minimumConnections: "Conexiones mín.", distribution: "Distribución", separation: "Separación", compact: "Compacta", balanced: "Equilibrada", wide: "Amplia", loading: "Calculando disposición…", hint: "Arrastra para recorrer · rueda para acercar · pasa el cursor para ver detalles · clic para abrir", touchHint: "Arrastra para recorrer · pellizca para acercar · toca un elemento para inspeccionarlo", relationTypes: "Tipos de relación", nodes: "Nodos", nodeLegend: "El tamaño representa el grado: cuántas relaciones vigentes tocan el concepto. Borde rojo discontinuo = concepto deprecado.", concepts: "conceptos", edges: "relaciones", concept: "Concepto", noRelations: "sin relaciones visibles", relationType: "tipo de relación", relationTypesCount: "tipos de relación", identified: "identificados sobre cada línea", error: "No se pudo dibujar el mapa" },
+  en: { perspective: "Perspective", controls: "Map controls", showControls: "Show controls", hideControls: "Hide controls", showLegend: "Show legend", hideLegend: "Hide legend", openConcept: "Open concept", selected: "Selected item", view: "View", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", fitTitle: "Show and fit the entire map", redistribute: "Rearrange", redistributeTitle: "Recalculate node positions", focus: "Focus", search: "Search concept", searchPlaceholder: "Search concept…", hops: "Hops", clearFocus: "Clear focus", filters: "Filters", area: "Area", allCatalog: "Entire catalog", labels: "Labels", smart: "Smart", all: "All", none: "None", minimumConnections: "Min. connections", distribution: "Layout", separation: "Spacing", compact: "Compact", balanced: "Balanced", wide: "Wide", loading: "Calculating layout…", hint: "Drag to pan · scroll to zoom · hover for details · click to open", touchHint: "Drag to pan · pinch to zoom · tap an item to inspect it", relationTypes: "Relationship types", nodes: "Nodes", nodeLegend: "Size represents degree: the number of active relationships touching the concept. Dashed red border = deprecated concept.", concepts: "concepts", edges: "relationships", concept: "Concept", noRelations: "no visible relationships", relationType: "relationship type", relationTypesCount: "relationship types", identified: "identified on each line", error: "The map could not be drawn" },
 } as const;
 
 const EN_RELATION_LABELS: Record<string, string> = {
@@ -209,6 +217,10 @@ function separationName(value: number, locale: Locale): string {
   return value < 34 ? copy.compact : value < 68 ? copy.balanced : copy.wide;
 }
 
+function isPerspective(value: unknown): value is GraphPerspective {
+  return typeof value === "string" && (GRAPH_PERSPECTIVES as readonly string[]).includes(value);
+}
+
 export function neighborhoodSlugs(graph: Graph, root: string, depth: number): ReadonlySet<string> {
   const adjacency = new Map<string, Set<string>>();
   for (const node of graph.nodes) adjacency.set(node.slug, new Set());
@@ -228,7 +240,7 @@ export function neighborhoodSlugs(graph: Graph, root: string, depth: number): Re
   return found;
 }
 
-export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
+export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspective: initialPerspective }: Props) {
   const { locale } = useI18n();
   const copy = MAP_COPY[locale];
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -241,15 +253,19 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
   const [minimumDegree, setMinimumDegree] = useState(0);
   const [area, setArea] = useState("");
   const [areaSlugs, setAreaSlugs] = useState<ReadonlySet<string> | null>(null);
-  const [search, setSearch] = useState("");
-  const [focusSlug, setFocusSlug] = useState<string | null>(null);
+  const [search, setSearch] = useState(focus ?? "");
+  const [focusSlug, setFocusSlug] = useState<string | null>(focus ?? null);
   const [focusDepth, setFocusDepth] = useState(1);
+  const [perspective, setPerspective] = useState<GraphPerspective>(
+    isPerspective(initialPerspective) ? initialPerspective : "all",
+  );
   const [tooltip, setTooltip] = useState<MapTooltip | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
   const separationRef = useRef(DEFAULT_SEPARATION);
   const hadAreaFilterRef = useRef(false);
+  const appliedInitialPerspective = useRef(false);
 
   useEffect(() => { separationRef.current = separation; }, [separation]);
 
@@ -628,6 +644,37 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
     if (cy !== null) fitAll(cy);
   }
 
+  /**
+   * La perspectiva de la URL se aplica en cuanto hay estilos: en el primer render
+   * el mapa de tipos puede estar todavia vacio, y sin esto un enlace con
+   * `?perspectiva=dependencias` abriria el mapa completo.
+   */
+  useEffect(() => {
+    if (appliedInitialPerspective.current || styles.size === 0 || perspective === "all") return;
+    appliedInitialPerspective.current = true;
+    const allowed = typesInPerspective(styles, perspective);
+    setHidden(new Set([...styles.keys()].filter((code) => !allowed.has(code))));
+  }, [styles, perspective]);
+
+  /**
+   * Con una perspectiva puesta, los conceptos que se quedan sin ninguna arista
+   * visible se ocultan.
+   *
+   * Sin esto, "Comparaciones" dejaria doscientos puntos sueltos y cuatro lineas: la
+   * nube que las perspectivas existen para evitar. Con la vista completa no aplica —
+   * ahi un concepto sin conectar es informacion, no ruido.
+   */
+  const connectedSlugs = useMemo(() => {
+    if (graph === null || perspective === "all") return null;
+    const slugs = new Set<string>();
+    for (const edge of graph.edges) {
+      if (hidden.has(edge.type)) continue;
+      slugs.add(edge.source);
+      slugs.add(edge.target);
+    }
+    return slugs;
+  }, [graph, hidden, perspective]);
+
   // Filtrado por tipo desde la leyenda. Se aplica sobre la instancia ya montada
   // en vez de recrearla, para no perder el layout ni el zoom del usuario.
   useEffect(() => {
@@ -643,7 +690,13 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
         const degree = node.data("degree") as number;
         const belongsToArea = areaSlugs === null || areaSlugs.has(node.id());
         const belongsToFocus = focusSlugs === null || focusSlugs.has(node.id());
-        node.style("display", degree < minimumDegree || !belongsToArea || !belongsToFocus ? "none" : "element");
+        const inPerspective = connectedSlugs === null || connectedSlugs.has(node.id());
+        node.style(
+          "display",
+          degree < minimumDegree || !belongsToArea || !belongsToFocus || !inPerspective
+            ? "none"
+            : "element",
+        );
         node.toggleClass("focus-root", focusSlug === node.id());
       });
       cy.edges().forEach((edge) => {
@@ -652,7 +705,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
         edge.style("display", hidden.has(type) || !inFocus ? "none" : "element");
       });
     });
-  }, [hidden, minimumDegree, areaSlugs, focusSlugs, focusSlug, graph]);
+  }, [hidden, minimumDegree, areaSlugs, focusSlugs, focusSlug, connectedSlugs, graph]);
 
   useEffect(() => {
     const cy = cyRef.current;
@@ -704,6 +757,27 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
     });
   }
 
+  /**
+   * Una perspectiva es un PREAJUSTE del filtro que ya existia, no un mecanismo
+   * nuevo: selecciona los tipos de su familia y oculta el resto. Con eso, la
+   * leyenda sigue funcionando encima (se puede quitar un tipo dentro de la
+   * perspectiva) y no hay dos caminos distintos por los que una arista pueda
+   * desaparecer.
+   *
+   * Se filtra en el cliente y no pidiendo otro grafo: la respuesta ya esta en
+   * memoria, asi que cambiar de perspectiva no pierde el contexto ni espera a la
+   * red — que es justo lo que se pedia de ellas.
+   */
+  function choosePerspective(next: GraphPerspective): void {
+    setPerspective(next);
+    if (next === "all") {
+      setHidden(new Set());
+      return;
+    }
+    const allowed = typesInPerspective(styles, next);
+    setHidden(new Set([...styles.keys()].filter((code) => !allowed.has(code))));
+  }
+
   if (error !== null) {
     return <ErrorNotice title={copy.error} cause={error} />;
   }
@@ -730,6 +804,27 @@ export function GraphMapView({ styles, domains, knowledgeSpace }: Props) {
               <datalist id="map-concepts">{graph.nodes.map((node) => <option key={node.slug} value={node.name}>{node.slug}</option>)}</datalist>
               <label><span>{copy.hops}</span><select value={focusDepth} onChange={(event) => setFocusDepth(Number(event.target.value))}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
               {focusSlug !== null && <button type="button" onClick={clearFocus}>{copy.clearFocus}</button>}
+            </div>
+            {/*
+              La perspectiva va con los filtros y antes que ellos porque es el
+              filtro mas grueso: elige QUE PREGUNTA se le hace al mapa, y las demas
+              opciones acotan la respuesta.
+            */}
+            <div className="map-control-group map-perspective-control" role="group" aria-label={copy.perspective}>
+              <span className="map-control-title">{copy.perspective}</span>
+              <div className="map-control-buttons">
+                {GRAPH_PERSPECTIVES.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={option === perspective}
+                    className={option === perspective ? "is-active" : undefined}
+                    onClick={() => choosePerspective(option)}
+                  >
+                    {perspectiveLabel(option, locale)}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="map-control-group map-filter-controls" role="group" aria-label={copy.filters}>
               <span className="map-control-title">{copy.filters}</span>

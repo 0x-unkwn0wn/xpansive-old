@@ -76,9 +76,17 @@ proposalsRouter.post(
           })();
 
     const rawRelationId = body["targetRelationId"];
+    const parsedPayload = body["payload"];
+    const contentLocale = kind === "edit_concept" && typeof parsedPayload === "object" && parsedPayload !== null
+      ? (parsedPayload as Record<string, unknown>)["locale"]
+      : "es";
+    if (contentLocale !== "es" && contentLocale !== "en") {
+      throw new BadRequestError('Las propuestas de edicion deben indicar payload.locale como "es" o "en".');
+    }
     const proposal = await createProposal(actor, {
       kind,
-      payload: body["payload"],
+      payload: parsedPayload,
+      contentLocale,
       targetSlug: optionalString(body, "targetSlug", { max: 120 }),
       targetPathSlug: optionalString(body, "targetPathSlug", { max: 120 }),
       targetRelationId:

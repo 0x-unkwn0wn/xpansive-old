@@ -76,6 +76,7 @@ interface ProposalRow {
   target_relation_id: string | null;
   target_path_id: string | null;
   base_version_id: string | null;
+  content_locale: "es" | "en";
 }
 
 function isRelationKind(kind: ProposalKind): boolean {
@@ -112,6 +113,7 @@ export async function mergeProposal(
           "target_relation_id",
           "target_path_id",
           "base_version_id",
+          "content_locale",
         ])
         .where("id", "=", proposalId)
         .forUpdate()

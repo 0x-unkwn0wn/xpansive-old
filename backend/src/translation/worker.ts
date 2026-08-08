@@ -6,16 +6,25 @@ import { closeDb, db } from "../db/client.js";
 import { resolveBody } from "../content/contentStore.js";
 import { isEntrypoint } from "../lib/entrypoint.js";
 import { errorFields, log } from "../lib/logger.js";
-import { glossaryTranslation } from "./glossary.js";
+import { glossaryTerms, glossaryTranslation } from "./glossary.js";
 import { translateWithContext, type TranslationField, type TranslationProvider } from "./translator.js";
 
 type Job = { id: string; target_type: "concept" | "learning_path"; target_version_id: string; source_locale: string; target_locale: string; attempts: number };
 
 const protectedPattern = /```[\s\S]*?```|`[^`\n]+`|https?:\/\/[^\s)]+|\[\[[a-z0-9-]+\]\]/gi;
 
-function protect(text: string): { text: string; values: string[] } {
+function escapeRegex(value: string): string { return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"); }
+
+function protect(text: string, terms: Array<{ source: string; target: string }> = []): { text: string; values: string[] } {
   const values: string[] = [];
-  return { text: text.replace(protectedPattern, (value) => { const token = `__PHOENIX_${values.length}__`; values.push(value); return token; }), values };
+  let protectedText = text.replace(protectedPattern, (value) => { const token = `__PHOENIX_${values.length}__`; values.push(value); return token; });
+  for (const term of terms) {
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(term.source)}(?![\\p{L}\\p{N}])`, "giu");
+    protectedText = protectedText.replace(pattern, () => {
+      const token = `__PHOENIX_${values.length}__`; values.push(term.target); return token;
+    });
+  }
+  return { text: protectedText, values };
 }
 
 function restore(text: string, values: string[]): string {
@@ -50,7 +59,7 @@ async function translate(text: string | null, source: string, target: string, me
   if (text === null || text.trim() === "") return text;
   const glossary = await glossaryTranslation(db, text, source, target);
   if (glossary !== undefined) return glossary;
-  const safe = protect(text);
+  const safe = protect(text, await glossaryTerms(db, text, source, target));
   const translated = await translateWithContext({
     text: safe.text, sourceLanguage: source, targetLanguage: target, ...metadata,
   }, libreTranslateProvider);
@@ -69,11 +78,30 @@ async function translateConcept(job: Job): Promise<void> {
     summary: await translate(row.summary, job.source_locale, job.target_locale, { entityType: "concept", field: "short_description" }),
     body: await translate(body, job.source_locale, job.target_locale, { entityType: "concept", field: "long_content" }),
   };
-  const existing = await db.selectFrom("concept_version_translation").select("manually_edited").where("concept_version_id", "=", row.id).where("locale", "=", job.target_locale).executeTakeFirst();
-  if (existing?.manually_edited) return;
-  await db.insertInto("concept_version_translation").values({ concept_version_id: row.id, locale: job.target_locale,
-    ...translated, status: "published", source_hash: hash(source), translated_by: "libretranslate", manually_edited: false })
-    .onConflict((oc) => oc.columns(["concept_version_id", "locale"]).doUpdateSet({ ...translated, status: "published", source_hash: hash(source), translated_by: "libretranslate", manually_edited: false, updated_at: new Date() })).execute();
+  await db.transaction().execute(async (trx) => {
+    const existing = await trx.selectFrom("concept_version_translation").selectAll()
+      .where("concept_version_id", "=", row.id).where("locale", "=", job.target_locale).forUpdate().executeTakeFirst();
+    const manual = new Set(existing?.manual_fields ?? []);
+    const values = {
+      name: manual.has("name") ? existing!.name : translated.name,
+      aliases: manual.has("aliases") ? existing!.aliases : translated.aliases,
+      summary: manual.has("summary") ? existing!.summary : translated.summary,
+      body: manual.has("body") ? existing!.body : translated.body,
+      status: manual.size > 0 ? existing!.status : "published" as const,
+      source_hash: manual.size > 0 ? existing!.source_hash : hash(source),
+      translated_by: manual.size > 0 ? existing!.translated_by : "libretranslate",
+      manually_edited: manual.size > 0,
+      manual_fields: [...manual],
+    };
+    if (existing) {
+      await trx.updateTable("concept_version_translation").set({ ...values, updated_at: new Date() })
+        .where("concept_version_id", "=", row.id).where("locale", "=", job.target_locale).execute();
+    } else {
+      // Si una correccion humana se inserta justo ahora, gana el conflicto.
+      await trx.insertInto("concept_version_translation").values({ concept_version_id: row.id, locale: job.target_locale, ...values })
+        .onConflict((oc) => oc.columns(["concept_version_id", "locale"]).doNothing()).execute();
+    }
+  });
 }
 
 async function backfillLabels(): Promise<void> {
@@ -102,16 +130,18 @@ async function translatePath(job: Job): Promise<void> {
   const translated = { title: (await translate(path.title, job.source_locale, job.target_locale, { entityType: "learning_path", field: "title", context: "Titulo breve de una ruta educativa tecnica", style: "natural, concise, technical" }))!, description: (await translate(path.description, job.source_locale, job.target_locale, { entityType: "learning_path", field: "short_description" }))!,
     prerequisites: await Promise.all(path.prerequisites.map(async (item) => (await translate(item, job.source_locale, job.target_locale, { entityType: "learning_path", field: "short_description" }))!)),
     learning_outcome: (await translate(path.learning_outcome, job.source_locale, job.target_locale, { entityType: "learning_path", field: "short_description" }))! };
-  const existing = await db.selectFrom("learning_path_version_translation").select("manually_edited").where("path_version_id", "=", path.id).where("locale", "=", job.target_locale).executeTakeFirst();
-  if (existing?.manually_edited) return;
   const translatedBlocks = await Promise.all(blocks.map(async (block) => ({ block_id: block.id, locale: job.target_locale,
     title: (await translate(block.title, job.source_locale, job.target_locale, { entityType: "learning_path_block", field: "title" }))!, intro: (await translate(block.intro, job.source_locale, job.target_locale, { entityType: "learning_path_block", field: "short_description" }))! })));
   const translatedUses = await Promise.all(uses.map(async (use) => ({ block_concept_id: use.id, locale: job.target_locale,
     context: (await translate(use.context, job.source_locale, job.target_locale, { entityType: "learning_path_relation", field: "relationship_label" }))! })));
   await db.transaction().execute(async (trx) => {
+    const existing = await trx.selectFrom("learning_path_version_translation").select("manually_edited")
+      .where("path_version_id", "=", path.id).where("locale", "=", job.target_locale).forUpdate().executeTakeFirst();
+    if (existing?.manually_edited) return;
     await trx.insertInto("learning_path_version_translation").values({ path_version_id: path.id, locale: job.target_locale, ...translated,
       status: "published", source_hash: hash(source), translated_by: "libretranslate", manually_edited: false })
-      .onConflict((oc) => oc.columns(["path_version_id", "locale"]).doUpdateSet({ ...translated, status: "published", source_hash: hash(source), translated_by: "libretranslate", manually_edited: false, updated_at: new Date() })).execute();
+      .onConflict((oc) => oc.columns(["path_version_id", "locale"]).doUpdateSet({ ...translated, status: "published", source_hash: hash(source), translated_by: "libretranslate", manually_edited: false, updated_at: new Date() })
+        .where("learning_path_version_translation.manually_edited", "=", false)).execute();
     if (translatedBlocks.length > 0) await trx.insertInto("learning_path_block_translation").values(translatedBlocks).onConflict((oc) => oc.columns(["block_id", "locale"]).doUpdateSet((eb) => ({ title: eb.ref("excluded.title"), intro: eb.ref("excluded.intro") }))).execute();
     if (translatedUses.length > 0) await trx.insertInto("learning_path_block_concept_translation").values(translatedUses).onConflict((oc) => oc.columns(["block_concept_id", "locale"]).doUpdateSet((eb) => ({ context: eb.ref("excluded.context") }))).execute();
   });

@@ -430,6 +430,56 @@ describe("merge de una edicion", () => {
   });
 });
 
+describe("edicion localizada", () => {
+  it("corrige EN sin modificar ES y conserva la marca manual", async () => {
+    const published = await publishConcept(fx, {
+      slug: "solicitud", name: "solicitud", summary: "Una solicitud.",
+    });
+    await db.insertInto("concept_version_translation").values({
+      concept_version_id: published.versionId, locale: "en", name: "petition",
+      aliases: [], summary: "A petition.", body: null, status: "published",
+      source_hash: "source-v1", translated_by: "machine", manually_edited: false,
+    }).execute();
+
+    const proposal = await createProposal(fx.users.otherAuthor, {
+      kind: "edit_concept", targetSlug: "solicitud", contentLocale: "en",
+      payload: { locale: "en", name: "request" },
+    });
+    expect(proposal.contentLocale).toBe("en");
+    await submitReview(proposal.id, fx.users.reviewer, { decision: "approve", comment: undefined });
+    await mergeProposal(proposal.id, fx.users.reviewer);
+
+    const spanish = await db.selectFrom("concept_version").select("name").where("id", "=", published.versionId).executeTakeFirstOrThrow();
+    const english = await db.selectFrom("concept_version_translation").select(["name", "status", "manually_edited", "manual_fields"])
+      .where("concept_version_id", "=", published.versionId).where("locale", "=", "en").executeTakeFirstOrThrow();
+    expect(spanish.name).toBe("solicitud");
+    expect(english).toMatchObject({ name: "request", status: "manual", manually_edited: true, manual_fields: ["name"] });
+    const memory = await db.selectFrom("translation_glossary").select("target_text")
+      .where("source_locale", "=", "es").where("target_locale", "=", "en")
+      .where("source_text", "=", "solicitud").executeTakeFirstOrThrow();
+    expect(memory.target_text).toBe("request");
+  });
+
+  it("conserva una traduccion manual como needs_review al cambiar ES", async () => {
+    const published = await publishConcept(fx, { slug: "cambio", name: "Solicitud", summary: "Original." });
+    await db.insertInto("concept_version_translation").values({
+      concept_version_id: published.versionId, locale: "en", name: "Change request",
+      aliases: [], summary: "Original.", body: null, status: "manual",
+      source_hash: "source-v1", translated_by: fx.users.author.id, manually_edited: true,
+      manual_fields: ["name"],
+    }).execute();
+    const proposal = await createProposal(fx.users.otherAuthor, {
+      kind: "edit_concept", targetSlug: "cambio", contentLocale: "es",
+      payload: { locale: "es", name: "Solicitud de contenido" },
+    });
+    await submitReview(proposal.id, fx.users.reviewer, { decision: "approve", comment: undefined });
+    const result = await mergeProposal(proposal.id, fx.users.reviewer);
+    const english = await db.selectFrom("concept_version_translation").select(["name", "status", "manually_edited", "manual_fields"])
+      .where("concept_version_id", "=", result.merged.toVersionId).where("locale", "=", "en").executeTakeFirstOrThrow();
+    expect(english).toMatchObject({ name: "Change request", status: "needs_review", manually_edited: true, manual_fields: ["name"] });
+  });
+});
+
 describe("merge de una deprecacion", () => {
   it("deja el head en una version deprecated, conservando el contenido", async () => {
     await publishConcept(fx, {

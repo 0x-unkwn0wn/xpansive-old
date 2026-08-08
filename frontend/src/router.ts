@@ -47,7 +47,12 @@ export type Route =
   /** El catalogo entero. Ya no hay un indice por dominio. */
   | { view: "index" }
   | { view: "not-found"; path: string }
-  | { view: "map" }
+  /**
+   * El mapa, opcionalmente ya enfocado en un concepto y con una perspectiva
+   * puesta. Van en la query y no en el path porque `/mapa` sigue siendo la URL
+   * canonica del mapa: el foco es un estado de la vista, no otra pagina.
+   */
+  | { view: "map"; focus?: string; perspective?: string }
   | { view: "proposals" }
   | { view: "proposal"; id: string }
   | { view: "users" }
@@ -195,7 +200,15 @@ export function parseUrl(url: string): Route {
 
   if (head === undefined) return { view: "index" };
 
-  if (head === "mapa") return { view: "map" };
+  if (head === "mapa") {
+    const focus = params.get("concepto");
+    const perspective = params.get("perspectiva");
+    return {
+      view: "map",
+      ...(focus !== null && focus !== "" ? { focus } : {}),
+      ...(perspective !== null && perspective !== "" ? { perspective } : {}),
+    };
+  }
   if (head === "perfil") return { view: "profile" };
   if (head === "areas" && parts[1] !== undefined) return { view: "area", domain: parts[1] };
 
@@ -275,8 +288,16 @@ export function hrefFor(route: Route): string {
       return "/conceptos";
     case "not-found":
       return route.path;
-    case "map":
-      return "/mapa";
+    case "map": {
+      const params = new URLSearchParams();
+      if (route.focus !== undefined) params.set("concepto", route.focus);
+      // "all" es el estado por defecto y no se escribe: una URL no deberia llevar
+      // parametros que no cambian nada.
+      if (route.perspective !== undefined && route.perspective !== "all") {
+        params.set("perspectiva", route.perspective);
+      }
+      return params.size === 0 ? "/mapa" : `/mapa?${params}`;
+    }
     case "proposals":
       return "/propuestas";
     case "proposal":

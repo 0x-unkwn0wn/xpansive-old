@@ -13,7 +13,13 @@
  */
 import type { Kysely } from "kysely";
 import { NotFoundError } from "../lib/errors.js";
-import type { Cardinality, Database, EntityStatus } from "../db/schema.js";
+import type {
+  Cardinality,
+  Database,
+  EntityStatus,
+  RelationSemanticDirection,
+  RelationSemanticGroup,
+} from "../db/schema.js";
 import type { SourceRef } from "./concepts.js";
 
 export interface RelationTypeRef {
@@ -25,6 +31,22 @@ export interface RelationTypeRef {
   isTransitive: boolean;
   allowCycles: boolean;
   cardinality: Cardinality;
+  /**
+   * Semantica del tipo (0028). Viaja al cliente porque es lo que le permite
+   * AGRUPAR las conexiones de una ficha y ofrecer perspectivas del mapa sin
+   * conocer el vocabulario: la interfaz pregunta "de que grupo es este tipo", no
+   * "es este tipo requires".
+   *
+   * Sin esto, cada componente tendria su propia tabla de codigos y la primera
+   * discrepancia entre dos de ellas seria invisible.
+   */
+  group: RelationSemanticGroup;
+  direction: RelationSemanticDirection;
+  weight: number;
+  inDependencies: boolean;
+  inLearning: boolean;
+  inSimilarity: boolean;
+  displayPriority: number;
 }
 
 export interface ConceptEndpoint {
@@ -71,6 +93,13 @@ const TYPE_COLUMNS = [
   "rt.is_transitive as isTransitive",
   "rt.allow_cycles as allowCycles",
   "rt.cardinality as cardinality",
+  "rt.semantic_group as group",
+  "rt.semantic_direction as direction",
+  "rt.traversal_weight as weight",
+  "rt.in_dependencies as inDependencies",
+  "rt.in_learning as inLearning",
+  "rt.in_similarity as inSimilarity",
+  "rt.display_priority as displayPriority",
 ] as const;
 
 function relationTypes(db: Kysely<Database>) {

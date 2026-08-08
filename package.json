@@ -45,7 +45,8 @@
     "lint:fix": "eslint . --fix",
     "test": "npm run test --workspace backend -- && npm run test --workspace frontend --",
     "test:web": "npm run test --workspace frontend --",
-    "check": "npm run contract:check && npm run lint && npm run typecheck && npm test"
+    "i18n:check": "npm run test:i18n --workspace frontend --",
+    "check": "npm run contract:check && npm run lint && npm run typecheck && npm run i18n:check && npm test"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

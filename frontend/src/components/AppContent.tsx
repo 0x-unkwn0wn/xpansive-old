@@ -42,7 +42,9 @@ export function AppContent(props: Props) {
   const { route, styles, user, bootError } = props;
   if (bootError !== null) return <ErrorNotice title="Sin conexion con la API" cause={bootError} />;
   if (route.view === "map") {
-    return <Suspense fallback={<p className="loading">Cargando el mapa…</p>}><GraphMapView styles={styles} domains={props.domains} knowledgeSpace={props.knowledgeSpace} /></Suspense>;
+    // El foco y la perspectiva viajan en la query del mapa: es como una ficha manda
+    // al lector al grafo completo sin que tenga que buscar su nodo.
+    return <Suspense fallback={<p className="loading">Cargando el mapa…</p>}><GraphMapView styles={styles} domains={props.domains} knowledgeSpace={props.knowledgeSpace} focus={route.focus} perspective={route.perspective} /></Suspense>;
   }
 
   const canEdit = user != null;

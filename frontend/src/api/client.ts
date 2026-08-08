@@ -12,6 +12,10 @@
  */
 import type {
   ConceptDetail,
+  ConceptInsight,
+  DerivedPaths,
+  GraphPerspective,
+  RouteInsight,
   MergeOutcome,
   Proposal,
   ProposalKind,
@@ -279,6 +283,34 @@ export const api = {
   },
 
   concept: (slug: string) => get<ConceptDetail>(`/concepts/${slug}`),
+
+  /**
+   * Analisis derivado de un concepto: prerrequisitos, dependencias, afinidad,
+   * distancia al fundamento y sitio en el mapa.
+   *
+   * Es UNA peticion para las siete secciones porque el servidor las calcula todas
+   * sobre el mismo recorrido. Nada de lo que devuelve esta guardado en una columna.
+   */
+  conceptInsight: (slug: string, perspective?: GraphPerspective) => {
+    const query = perspective !== undefined && perspective !== "all"
+      ? `?perspective=${perspective}`
+      : "";
+    return get<ConceptInsight>(`/concepts/${slug}/insight${query}`);
+  },
+
+  /** Analisis derivado de una ruta. `null` si la ruta existe y aun no tiene bloques. */
+  routeInsight: (slug: string) => get<RouteInsight | null>(`/routes/${slug}/insight`),
+
+  /**
+   * Caminos DERIVADOS entre dos conceptos. No son rutas de aprendizaje: las rutas
+   * las escribe una persona y pasan por revision.
+   */
+  graphPaths: (from: string, to: string, options: { maxPaths?: number; maxDepth?: number } = {}) => {
+    const params = new URLSearchParams({ from, to });
+    if (options.maxPaths !== undefined) params.set("maxPaths", String(options.maxPaths));
+    if (options.maxDepth !== undefined) params.set("maxDepth", String(options.maxDepth));
+    return get<DerivedPaths>(`/graph/paths?${params}`);
+  },
 
   correctConceptTranslation: (slug: string, locale: "en", name: string) =>
     request<{ name: string; locale: string; status: "manual" }>("PATCH", `/concepts/${slug}/translations/${locale}`, { name }),

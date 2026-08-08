@@ -29,6 +29,7 @@ import {
   type RelationTriple,
 } from "../router.js";
 import { KIND_LABEL } from "../proposalLabels.js";
+import { useI18n } from "../i18n.js";
 
 interface Props {
   kind: ProposeKind;
@@ -77,6 +78,7 @@ const TITLE: Record<ProposeKind, string> = {
 };
 
 export function ProposeView({ kind, slug, triple, actingUser }: Props) {
+  const { locale: editingLocale } = useI18n();
   const [form, setForm] = useState<FormState>(EMPTY);
   const [kinds, setKinds] = useState<ConceptKind[]>([]);
   const [types, setTypes] = useState<RelationType[]>([]);
@@ -208,10 +210,10 @@ export function ProposeView({ kind, slug, triple, actingUser }: Props) {
 
     // Edicion: solo lo que difiere de la version vigente. Mandar campos sin
     // cambios haria que el motor rechazara la propuesta por no cambiar nada.
-    const payload: Record<string, unknown> = {};
+    const payload: Record<string, unknown> = { locale: editingLocale };
     if (current !== null) {
       if (form.name.trim() !== current.name) payload["name"] = form.name.trim();
-      if (form.conceptKind !== (current.kind?.code ?? "")) {
+      if (editingLocale === "es" && form.conceptKind !== (current.kind?.code ?? "")) {
         payload["kind"] = form.conceptKind;
       }
       if (form.summary.trim() !== (current.summary ?? "")) {
@@ -223,7 +225,7 @@ export function ProposeView({ kind, slug, triple, actingUser }: Props) {
         payload["aliases"] = aliases;
       }
     }
-    if (evidence.length > 0) payload["evidence"] = evidence;
+    if (editingLocale === "es" && evidence.length > 0) payload["evidence"] = evidence;
 
     return { kind: "edit_concept", targetSlug: slug ?? "", payload };
   }
@@ -279,7 +281,9 @@ export function ProposeView({ kind, slug, triple, actingUser }: Props) {
         <span>{KIND_LABEL[kind]}</span>
       </div>
 
-      <h1 className="article-title">{TITLE[kind]}</h1>
+      <h1 className="article-title">
+        {TITLE[kind]}{kind === "edit_concept" ? ` · ${editingLocale === "en" ? "English" : "Español"}` : ""}
+      </h1>
       <p className="article-aliases">
         <span>propone {actingUser.username}</span>
         <span>se validará al enviarla</span>

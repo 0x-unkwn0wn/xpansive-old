@@ -10,8 +10,14 @@
  */
 import { useEffect, useState } from "react";
 import { api, ApiError, asApiError } from "../api/client.js";
-import type { LearningPathBlock, LearningPathBlockConcept, LearningPathDetail } from "../api/types.js";
+import type {
+  LearningPathBlock,
+  LearningPathBlockConcept,
+  LearningPathDetail,
+  RouteInsight,
+} from "../api/types.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
+import { RouteDerived } from "../components/RouteDerived.js";
 import { hrefFor } from "../router.js";
 
 interface Props {
@@ -117,6 +123,7 @@ function Block({
 
 export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
   const [route, setRoute] = useState<LearningPathDetail | null>(null);
+  const [insight, setInsight] = useState<RouteInsight | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
   useEffect(() => {
@@ -133,6 +140,26 @@ export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
         if (!cancelled) setError(asApiError(cause));
       });
 
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
+
+  /*
+   * El analisis va aparte y falla en silencio, igual que en la ficha: la ruta la
+   * escribio una persona y tiene que leerse aunque el grafo no conteste.
+   */
+  useEffect(() => {
+    let cancelled = false;
+    setInsight(null);
+    api
+      .routeInsight(slug)
+      .then((item) => {
+        if (!cancelled) setInsight(item);
+      })
+      .catch(() => {
+        if (!cancelled) setInsight(null);
+      });
     return () => {
       cancelled = true;
     };
@@ -192,6 +219,13 @@ export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
           ))}
         </ol>
       )}
+
+      {/*
+        Debajo de los bloques y no arriba: primero se lee lo que alguien escribio y
+        despues lo que el grafo anade. Invertirlo pondria la voz derivada delante de
+        la editorial.
+      */}
+      {insight !== null && <RouteDerived insight={insight} />}
     </article>
   );
 }

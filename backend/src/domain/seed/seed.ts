@@ -190,6 +190,11 @@ export async function seed(): Promise<SeedResult> {
     // Dos pasadas: primero sin inversa, luego se enlazan. El trigger
     // check_inverse_consistency exige que el enlace sea mutuo, y no puede serlo
     // mientras la otra fila no exista.
+    //
+    // El `ON CONFLICT` no es cautela generica: la migracion 0028 declara
+    // `equivalent_to` para que las bases ya sembradas tambien la tengan, asi que
+    // en una instalacion nueva ese tipo YA existe cuando llega el seed. Se
+    // reescribe con lo declarado aqui, que es la fuente del vocabulario.
     const typeRows = await trx
       .insertInto("relation_type")
       .values(
@@ -201,6 +206,29 @@ export async function seed(): Promise<SeedResult> {
           is_transitive: t.isTransitive ?? false,
           allow_cycles: t.allowCycles ?? false,
           cardinality: t.cardinality ?? "many-to-many",
+          semantic_group: t.group ?? "other",
+          semantic_direction: t.direction ?? "neutral",
+          traversal_weight: t.weight ?? 0.5,
+          in_dependencies: t.inDependencies ?? false,
+          in_learning: t.inLearning ?? false,
+          in_similarity: t.inSimilarity ?? true,
+          display_priority: t.displayPriority ?? 50,
+        })),
+      )
+      .onConflict((oc) =>
+        oc.column("code").doUpdateSet((eb) => ({
+          label: eb.ref("excluded.label"),
+          is_symmetric: eb.ref("excluded.is_symmetric"),
+          is_transitive: eb.ref("excluded.is_transitive"),
+          allow_cycles: eb.ref("excluded.allow_cycles"),
+          cardinality: eb.ref("excluded.cardinality"),
+          semantic_group: eb.ref("excluded.semantic_group"),
+          semantic_direction: eb.ref("excluded.semantic_direction"),
+          traversal_weight: eb.ref("excluded.traversal_weight"),
+          in_dependencies: eb.ref("excluded.in_dependencies"),
+          in_learning: eb.ref("excluded.in_learning"),
+          in_similarity: eb.ref("excluded.in_similarity"),
+          display_priority: eb.ref("excluded.display_priority"),
         })),
       )
       .returning(["id", "code"])

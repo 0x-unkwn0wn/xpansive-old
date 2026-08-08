@@ -109,9 +109,40 @@ export interface UserSessionTable {
 }
 
 /**
+ * Como se agrupa un tipo de relacion en la interfaz (0028). No es decoracion: es
+ * lo que permite que una ficha muestre "Arquitectura" y "Dependencias" en vez de
+ * dieciocho verbos en fila.
+ */
+export type RelationSemanticGroup =
+  | "architecture"
+  | "dependency"
+  | "effect"
+  | "comparison"
+  | "sequence"
+  | "equivalence"
+  | "other";
+
+/**
+ * Hacia donde apunta la PROFUNDIDAD de la afirmacion, no la arista.
+ *
+ * `forward` = el origen se apoya en el destino ("docker runs_on kernel").
+ * `backward` = al reves, que es lo que dicen las inversas ("kernel hosts docker").
+ * `peer` = ninguno es mas fundamental (los simetricos).
+ *
+ * Es la columna que hace correcto el recorrido: solo se materializa una direccion
+ * de cada par, asi que sin ella habria que deducirla del sufijo del codigo.
+ */
+export type RelationSemanticDirection = "forward" | "backward" | "peer" | "neutral";
+
+/**
  * Vocabulario de aristas. Desde la 0014 no hay tipos propios de un dominio: una
  * arista une dos conceptos globales, asi que un tipo que solo valiera "dentro de
  * cs" no tendria donde aplicarse.
+ *
+ * Desde la 0028 cada tipo declara ademas su semantica (grupo, direccion, peso y
+ * en que analisis participa). Vive aqui y no en el codigo del motor porque el
+ * motor no debe conocer el vocabulario, y porque no es derivable del grafo: es
+ * una decision editorial sobre lo que significa cada verbo.
  */
 export interface RelationTypeTable {
   id: Generated<string>;
@@ -122,6 +153,18 @@ export interface RelationTypeTable {
   is_transitive: Generated<boolean>;
   allow_cycles: Generated<boolean>;
   cardinality: Generated<Cardinality>;
+  semantic_group: Generated<RelationSemanticGroup>;
+  semantic_direction: Generated<RelationSemanticDirection>;
+  /** Peso en distancias y afinidad, en (0, 1]. */
+  traversal_weight: Generated<number>;
+  /** Afirma una dependencia tecnica/estructural. */
+  in_dependencies: Generated<boolean>;
+  /** Debe ordenar el aprendizaje: prerrequisitos y progresion. */
+  in_learning: Generated<boolean>;
+  /** Cuenta al medir afinidad entre conceptos. */
+  in_similarity: Generated<boolean>;
+  /** Orden de importancia visual; menor va antes. */
+  display_priority: Generated<number>;
 }
 
 /** Clasificacion de conceptos. Global desde la 0014, por el mismo motivo. */
@@ -227,6 +270,7 @@ export interface ConceptVersionTranslationTable {
   concept_version_id: string; locale: string; name: string; aliases: string[];
   summary: string | null; body: string | null; status: TranslationStatus;
   source_hash: string; translated_by: string; manually_edited: boolean;
+  manual_fields: Generated<string[]>;
   created_at: Generated<Timestamp>; updated_at: Timestamp;
 }
 
@@ -289,6 +333,7 @@ export interface LearningPathVersionTranslationTable {
   path_version_id: string; locale: string; title: string; description: string;
   prerequisites: string[]; learning_outcome: string; status: TranslationStatus;
   source_hash: string; translated_by: string; manually_edited: boolean;
+  manual_fields: Generated<string[]>;
   created_at: Generated<Timestamp>; updated_at: Timestamp;
 }
 export interface LearningPathBlockTranslationTable { block_id: string; locale: string; title: string; intro: string; }
@@ -311,6 +356,8 @@ export interface ProposalTable {
   target_relation_id: string | null;
   target_path_id: string | null;
   base_version_id: string | null;
+  /** Locale de contenido que la propuesta modifica; independiente de la UI. */
+  content_locale: Generated<"es" | "en">;
   status: Generated<ProposalStatus>;
   validation_report: unknown | null;
   created_at: Generated<Timestamp>;

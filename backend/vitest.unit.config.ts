@@ -8,6 +8,11 @@ export default defineConfig({
       "test/loginRateLimit.test.ts",
       "test/observability.test.ts",
       "test/translation.test.ts",
+      // El analisis del grafo opera sobre un snapshot en memoria, asi que sus
+      // tests no necesitan Postgres. Corren igual en `npm test` (la config
+      // principal los incluye) y ademas aqui, donde son instantaneos.
+      "test/graphTraversal.test.ts",
+      "test/graphMetrics.test.ts",
     ],
   },
 });

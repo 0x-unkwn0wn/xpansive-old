@@ -13,12 +13,9 @@
  */
 import type { AdjacentRelation } from "../api/types.js";
 import { hrefFor } from "../router.js";
+import { relationVerb } from "../relationSemantics.js";
 import { styleFor, type RelationStyleMap } from "../relationStyle.js";
 import { useI18n } from "../i18n.js";
-
-const ENGLISH_RELATIONS: Record<string, [string, string]> = {
-  alternative_to: ["is an alternative to", "is an alternative to"], compares_with: ["compares with", "compares with"], encapsulated_by: ["is encapsulated by", "encapsulates"], encapsulates: ["encapsulates", "is encapsulated by"], exposed_by: ["is exposed by", "exposes"], exposes: ["exposes", "is exposed by"], hosts: ["hosts", "is hosted by"], implements: ["implements", "is implemented by"], part_of: ["is part of", "contains"], preceded_by: ["is preceded by", "precedes"], produced_by: ["is produced by", "produces"], produces: ["produces", "is produced by"], required_by: ["is required by", "requires"], requires: ["requires", "is required by"], runs_on: ["runs on", "runs"], secured_by: ["is secured by", "secures"], secures: ["secures", "is secured by"], succeeds: ["succeeds", "is succeeded by"], uses: ["uses", "is used by"],
-};
 
 interface Props {
   relation: AdjacentRelation;
@@ -34,13 +31,10 @@ export function Connection({ relation, styles }: Props) {
   // el slug y componer bien el enlace. Con un solo catalogo no hay cruce que
   // senalar: el slug identifica al otro extremo y punto.
 
-  // Al mirar una arista entrante, el verbo correcto es el del tipo inverso.
-  // Si el tipo no declara inversa, se marca la direccion con un prefijo en vez
-  // de mentir con el verbo directo.
-  const english = ENGLISH_RELATIONS[relation.type.code];
-  const verb = locale === "en" && english !== undefined
-    ? english[outgoing ? 0 : 1]
-    : outgoing ? style.label : (style.inverseLabel ?? `← ${style.label}`);
+  // Al mirar una arista entrante, el verbo correcto es el del tipo inverso. La
+  // resolucion vive en relationSemantics porque la frase derivada de la ficha
+  // necesita exactamente el mismo verbo, y dos copias acabarian discrepando.
+  const verb = relationVerb(style, outgoing, locale);
 
   const markerId = `arrow-${style.code}-${outgoing ? "out" : "in"}`;
 

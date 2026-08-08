@@ -265,6 +265,7 @@ const proposal = {
     targetRelationId: { type: "string", format: "uuid", nullable: true },
     targetPathId: { type: "string", format: "uuid", nullable: true },
     baseVersionId: { type: "string", format: "uuid", nullable: true },
+    contentLocale: { type: "string", enum: ["es", "en"], description: "Locale de contenido editado; independiente del locale de interfaz." },
     versionState: {
       type: "object",
       required: ["baseVersionId", "baseVersionNum", "currentVersionId", "currentVersionNum", "isStale"],
@@ -313,6 +314,355 @@ const proposal = {
     canEditPayload: { type: "boolean" },
     canRebase: { type: "boolean" },
     createdAt: { type: "string", format: "date-time" },
+  },
+} as const;
+
+const relationType = {
+  type: "object",
+  description:
+    "Un tipo de relacion con su politica y su SEMANTICA (0028). La semantica vive " +
+    "en la fila y no en el codigo del cliente: es lo que permite agrupar las " +
+    "conexiones de una ficha y filtrar el mapa por perspectiva sin que ningun " +
+    "componente tenga su propia tabla de codigos.",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    code: { type: "string" },
+    label: { type: "string" },
+    inverseCode: { type: ["string", "null"] },
+    isSymmetric: { type: "boolean" },
+    isTransitive: { type: "boolean" },
+    allowCycles: { type: "boolean" },
+    cardinality: { type: "string", enum: ["one-to-one", "one-to-many", "many-to-many"] },
+    group: {
+      type: "string",
+      enum: [
+        "architecture", "dependency", "effect",
+        "comparison", "sequence", "equivalence", "other",
+      ],
+      description: "Como se agrupa en la interfaz.",
+    },
+    direction: {
+      type: "string",
+      enum: ["forward", "backward", "peer", "neutral"],
+      description:
+        "Hacia donde apunta la PROFUNDIDAD, no la arista. forward = el origen se " +
+        "apoya en el destino; backward lo dice al reves (es lo que hacen las " +
+        "inversas); peer = ninguno es mas fundamental. Solo se materializa una " +
+        "direccion de cada par, asi que recorrer dependencias exige seguir las " +
+        "forward hacia adelante y las backward hacia atras.",
+    },
+    weight: { type: "number", description: "Peso en distancias y afinidad, en (0, 1]." },
+    inDependencies: { type: "boolean" },
+    inLearning: { type: "boolean" },
+    inSimilarity: { type: "boolean" },
+    displayPriority: { type: "integer", description: "Menor va antes." },
+  },
+} as const;
+
+const conceptRef = {
+  type: "object",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    slug: { type: "string" },
+    name: { type: "string" },
+    kind: { type: ["string", "null"] },
+    status: { type: "string", enum: ["published", "deprecated"] },
+  },
+} as const;
+
+const reachedConcept = {
+  type: "object",
+  properties: {
+    concept: conceptRef,
+    depth: { type: "integer", description: "Saltos desde el concepto consultado; 1 = directo." },
+    via: { type: "array", items: { type: "string" }, description: "Tipos por los que se llego." },
+    weight: { type: "number" },
+  },
+} as const;
+
+/**
+ * El arbol de dependencias es recursivo y OpenAPI necesita un `$ref` para
+ * expresarlo. Se declara como schema con nombre por eso, no por reutilizacion.
+ */
+const dependencyNode = {
+  type: "object",
+  properties: {
+    concept: conceptRef,
+    via: { type: "string" },
+    children: { type: "array", items: { $ref: "#/components/schemas/DependencyNode" } },
+  },
+} as const;
+
+const conceptInsight = {
+  type: "object",
+  description:
+    "Analisis DERIVADO de un concepto. Nada de esto esta guardado: se calcula en " +
+    "cada peticion sobre el grafo publicado, asi que no puede desincronizarse. Lo " +
+    "que no incluye son las aristas del concepto ni sus usos en rutas, que ya " +
+    "vienen en GET /concepts/{slug}: mandarlos dos veces seria pedir que las dos " +
+    "copias discrepen.",
+  properties: {
+    revision: {
+      type: "string",
+      description:
+        "Huella del grafo con el que se calculo. Cambia en cuanto cambia el grafo, " +
+        "y es la clave con la que el servidor cachea el snapshot en memoria.",
+    },
+    concept: conceptRef,
+    placement: {
+      type: "object",
+      description:
+        "Donde vive el concepto en la estructura real: espacio -> área -> ruta. La " +
+        "ubicacion principal es el área que mas lo estudia; las demas se listan al " +
+        "lado, porque desde la 0014 un concepto no pertenece a ninguna.",
+      properties: {
+        space: { type: "object", properties: { code: { type: "string" }, name: { type: "string" } } },
+        primaryDomain: {
+          type: ["object", "null"],
+          properties: {
+            code: { type: "string" },
+            name: { type: "string" },
+            routeCount: { type: "integer" },
+          },
+        },
+        domains: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              code: { type: "string" },
+              name: { type: "string" },
+              routeCount: { type: "integer" },
+              blockCount: { type: "integer" },
+            },
+          },
+        },
+        routeCount: { type: "integer" },
+        blockCount: { type: "integer" },
+        publishedRouteCount: { type: "integer" },
+      },
+    },
+    foundation: {
+      type: "object",
+      description:
+        "Distancia al fundamento, en SALTOS de dependencia. Un fundamento es un " +
+        "concepto que no depende de nada y sobre el que si se apoya algo: se deduce " +
+        "de la forma del grafo, no hay columna que lo marque. `level` es null " +
+        "cuando el concepto no alcanza ninguno (todavia sin conectar).",
+      properties: {
+        level: { type: ["integer", "null"] },
+        isFoundation: { type: "boolean" },
+        nearest: { oneOf: [conceptRef, { type: "null" }] },
+        reachable: { type: "integer" },
+      },
+    },
+    structure: {
+      type: "object",
+      description:
+        "Importancia estructural. `role` es la unica parte pensada para ensenar: " +
+        "los numeros existen para ordenar y para responder internamente que " +
+        "conceptos son centrales o unen áreas.",
+      properties: {
+        role: {
+          type: "string",
+          enum: ["foundational", "connector", "hub", "specialized", "peripheral"],
+        },
+        degree: { type: "integer" },
+        dependentReach: { type: "integer" },
+        betweenness: { type: "number" },
+        closeness: { type: "number" },
+        pagerank: { type: "number" },
+        domainSpread: { type: "integer" },
+        rank: { type: "integer" },
+        totalConcepts: { type: "integer" },
+      },
+    },
+    prerequisites: {
+      type: "object",
+      description:
+        "Que hay que saber antes. Pedagogico y transitivo: recorre los tipos que " +
+        "declaran `inLearning`, evita ciclos y limita profundidad.",
+      properties: {
+        items: { type: "array", items: reachedConcept },
+        total: { type: "integer" },
+        maxDepth: { type: "integer" },
+        sameAsDependencies: {
+          type: "boolean",
+          description:
+            "Los prerrequisitos coinciden con las dependencias directas. La " +
+            "interfaz debe pintar UNO de los dos bloques: dos secciones identicas " +
+            "con titulos distintos no informan de dos cosas. La decision la toma " +
+            "el servidor para que no discrepe entre clientes.",
+        },
+      },
+    },
+    dependencies: {
+      type: "object",
+      description:
+        "De que depende tecnicamente, en arbol y directo. Un concepto aparece una " +
+        "sola vez en todo el arbol.",
+      properties: {
+        tree: { type: "array", items: { $ref: "#/components/schemas/DependencyNode" } },
+        directCount: { type: "integer" },
+        totalCount: { type: "integer" },
+      },
+    },
+    dependents: {
+      type: "object",
+      description: "Que se apoya en esto: la vista inversa, y la medida de su impacto.",
+      properties: {
+        items: { type: "array", items: reachedConcept },
+        total: { type: "integer" },
+        directCount: { type: "integer" },
+      },
+    },
+    related: {
+      type: "array",
+      description:
+        "Afinidad estructural: NO es 'tiene una arista con esto'. Compone distancia, " +
+        "vecinos comunes, tipos compartidos y coincidencia en rutas y bloques. " +
+        "`score` ordena y no se ensena como porcentaje: ninguno de los factores " +
+        "respalda esa precision.",
+      items: {
+        type: "object",
+        properties: {
+          concept: conceptRef,
+          score: { type: "number" },
+          factors: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { factor: { type: "string" }, score: { type: "number" } },
+            },
+          },
+        },
+      },
+    },
+    equivalents: {
+      type: "array",
+      description:
+        "Conceptos declarados equivalentes con el tipo `equivalent_to`. Es editorial " +
+        "y pasa por revision: nadie la infiere. Distinta de 'es alternativa a' " +
+        "(dos cosas entre las que se elige) y de `aliases` (otros nombres del mismo).",
+      items: conceptRef,
+    },
+    neighborhood: {
+      type: "object",
+      description:
+        "Vecindad acotada para el mini-grafo de la ficha: pocos vecinos, variedad " +
+        "de tipos y lo que sobra contado en `hiddenNeighbors` en vez de escondido.",
+      properties: {
+        nodes: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              slug: { type: "string" },
+              name: { type: "string" },
+              kind: { type: ["string", "null"] },
+              status: { type: "string" },
+              degree: { type: "integer" },
+              hop: { type: "integer" },
+            },
+          },
+        },
+        edges: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", format: "uuid" },
+              sourceSlug: { type: "string" },
+              targetSlug: { type: "string" },
+              type: { type: "string" },
+              label: { type: "string" },
+              emphasis: { type: "string", enum: ["primary", "secondary"] },
+            },
+          },
+        },
+        totalNeighbors: { type: "integer" },
+        hiddenNeighbors: { type: "integer" },
+      },
+    },
+  },
+} as const;
+
+const routeInsight = {
+  type: "object",
+  description:
+    "Analisis derivado de una ruta. COMPLEMENTA la estructura editorial: no la " +
+    "reordena, no le anade conceptos y no sustituye lo que decidio una persona. " +
+    "Responde null si la ruta existe pero no tiene bloques.",
+  properties: {
+    revision: { type: "string" },
+    route: {
+      type: "object",
+      properties: {
+        id: { type: "string", format: "uuid" },
+        slug: { type: "string" },
+        title: { type: "string" },
+      },
+    },
+    placement: {
+      type: "object",
+      properties: {
+        space: { type: "object", properties: { code: { type: "string" }, name: { type: "string" } } },
+        domain: { type: "object", properties: { code: { type: "string" }, name: { type: "string" } } },
+      },
+    },
+    coreConcepts: {
+      type: "array",
+      description: "Los que sostienen la ruta: mas conectados con el resto de SU ruta.",
+      items: {
+        type: "object",
+        properties: {
+          concept: conceptRef,
+          internalDegree: { type: "integer" },
+          role: { type: "string" },
+          blocks: { type: "array", items: { type: "integer" } },
+        },
+      },
+    },
+    missingPrerequisites: {
+      type: "array",
+      description: "Lo que la ruta da por sabido y no abre en ningun bloque.",
+      items: {
+        type: "object",
+        properties: { concept: conceptRef, neededBy: { type: "array", items: conceptRef } },
+      },
+    },
+    nextConcepts: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { concept: conceptRef, buildsOn: { type: "array", items: conceptRef } },
+      },
+    },
+    relatedRoutes: {
+      type: "array",
+      description: "Otras rutas EDITORIALES que comparten conceptos con esta.",
+      items: {
+        type: "object",
+        properties: {
+          slug: { type: "string" },
+          title: { type: "string" },
+          status: { type: "string", enum: ["draft", "published"] },
+          domain: { type: "object", properties: { code: { type: "string" }, name: { type: "string" } } },
+          sharedConcepts: { type: "integer" },
+        },
+      },
+    },
+    coverage: {
+      type: "object",
+      properties: {
+        concepts: { type: "integer" },
+        internalEdges: { type: "integer" },
+        outboundEdges: { type: "integer" },
+        catalogConcepts: { type: "integer" },
+        share: { type: "number" },
+        foundations: { type: "integer" },
+      },
+    },
   },
 } as const;
 
@@ -393,6 +743,13 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       { name: "catalogo", description: "Dominios, tipos, clasificaciones y reglas." },
       { name: "conceptos", description: "Lectura del grafo de conceptos." },
       { name: "relaciones", description: "Lectura del grafo de aristas y del mapa." },
+      {
+        name: "analisis",
+        description:
+          "Lo que el grafo deja deducir: prerrequisitos, dependencias, afinidad, " +
+          "distancia al fundamento, caminos y centralidad. Todo calculado, nada " +
+          "guardado.",
+      },
       { name: "rutas", description: "Guia editorial de lectura sobre el grafo." },
       { name: "propuestas", description: "Flujo de cambio y revision." },
     ],
@@ -442,6 +799,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         ValidationReport: validationReport,
         ConceptSummary: conceptSummary,
         RelationSummary: relationSummary,
+        RelationType: relationType,
+        ConceptRef: conceptRef,
+        DependencyNode: dependencyNode,
+        ConceptInsight: conceptInsight,
+        RouteInsight: routeInsight,
         LearningPathSummary: learningPathSummary,
         LearningPathDetail: learningPathDetail,
         Proposal: proposal,
@@ -821,9 +1183,20 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             "Incluye cardinalidad, simetria, transitividad y si admite ciclos. " +
             "Esa politica no es decorativa: la aplican las reglas de validacion " +
             "al proponer una relacion de ese tipo, y el frontend la usa para " +
-            "dibujar cada arista con un trazo distinto.",
+            "dibujar cada arista con un trazo distinto.\n\n" +
+            "Desde la 0028 incluye tambien la SEMANTICA del tipo (grupo, direccion, " +
+            "peso y en que analisis participa). Es lo que permite que la interfaz " +
+            "agrupe las conexiones y ofrezca perspectivas del mapa sin tener su " +
+            "propia tabla de codigos: pregunta de que grupo es un tipo, no si es " +
+            "`requires`.",
           responses: responses({
-            "200": jsonResponse("Tipos de relacion.", { type: "object" }),
+            "200": jsonResponse("Tipos de relacion.", {
+              type: "object",
+              required: ["items"],
+              properties: {
+                items: { type: "array", items: { $ref: "#/components/schemas/RelationType" } },
+              },
+            }),
           }),
         },
       },
@@ -906,6 +1279,21 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             "200": jsonResponse("Concepto.", conceptSummary),
             "404": errorResponses["404"],
           }),
+        },
+      },
+      "/concepts/{slug}/translations/{locale}": {
+        patch: {
+          tags: ["conceptos"], security: [{ session: [] }],
+          summary: "Corrige una traduccion sin modificar el contenido canonico.",
+          parameters: [
+            { name: "slug", in: "path", required: true, schema: { type: "string" } },
+            { name: "locale", in: "path", required: true, schema: { type: "string", enum: ["en"] } },
+          ],
+          requestBody: { required: true, content: { "application/json": { schema: {
+            type: "object", required: ["name"], additionalProperties: false,
+            properties: { name: { type: "string", minLength: 1, maxLength: 200 } },
+          } } } },
+          responses: responses({ "200": jsonResponse("Traduccion manual guardada.", { type: "object" }), "400": errorResponses["400"], "401": errorResponses["401"], "403": errorResponses["403"], "404": errorResponses["404"] }),
         },
       },
       "/concepts/{slug}/versions": {
@@ -998,6 +1386,168 @@ export function buildOpenApiDocument(): Record<string, unknown> {
                 },
               },
             }),
+          }),
+        },
+      },
+      "/concepts/{slug}/insight": {
+        get: {
+          tags: ["analisis"],
+          summary: "Analisis derivado del concepto: prerrequisitos, dependencias, afinidad y sitio en el mapa.",
+          description:
+            "Todo se CALCULA sobre el grafo publicado; no hay ninguna columna con un " +
+            "prerrequisito ni un contador de rutas. Es una sola respuesta y no siete " +
+            "endpoints porque las siete secciones salen del mismo recorrido: " +
+            "separarlas multiplicaria las peticiones sin ahorrar un calculo.\n\n" +
+            "El servidor cachea el grafo en memoria por `revision`, asi que la " +
+            "primera peticion tras un merge paga cuatro consultas y las siguientes " +
+            "una.",
+          parameters: [
+            { name: "slug", in: "path", required: true, schema: { type: "string" } },
+            {
+              name: "perspective",
+              in: "query",
+              schema: {
+                type: "string",
+                enum: ["all", "architecture", "dependencies", "learning", "comparisons"],
+                default: "all",
+              },
+              description: "Que familia de aristas entra en el mini-grafo.",
+            },
+            {
+              name: "maxDepth",
+              in: "query",
+              schema: { type: "integer", minimum: 1, maximum: 6, default: 3 },
+              description: "Profundidad maxima de los recorridos transitivos.",
+            },
+            {
+              name: "limit",
+              in: "query",
+              schema: { type: "integer", minimum: 1, maximum: 50, default: 12 },
+              description: "Tope de elementos por lista; el total real viaja aparte.",
+            },
+          ],
+          responses: responses({
+            "200": jsonResponse("Analisis del concepto.", {
+              $ref: "#/components/schemas/ConceptInsight",
+            }),
+            "400": errorResponses["400"],
+            "404": errorResponses["404"],
+          }),
+        },
+      },
+      "/graph/paths": {
+        get: {
+          tags: ["analisis"],
+          summary: "Caminos derivados entre dos conceptos, el mas corto primero.",
+          description:
+            "**No son rutas de aprendizaje.** Una ruta la escribe una persona, tiene " +
+            "bloques, autoria y revision; esto es una consecuencia de las aristas y " +
+            "se recalcula solo. Por eso viaja con `origin: \"derived\"` y por eso " +
+            "vive en otro endpoint: mezclarlos convertiria \"el grafo sugiere\" en " +
+            "\"alguien recomienda\".\n\n" +
+            "Solo caminos simples (ningun concepto se repite), lo que hace el " +
+            "recorrido inmune a ciclos sin tener que detectarlos.",
+          parameters: [
+            { name: "from", in: "query", required: true, schema: { type: "string" }, description: "slug de origen." },
+            { name: "to", in: "query", required: true, schema: { type: "string" }, description: "slug de destino." },
+            {
+              name: "direction",
+              in: "query",
+              schema: { type: "string", enum: ["up", "down"], default: "up" },
+              description:
+                "`up` recorre hacia lo que se apoya en el origen (el sentido en que " +
+                "se aprende); `down` hacia los fundamentos.",
+            },
+            {
+              name: "lens",
+              in: "query",
+              schema: { type: "string", enum: ["learning", "dependencies"], default: "learning" },
+            },
+            { name: "maxDepth", in: "query", schema: { type: "integer", minimum: 1, maximum: 6, default: 5 } },
+            { name: "maxPaths", in: "query", schema: { type: "integer", minimum: 1, maximum: 10, default: 3 } },
+          ],
+          responses: responses({
+            "200": jsonResponse("Caminos derivados.", {
+              type: "object",
+              properties: {
+                revision: { type: "string" },
+                origin: { type: "string", enum: ["derived"] },
+                from: { type: "object", properties: { slug: { type: "string" }, name: { type: "string" } } },
+                to: { type: "object", properties: { slug: { type: "string" }, name: { type: "string" } } },
+                items: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      length: { type: "integer" },
+                      weight: { type: "number" },
+                      concepts: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            slug: { type: "string" },
+                            name: { type: "string" },
+                            status: { type: "string" },
+                          },
+                        },
+                      },
+                      steps: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            from: { type: "string" },
+                            to: { type: "string" },
+                            via: { type: "string" },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            }),
+            "400": errorResponses["400"],
+            "404": errorResponses["404"],
+          }),
+        },
+      },
+      "/graph/metrics": {
+        get: {
+          tags: ["analisis"],
+          summary: "Que conceptos son centrales, cuales unen áreas, cuales son el suelo y cuales muy especificos.",
+          description:
+            "Aqui si aparecen los nombres tecnicos de las metricas, porque este " +
+            "endpoint sirve para entender el grafo. Lo que llega a una ficha es la " +
+            "etiqueta legible (`role`), nunca el numero: \"betweenness 0.42\" no " +
+            "informa a quien lee sobre TCP.",
+          parameters: [
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 25, default: 8 } },
+          ],
+          responses: responses({
+            "200": jsonResponse("Metricas del grafo.", { type: "object" }),
+            "400": errorResponses["400"],
+          }),
+        },
+      },
+      "/routes/{slug}/insight": {
+        get: {
+          tags: ["analisis"],
+          summary: "Analisis derivado de una ruta: conceptos que la sostienen, lo que da por sabido y su cobertura.",
+          description:
+            "Complementa la estructura editorial de la ruta; no la reordena ni le " +
+            "anade conceptos. Responde `null` si la ruta existe pero todavia no " +
+            "tiene bloques — un 404 ahi mandaria a la interfaz a ensenar un error " +
+            "sobre una ruta que si esta.",
+          parameters: [
+            { name: "slug", in: "path", required: true, schema: { type: "string" } },
+          ],
+          responses: responses({
+            "200": jsonResponse("Analisis de la ruta, o null.", {
+              oneOf: [{ $ref: "#/components/schemas/RouteInsight" }, { type: "null" }],
+            }),
+            "404": errorResponses["404"],
           }),
         },
       },

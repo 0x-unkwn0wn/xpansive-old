@@ -82,10 +82,11 @@ conceptsRouter.patch(
       .where("c.slug", "=", pathParam(req, "slug")).executeTakeFirst();
     if (!current) throw new NotFoundError("El concepto no existe.");
     const existing = await db.selectFrom("concept_version_translation").selectAll().where("concept_version_id", "=", current.versionId).where("locale", "=", locale).executeTakeFirst();
+    const manualFields = [...new Set([...(existing?.manual_fields ?? []), "name"])];
     await db.insertInto("concept_version_translation").values({ concept_version_id: current.versionId, locale, name,
       aliases: existing?.aliases ?? current.aliases, summary: existing?.summary ?? current.summary, body: existing?.body ?? null,
-      status: "manual", source_hash: existing?.source_hash ?? "manual", translated_by: actor.username, manually_edited: true })
-      .onConflict((oc) => oc.columns(["concept_version_id", "locale"]).doUpdateSet({ name, status: "manual", translated_by: actor.username, manually_edited: true, updated_at: new Date() })).execute();
+      status: "manual", source_hash: existing?.source_hash ?? "manual", translated_by: actor.username, manually_edited: true, manual_fields: manualFields })
+      .onConflict((oc) => oc.columns(["concept_version_id", "locale"]).doUpdateSet({ name, status: "manual", translated_by: actor.username, manually_edited: true, manual_fields: manualFields, updated_at: new Date() })).execute();
     await db.insertInto("translation_glossary").values({ source_locale: "es", target_locale: locale,
       source_text: current.sourceName.trim().toLocaleLowerCase("es"), target_text: name, updated_by: actor.id })
       .onConflict((oc) => oc.columns(["source_locale", "target_locale", "source_text"]).doUpdateSet({ target_text: name, updated_by: actor.id, updated_at: new Date() })).execute();
