@@ -8,6 +8,12 @@ export const systemRouter = Router();
 
 const startedAt = new Date();
 const iso = (value: unknown): string => new Date(String(value)).toISOString();
+const optionalIso = (value: string | undefined): string | null => {
+  const candidate = value?.trim();
+  if (!candidate) return null;
+  const parsed = new Date(candidate);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
 
 async function count(table: "knowledge_space" | "domain" | "concept_head" | "relation_head" | "learning_path_head" | "app_user"): Promise<number> {
   const row = await db.selectFrom(table).select(({ fn }) => fn.countAll<number>().as("count")).executeTakeFirstOrThrow();
@@ -51,7 +57,7 @@ systemRouter.get(
       build: {
         version: process.env["APP_VERSION"] ?? "0.1.0",
         commit: process.env["GIT_COMMIT"] ?? null,
-        builtAt: process.env["BUILD_TIME"] ?? null,
+        builtAt: optionalIso(process.env["BUILD_TIME"]),
         node: process.version,
       },
       migration: migration === undefined ? null : { filename: migration.filename, appliedAt: iso(migration.applied_at) },

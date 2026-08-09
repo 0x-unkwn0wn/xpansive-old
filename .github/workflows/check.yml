@@ -136,6 +136,14 @@ jobs:
           echo "Commit desplegado:"
           git log -1 --oneline
 
+      - name: Generar metadatos del despliegue
+        working-directory: /home/kali/phoenix-knowledge
+        run: |
+          set -euo pipefail
+
+          echo "BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
+          echo "GIT_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
       - name: Validar configuración de producción
         working-directory: /home/kali/phoenix-knowledge
         run: |

@@ -68,7 +68,6 @@ export function protect(text: string): ProtectedText {
 export function restore(text: string, values: string[]): string {
   let result = text;
   values.forEach((value, index) => {
-    const token = tokenFor(index);
     const tolerant = new RegExp(
       `Z[\\s_]*X[\\s_]*Q[\\s_]*P[\\s_]*H[\\s_]*X[\\s_]*${index}[\\s_]*Q[\\s_]*X[\\s_]*Z`,
       "iu",
