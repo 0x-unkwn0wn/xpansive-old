@@ -36,6 +36,12 @@ services:
       LOGIN_RATE_LIMIT_IDENTIFIER_MAX: 10
       LOGIN_RATE_LIMIT_IP_MAX: 50
       CONTENT_DIR: /app/var/content
+      TRANSLATION_PROVIDER: ${TRANSLATION_PROVIDER:-auto}
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b-instruct}
+      OLLAMA_CONTEXT_TOKENS: ${OLLAMA_CONTEXT_TOKENS:-8192}
+      OLLAMA_TIMEOUT_MS: ${OLLAMA_TIMEOUT_MS:-900000}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       SEED_PASSWORD: ${SEED_PASSWORD:-}
       APP_VERSION: ${APP_VERSION:-0.1.0}
       GIT_COMMIT: ${GIT_COMMIT:-}
@@ -56,9 +62,39 @@ services:
     depends_on:
       content-migrate:
         condition: service_completed_successfully
+      ollama-pull:
+        condition: service_completed_successfully
     volumes:
       - content_data:/app/var
     expose: ["3001"]
+    networks: [internal]
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "10m"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    networks: [internal]
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    command: ["pull", "${OLLAMA_MODEL:-qwen3:4b-instruct}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+    volumes:
+      - ollama_models:/root/.ollama
     networks: [internal]
 
   content-migrate:
@@ -90,6 +126,7 @@ services:
 volumes:
   postgres_data:
   content_data:
+  ollama_models:
 
 networks:
   internal:

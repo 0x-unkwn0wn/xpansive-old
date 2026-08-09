@@ -26,6 +26,7 @@
  * informada y no una sorpresa.
  */
 import type { ConceptInsight, DependencyNode, ReachedConcept } from "../api/types.js";
+import { localizeDomainName } from "../domainLocalization.js";
 import { useI18n, type Locale } from "../i18n.js";
 import {
   affinityFactorLabel,
@@ -225,7 +226,7 @@ export function ConceptSignals({ insight }: { insight: ConceptInsight }) {
           <span className="signal-key">{copy.area}</span>
           <span className="signal-value">
             <a href={hrefFor({ view: "routes", domain: placement.primaryDomain.code })}>
-              {placement.primaryDomain.name}
+              {localizeDomainName(placement.primaryDomain, locale)}
             </a>
           </span>
           {placement.domains.length > 1 && (
@@ -233,7 +234,7 @@ export function ConceptSignals({ insight }: { insight: ConceptInsight }) {
               {copy.otherAreas}{" "}
               {placement.domains
                 .slice(1)
-                .map((domain) => domain.name)
+                .map((domain) => localizeDomainName(domain, locale))
                 .join(", ")}
             </span>
           )}

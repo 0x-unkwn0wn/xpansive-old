@@ -105,7 +105,7 @@ export interface SeedLearningPath {
 }
 
 export const domainCode = "cs";
-export const domainName = "Informatica";
+export const domainName = "Informática";
 
 /**
  * Usuarios de prueba, con los tres roles representados. La contrasena no se

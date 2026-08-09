@@ -20,7 +20,9 @@ import type { EntityStatus } from "../../db/schema.js";
 import { BadRequestError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
 import { parsePositiveInt } from "../../lib/parse.js";
 import { handler, pathParam, requireUser } from "../middleware.js";
+import { rememberGlossaryTerm } from "../../translation/glossary.js";
 import { localeFromRequest } from "../../translation/locale.js";
+import { rememberTranslation } from "../../translation/memory.js";
 
 export const conceptsRouter = Router();
 
@@ -87,10 +89,55 @@ conceptsRouter.patch(
       aliases: existing?.aliases ?? current.aliases, summary: existing?.summary ?? current.summary, body: existing?.body ?? null,
       status: "manual", source_hash: existing?.source_hash ?? "manual", translated_by: actor.username, manually_edited: true, manual_fields: manualFields })
       .onConflict((oc) => oc.columns(["concept_version_id", "locale"]).doUpdateSet({ name, status: "manual", translated_by: actor.username, manually_edited: true, manual_fields: manualFields, updated_at: new Date() })).execute();
-    await db.insertInto("translation_glossary").values({ source_locale: "es", target_locale: locale,
-      source_text: current.sourceName.trim().toLocaleLowerCase("es"), target_text: name, updated_by: actor.id })
-      .onConflict((oc) => oc.columns(["source_locale", "target_locale", "source_text"]).doUpdateSet({ target_text: name, updated_by: actor.id, updated_at: new Date() })).execute();
+    // El nombre de un concepto es el caso mas claro de par terminologico
+    // reutilizable: dos palabras, sin frase alrededor y firmado por una persona.
+    // Por eso alimenta glosario Y memoria, y por eso NO se hace lo mismo con la
+    // edicion de un resumen o un cuerpo — convertir una frase entera en regla
+    // global es como el glosario acaba contaminando textos que no vienen a cuento.
+    await rememberGlossaryTerm(db, {
+      sourceLocale: "es", targetLocale: locale,
+      sourceText: current.sourceName, targetText: name, updatedBy: actor.id,
+    });
+    await rememberTranslation(db, {
+      sourceLocale: "es", targetLocale: locale, field: "name",
+      sourceText: current.sourceName, targetText: name, status: "manual", createdBy: actor.id,
+    });
     res.json({ name, locale, status: "manual" });
+  }),
+);
+
+/** Contenido automático sin publicar, visible únicamente en el flujo editorial. */
+conceptsRouter.get(
+  "/concepts/:slug/translations/:locale",
+  handler(async (req, res) => {
+    const actor = requireUser(req);
+    if (actor.role === "contributor") throw new ForbiddenError("Revisar traducciones exige rol reviewer o admin.");
+    const locale = pathParam(req, "locale");
+    if (locale !== "en") throw new BadRequestError('Solo se admite la traduccion "en".');
+    const row = await db.selectFrom("concept as c")
+      .innerJoin("concept_head as h", "h.concept_id", "c.id")
+      .innerJoin("concept_version_translation as t", "t.concept_version_id", "h.current_version_id")
+      .select(["c.slug", "t.name", "t.aliases", "t.summary", "t.body", "t.status", "t.quality_flags as qualityFlags"])
+      .where("c.slug", "=", pathParam(req, "slug")).where("t.locale", "=", locale).executeTakeFirst();
+    if (row === undefined) throw new NotFoundError("El concepto no tiene traduccion inglesa.");
+    res.json(row);
+  }),
+);
+
+/** Bandeja editorial de traducciones que la validación no permite publicar. */
+conceptsRouter.get(
+  "/translations/review",
+  handler(async (req, res) => {
+    const actor = requireUser(req);
+    if (actor.role === "contributor") throw new ForbiddenError("Revisar traducciones exige rol reviewer o admin.");
+    const rows = await db.selectFrom("concept_version_translation as t")
+      .innerJoin("concept_head as h", "h.current_version_id", "t.concept_version_id")
+      .innerJoin("concept as c", "c.id", "h.concept_id")
+      .innerJoin("concept_version as cv", "cv.id", "h.current_version_id")
+      .select(["c.slug", "cv.name as sourceName", "t.name", "t.quality_flags as qualityFlags", "t.updated_at as updatedAt"])
+      .where("t.locale", "=", "en").where("t.status", "=", "needs_review")
+      .orderBy("t.updated_at", "desc").execute();
+    res.json({ items: rows, total: rows.length });
   }),
 );
 

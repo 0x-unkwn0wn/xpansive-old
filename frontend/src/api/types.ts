@@ -123,6 +123,32 @@ export interface ConceptDetail extends ConceptSummary {
   usedIn: ConceptUsage[];
   contentLocale?: "es" | "en";
   translationFallback?: boolean;
+  /**
+   * Estado de la traduccion servida. `manual` y `reviewed` las firma una persona
+   * y el worker no las regenera; `needs_review` la genero la maquina y la
+   * validacion automatica le encontro algo.
+   */
+  translationStatus?: TranslationStatus;
+}
+
+export type TranslationStatus = "published" | "needs_review" | "manual" | "reviewed";
+
+export interface ConceptTranslationReview {
+  slug: string;
+  name: string;
+  aliases: string[];
+  summary: string | null;
+  body: string | null;
+  status: TranslationStatus;
+  qualityFlags: string[];
+}
+
+export interface TranslationReviewItem {
+  slug: string;
+  sourceName: string;
+  name: string;
+  qualityFlags: string[];
+  updatedAt: string;
 }
 
 export type LearningPathStatus = "draft" | "published";

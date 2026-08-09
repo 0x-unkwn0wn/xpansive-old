@@ -57,8 +57,19 @@ export type ProposalStatus =
 export type ReviewDecision = "approve" | "request_changes" | "reject";
 
 export type EntityType = "concept" | "relation" | "learning_path";
-export type TranslationStatus = "published" | "needs_review" | "manual";
+/**
+ * `published` significa «generada automaticamente y sin hallazgos»: es la que se
+ * sirve. `manual` y `reviewed` las firma una persona y el worker no las pisa.
+ * No hay estado `failed` aqui a proposito: cuando el proveedor falla no se
+ * escribe contenido, asi que el fallo vive en `translation_job.status`.
+ */
+export type TranslationStatus = "published" | "needs_review" | "manual" | "reviewed";
 export type TranslationJobStatus = "pending" | "processing" | "completed" | "failed";
+
+/** Ambito de una entrada de glosario o de memoria: global, de espacio o de dominio. */
+export type TranslationScopeType = "global" | "space" | "domain";
+/** `protected` no se traduce nunca; `term` es una preferencia terminologica. */
+export type GlossaryEntryKind = "term" | "protected";
 
 export interface DomainTable {
   id: Generated<string>;
@@ -271,6 +282,7 @@ export interface ConceptVersionTranslationTable {
   summary: string | null; body: string | null; status: TranslationStatus;
   source_hash: string; translated_by: string; manually_edited: boolean;
   manual_fields: Generated<string[]>;
+  quality_flags: Generated<string[]>;
   created_at: Generated<Timestamp>; updated_at: Timestamp;
 }
 
@@ -334,6 +346,7 @@ export interface LearningPathVersionTranslationTable {
   prerequisites: string[]; learning_outcome: string; status: TranslationStatus;
   source_hash: string; translated_by: string; manually_edited: boolean;
   manual_fields: Generated<string[]>;
+  quality_flags: Generated<string[]>;
   created_at: Generated<Timestamp>; updated_at: Timestamp;
 }
 export interface LearningPathBlockTranslationTable { block_id: string; locale: string; title: string; intro: string; }
@@ -342,9 +355,27 @@ export interface TranslationJobTable {
   id: Generated<string>; target_type: "concept" | "learning_path"; target_version_id: string;
   source_locale: string; target_locale: string; status: Generated<TranslationJobStatus>;
   attempts: Generated<number>; available_at: Timestamp; last_error: string | null;
+  provider: string | null; model: string | null;
+  input_tokens: number | null; output_tokens: number | null; duration_ms: number | null;
+  finished_at: Timestamp | null;
   created_at: Generated<Timestamp>; updated_at: Timestamp;
 }
-export interface TranslationGlossaryTable { source_locale: string; target_locale: string; source_text: string; target_text: string; updated_by: string | null; updated_at: Timestamp; }
+export interface TranslationGlossaryTable {
+  id: Generated<string>;
+  source_locale: string; target_locale: string; source_text: string; target_text: string;
+  scope_type: Generated<TranslationScopeType>; scope_id: string | null;
+  kind: Generated<GlossaryEntryKind>; note: string | null;
+  updated_by: string | null; updated_at: Timestamp;
+}
+export interface TranslationMemoryTable {
+  id: Generated<string>;
+  source_locale: string; target_locale: string; field: string;
+  source_text: string; target_text: string; source_hash: string;
+  scope_type: Generated<TranslationScopeType>; scope_id: string | null;
+  status: Generated<"manual" | "reviewed">;
+  created_by: string | null;
+  created_at: Generated<Timestamp>; updated_at: Timestamp;
+}
 
 export interface ProposalTable {
   id: Generated<string>;
@@ -457,6 +488,7 @@ export interface Database {
   learning_path_block_concept_translation: LearningPathBlockConceptTranslationTable;
   translation_job: TranslationJobTable;
   translation_glossary: TranslationGlossaryTable;
+  translation_memory: TranslationMemoryTable;
   proposal: ProposalTable;
   review: ReviewTable;
   graph_event: GraphEventTable;

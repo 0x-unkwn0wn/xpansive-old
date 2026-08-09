@@ -23,6 +23,7 @@ import { BadRequestError, NotFoundError } from "../lib/errors.js";
 import { getDomainByCode } from "./domains.js";
 import type { CurrentUser } from "./users.js";
 import type { SupportedLocale } from "../translation/locale.js";
+import { READABLE_TRANSLATION_STATUSES } from "../translation/status.js";
 
 export const LEARNING_PATH_STATUSES = ["draft", "published"] as const satisfies
   readonly LearningPathStatus[];
@@ -164,7 +165,7 @@ export async function getConceptUsage(
     .execute();
 
   const [pathTranslations, blockTranslations, useTranslations] = locale === "es" || rows.length === 0 ? [[], [], []] : await Promise.all([
-    db.selectFrom("learning_path_version_translation").select(["path_version_id", "title"]).where("path_version_id", "in", [...new Set(rows.map((row) => row.pathVersionId))]).where("locale", "=", locale).where("status", "in", ["published", "manual"]).execute(),
+    db.selectFrom("learning_path_version_translation").select(["path_version_id", "title"]).where("path_version_id", "in", [...new Set(rows.map((row) => row.pathVersionId))]).where("locale", "=", locale).where("status", "in", READABLE_TRANSLATION_STATUSES).execute(),
     db.selectFrom("learning_path_block_translation").select(["block_id", "title"]).where("block_id", "in", rows.map((row) => row.blockId)).where("locale", "=", locale).execute(),
     db.selectFrom("learning_path_block_concept_translation").select(["block_concept_id", "context"]).where("block_concept_id", "in", rows.map((row) => row.useId)).where("locale", "=", locale).execute(),
   ]);
@@ -270,7 +271,7 @@ export async function listPublishedLearningPaths(
   const translations = locale === "es" || rows.length === 0 ? [] : await db.selectFrom("learning_path_version_translation")
     .select(["path_version_id as versionId", "title", "description", "prerequisites", "learning_outcome as learningOutcome"])
     .where("path_version_id", "in", rows.map((row) => row.versionId)).where("locale", "=", locale)
-    .where("status", "in", ["published", "manual"]).execute();
+    .where("status", "in", READABLE_TRANSLATION_STATUSES).execute();
   const byVersion = new Map(translations.map((item) => [item.versionId, item]));
   return rows.map((row) => {
     const translated = byVersion.get(row.versionId);
@@ -368,10 +369,10 @@ export async function getLearningPathBySlug(
 
   const [pathTranslation, blockTranslations, useTranslations, conceptTranslations] = locale === "es" ? [undefined, [], [], []] : await Promise.all([
     db.selectFrom("learning_path_version_translation").select(["title", "description", "prerequisites", "learning_outcome as learningOutcome"])
-      .where("path_version_id", "=", row.versionId).where("locale", "=", locale).where("status", "in", ["published", "manual"]).executeTakeFirst(),
+      .where("path_version_id", "=", row.versionId).where("locale", "=", locale).where("status", "in", READABLE_TRANSLATION_STATUSES).executeTakeFirst(),
     blockIds.length === 0 ? Promise.resolve([]) : db.selectFrom("learning_path_block_translation").selectAll().where("block_id", "in", blockIds).where("locale", "=", locale).execute(),
     conceptRows.length === 0 ? Promise.resolve([]) : db.selectFrom("learning_path_block_concept_translation").selectAll().where("block_concept_id", "in", conceptRows.map((item) => item.id)).where("locale", "=", locale).execute(),
-    conceptRows.length === 0 ? Promise.resolve([]) : db.selectFrom("concept_version_translation").select(["concept_version_id", "name"]).where("concept_version_id", "in", conceptRows.map((item) => item.conceptVersionId)).where("locale", "=", locale).where("status", "in", ["published", "manual"]).execute(),
+    conceptRows.length === 0 ? Promise.resolve([]) : db.selectFrom("concept_version_translation").select(["concept_version_id", "name"]).where("concept_version_id", "in", conceptRows.map((item) => item.conceptVersionId)).where("locale", "=", locale).where("status", "in", READABLE_TRANSLATION_STATUSES).execute(),
   ]);
   const blockTranslationById = new Map(blockTranslations.map((item) => [item.block_id, item]));
   const useTranslationById = new Map(useTranslations.map((item) => [item.block_concept_id, item.context]));

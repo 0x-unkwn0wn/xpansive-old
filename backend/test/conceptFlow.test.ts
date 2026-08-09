@@ -446,6 +446,10 @@ describe("edicion localizada", () => {
       payload: { locale: "en", name: "request" },
     });
     expect(proposal.contentLocale).toBe("en");
+    expect(proposal.diff.changes).toContainEqual(expect.objectContaining({
+      field: "name", before: "petition", after: "request",
+    }));
+    expect(proposal.diff.changes).not.toContainEqual(expect.objectContaining({ before: "solicitud" }));
     await submitReview(proposal.id, fx.users.reviewer, { decision: "approve", comment: undefined });
     await mergeProposal(proposal.id, fx.users.reviewer);
 

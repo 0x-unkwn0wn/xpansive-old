@@ -87,6 +87,46 @@ function database(env: NodeJS.ProcessEnv) {
   };
 }
 
+/**
+ * Configuracion del pipeline de traduccion.
+ *
+ * `provider: "auto"` intenta Ollama local y usa Claude solo como respaldo.
+ * LibreTranslate queda disponible de forma explicita para diagnostico, pero no
+ * forma parte de la cadena automatica porque no admite contexto ni glosario.
+ *
+ * La clave NO se valida ni se registra en ningun sitio; solo se lee.
+ */
+function translation(env: NodeJS.ProcessEnv) {
+  const provider = env.TRANSLATION_PROVIDER ?? "auto";
+  if (!["auto", "ollama", "anthropic", "libretranslate"].includes(provider)) {
+    throw new Error("TRANSLATION_PROVIDER debe ser auto, ollama, anthropic o libretranslate.");
+  }
+
+  const apiKey = env.ANTHROPIC_API_KEY;
+
+  return {
+    provider: provider as "auto" | "ollama" | "anthropic" | "libretranslate",
+    /**
+     * Modelo del proveedor con contexto. Configurable a proposito: Xpansive es un
+     * proyecto pequeño y el coste importa, asi que quien despliega decide entre
+     * calidad y precio sin tocar codigo. El valor por defecto es el modelo
+     * general; `claude-haiku-4-5` es la alternativa barata si el gasto aprieta.
+     */
+    model: env.TRANSLATION_MODEL ?? "claude-opus-5",
+    anthropicApiKey: apiKey === undefined || apiKey === "" ? undefined : apiKey,
+    ollamaUrl: url(env, "OLLAMA_URL", "http://127.0.0.1:11434"),
+    ollamaModel: env.OLLAMA_MODEL ?? "qwen3:4b-instruct",
+    ollamaContextTokens: positiveInteger(env, "OLLAMA_CONTEXT_TOKENS", 8_192),
+    ollamaKeepAlive: env.OLLAMA_KEEP_ALIVE ?? "10m",
+    ollamaTimeoutMs: positiveInteger(env, "OLLAMA_TIMEOUT_MS", 900_000),
+    url: url(env, "TRANSLATION_URL", "http://127.0.0.1:5000"),
+    batchSize: positiveInteger(env, "TRANSLATION_BATCH_SIZE", 5),
+    timeoutMs: positiveInteger(env, "TRANSLATION_TIMEOUT_MS", 120_000),
+    /** Intentos totales de un job antes de darlo por fallido. */
+    maxAttempts: positiveInteger(env, "TRANSLATION_MAX_ATTEMPTS", 5),
+  } as const;
+}
+
 function boolean(env: NodeJS.ProcessEnv, name: string, fallback: boolean): boolean {
   const raw = env[name];
   if (raw === undefined || raw === "") return fallback;
@@ -120,8 +160,7 @@ export function parseConfig(env: NodeJS.ProcessEnv) {
     migrationsDir: resolve(repoRoot, "db", "migrations"),
     /** Objetos Markdown inmutables, separados de PostgreSQL. */
     contentDir: resolve(env.CONTENT_DIR ?? resolve(repoRoot, "var", "content")),
-    translationUrl: url(env, "TRANSLATION_URL", "http://127.0.0.1:5000"),
-    translationBatchSize: positiveInteger(env, "TRANSLATION_BATCH_SIZE", 5),
+    translation: translation(env),
 
     /**
      * Origen del frontend al que se le permiten peticiones con credenciales.

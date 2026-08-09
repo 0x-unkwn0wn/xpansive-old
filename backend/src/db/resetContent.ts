@@ -10,7 +10,15 @@ import { sql } from "kysely";
 import { isEntrypoint } from "../lib/entrypoint.js";
 import { closeDb, db } from "./client.js";
 
-const PRESERVED_TABLES = new Set(["app_user", "schema_migration"]);
+// Glosario y memoria son configuración editorial, no contenido publicado. Si se
+// vacían conservando schema_migration, las migraciones que los sembraron no se
+// vuelven a ejecutar y el traductor pierde silenciosamente su terminología.
+const PRESERVED_TABLES = new Set([
+  "app_user",
+  "schema_migration",
+  "translation_glossary",
+  "translation_memory",
+]);
 
 function quoteIdentifier(identifier: string): string {
   return `"${identifier.replace(/"/g, '""')}"`;

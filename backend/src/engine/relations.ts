@@ -20,6 +20,7 @@ import type {
   RelationSemanticDirection,
   RelationSemanticGroup,
 } from "../db/schema.js";
+import { LABEL_TRANSLATION_STATUSES } from "../translation/status.js";
 import type { SourceRef } from "./concepts.js";
 
 export interface RelationTypeRef {
@@ -465,7 +466,7 @@ export async function getAdjacentRelations(
   const versionIds = [...new Set(rows.flatMap((row) => [row.sourceVersionId, row.targetVersionId]))];
   const translations = locale === "es" || versionIds.length === 0 ? [] : await db.selectFrom("concept_version_translation")
     .select(["concept_version_id", "name"]).where("concept_version_id", "in", versionIds).where("locale", "=", locale)
-    .where("status", "in", ["published", "manual", "needs_review"]).execute();
+    .where("status", "in", LABEL_TRANSLATION_STATUSES).execute();
   const names = new Map(translations.map((item) => [item.concept_version_id, item.name]));
   return rows.map((row) => {
     const outgoing = row.sourceConceptId === conceptId;
@@ -567,7 +568,7 @@ export async function getGraph(
     .selectFrom("concept_version_translation as cvt")
     .innerJoin("concept_head as h", "h.current_version_id", "cvt.concept_version_id")
     .select(["h.concept_id as conceptId", "cvt.name"]).where("h.concept_id", "in", conceptRows.map((row) => row.id))
-    .where("cvt.locale", "=", locale).where("cvt.status", "in", ["published", "manual", "needs_review"]).execute();
+    .where("cvt.locale", "=", locale).where("cvt.status", "in", LABEL_TRANSLATION_STATUSES).execute();
   const names = new Map(translations.map((item) => [item.conceptId, item.name]));
   const nodes = new Map<string, GraphNode>(
     conceptRows.map((row) => [

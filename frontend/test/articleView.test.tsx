@@ -14,6 +14,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConceptDetail, ConceptInsight, RelationType } from "../src/api/types.js";
+import { I18nProvider } from "../src/i18n.js";
 import { buildRelationStyles } from "../src/relationStyle.js";
 
 const concept = vi.fn();
@@ -167,13 +168,36 @@ beforeEach(() => {
   relations.mockResolvedValue({ total: 0, items: [] });
 });
 
-function renderArticle() {
-  render(
-    <ArticleView slug="docker" styles={styles} canEdit={false} canCorrectTranslation={false} />,
+function renderArticle(canEdit = false, english = false) {
+  const article = (
+    <ArticleView slug="docker" styles={styles} canEdit={canEdit} canCorrectTranslation={false} />
   );
+  if (english) {
+    window.localStorage.setItem("phoenix.locale", "en");
+    render(<I18nProvider>{article}</I18nProvider>);
+    return;
+  }
+  render(article);
 }
 
 describe("ArticleView con analisis derivado", () => {
+  it("no revela el estado interno de traduccion a visitantes", async () => {
+    concept.mockResolvedValue({ ...DETAIL, translationStatus: "manual" });
+
+    renderArticle(false, true);
+
+    expect(await screen.findByRole("heading", { name: /Connections/ })).toBeInTheDocument();
+    expect(screen.queryByText(/automatic translator will not overwrite/i)).not.toBeInTheDocument();
+  });
+
+  it("muestra el estado interno de traduccion a usuarios autenticados", async () => {
+    concept.mockResolvedValue({ ...DETAIL, translationStatus: "manual" });
+
+    renderArticle(true, true);
+
+    expect(await screen.findByText(/automatic translator will not overwrite/i)).toBeInTheDocument();
+  });
+
   it("agrupa las conexiones por significado en vez de listarlas planas", async () => {
     renderArticle();
     // Por rol y no por texto: "Dependencias" tambien es el nombre de una

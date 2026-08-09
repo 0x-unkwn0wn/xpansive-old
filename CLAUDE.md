@@ -860,3 +860,48 @@ pero el worker puede regenerar el resto: corregir `name` no congela `summary` ni
 `body`. Las filas manuales anteriores a 0030 protegen todos sus campos porque no
 existe historial fiable para deducir cuales corrigio una persona. La navegacion
 solo lee traducciones persistidas; no llama al traductor en tiempo real.
+
+### Pipeline de traduccion (migracion 0038)
+
+Documentacion completa en
+[docs/translation-pipeline.md](docs/translation-pipeline.md). Lo que no se puede
+deshacer sin querer:
+
+- **La causa raiz era el contrato del proveedor, no el prompt.** La API de
+  LibreTranslate es `{q, source, target}`: todo el contexto que el codigo
+  construia se descartaba antes de la peticion. Por eso hay un proveedor nuevo
+  (`providers/anthropic.ts`) y no solo un prompt mejor. LibreTranslate se
+  conserva como respaldo sin coste y sigue sin poder desambiguar nada.
+- **Se traduce UNA entidad por peticion, con todos sus campos juntos.** Es lo que
+  evita que el titulo y el cuerpo elijan dos traducciones del mismo termino.
+- **El glosario es AYUDA CONTEXTUAL, nunca sustitucion.** Las migraciones 0032 a
+  0036 fueron añadiendo frases de un texto concreto y aplicandolas como reemplazo
+  ciego en todos los demas; la 0038 las retira. Solo entran terminos, con ambito
+  (`global` -> `space` -> `domain`, gana el mas especifico) y filtrados a lo que
+  de verdad aparece en el texto.
+- **Dos estrategias de proteccion, y la diferencia importa.** Marcadores para lo
+  estructural (codigo, URLs, rutas, `[[slug]]`), que debe volver byte a byte;
+  instruccion + comprobacion posterior para los nombres propios (HTTP/3, QUIC),
+  porque enmascarar una palabra dentro de una frase le quita al modelo lo que
+  necesita para concordarla.
+- **La validacion posterior es determinista y barata.** Sin segunda llamada de
+  IA. Un `error` marca `needs_review`; un `warning` solo se anota. El glosario
+  solo se comprueba en expresiones de varias palabras: las de una tienen
+  sinonimos legitimos y generarian falsos positivos a mansalva.
+- **`reviewed` es el quinto estado y no es redundante:** generada y confirmada
+  por una persona. No hay estado `failed` en la traduccion — cuando el proveedor
+  falla no se escribe contenido, asi que el fallo vive en `translation_job`.
+- **La memoria de traduccion solo guarda lo humano.** Si guardara lo generado,
+  propagaria sus propios errores y los volveria permanentes. Solo el NOMBRE de un
+  concepto alimenta glosario y memoria: un resumen entero convertido en regla
+  global es exactamente como se contaminan textos que no vienen a cuento.
+- **La cache es por hash del origen.** Contenido sin cambios no vuelve a costar
+  tokens. La regeneracion la invalida a proposito poniendo
+  `source_hash = 'pending-regeneration'`; sin eso el worker se saltaria el
+  trabajo que se le acaba de pedir.
+- **`translations:regenerate` NO traduce: encola.** Reutiliza la cola y el worker
+  que ya existian, que es lo que permite el control de coste por lotes. Nunca
+  toca `manual` ni `reviewed` salvo con `--force-human`.
+- **Los estados legibles viven en `translation/status.ts`.** Estaban repetidos
+  como literales en diez consultas, y cada una era una oportunidad de olvidarse
+  de `reviewed` y dejar invisible una traduccion aprobada.

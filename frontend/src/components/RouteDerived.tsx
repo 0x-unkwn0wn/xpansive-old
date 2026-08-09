@@ -18,6 +18,7 @@
  * voz de quien escribio la ruta.
  */
 import type { RouteInsight } from "../api/types.js";
+import { localizeDomainName } from "../domainLocalization.js";
 import { useI18n } from "../i18n.js";
 import { roleLabel } from "../relationSemantics.js";
 import { hrefFor } from "../router.js";
@@ -177,7 +178,7 @@ export function RouteDerived({ insight }: { insight: RouteInsight }) {
                     {route.title}
                   </a>
                   <span className="derived-factors">
-                    {route.domain.name} · {copy.shared(route.sharedConcepts)}
+                    {localizeDomainName(route.domain, locale)} · {copy.shared(route.sharedConcepts)}
                     {route.status === "draft" ? ` · ${copy.draft}` : ""}
                   </span>
                 </li>

@@ -30,6 +30,20 @@ services:
     volumes:
       - phoenix_translation_models:/home/libretranslate/.local
 
+  ollama:
+    image: ollama/ollama:latest
+    container_name: phoenix-knowledge-ollama
+    restart: unless-stopped
+    profiles: ["translation"]
+    environment:
+      OLLAMA_KEEP_ALIVE: "10m"
+      OLLAMA_NUM_PARALLEL: "1"
+    ports:
+      - "11434:11434"
+    volumes:
+      - phoenix_ollama_models:/root/.ollama
+
 volumes:
   phoenix_pgdata:
   phoenix_translation_models:
+  phoenix_ollama_models:

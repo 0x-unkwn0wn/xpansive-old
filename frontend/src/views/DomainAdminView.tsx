@@ -33,6 +33,7 @@ interface Props {
 
 export function DomainAdminView({ onDomainsChanged }: Props) {
   const { locale } = useI18n();
+  const en = locale === "en";
   const heading = locale === "en" ? {
     admin: "Administration", title: "Spaces and areas", description: "A space contains an independent catalog of concepts. Its areas share that catalog and organize learning paths.",
     summary: "Area summary", area: "area", areas: "areas", createSpace: "Create a knowledge space", createArea: "Create an area", classifications: "Classifications",
@@ -77,7 +78,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
       const created = await api.createKnowledgeSpace({ code: spaceCode.trim(), name: spaceName.trim(), description: spaceDescription.trim() });
       setSpaces((current) => [...(current ?? []), created].sort((a, b) => a.name.localeCompare(b.name)));
       setSelectedSpace(created.code); setSpaceCode(""); setSpaceName(""); setSpaceDescription("");
-      setMessage(`Espacio «${created.name}» creado. Ya puedes añadirle áreas.`);
+      setMessage(en ? `Space “${created.name}” created. You can now add areas.` : `Espacio «${created.name}» creado. Ya puedes añadirle áreas.`);
     } catch (cause) { setCreateError(describeError(cause)); } finally { setCreating(false); }
   }
 
@@ -100,10 +101,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
       setName("");
       setDescription("");
       onDomainsChanged();
-      setMessage(
-        `Área «${created.name}» creada. Ya puede publicar rutas apoyadas en ` +
-          `cualquier concepto del catálogo: no hay nada más que declararle.`,
-      );
+      setMessage(en ? `Area “${created.name}” created. It can publish paths using any concept in the catalog.` : `Área «${created.name}» creada. Ya puede publicar rutas apoyadas en cualquier concepto del catálogo: no hay nada más que declararle.`);
     } catch (cause) {
       setCreateError(describeError(cause));
     } finally {
@@ -126,9 +124,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
       );
       setKindCode("");
       setKindLabel("");
-      setMessage(
-        `Clasificación «${created.label}» declarada. La ve todo el catálogo.`,
-      );
+      setMessage(en ? `Classification “${created.label}” declared for the entire catalog.` : `Clasificación «${created.label}» declarada. La ve todo el catálogo.`);
     } catch (cause) {
       setKindError(describeError(cause));
     } finally {
@@ -137,9 +133,9 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
   }
 
   if (loadError !== null) {
-    return <ErrorNotice title="No se pudieron cargar las áreas" cause={loadError} />;
+    return <ErrorNotice title={en ? "Could not load areas" : "No se pudieron cargar las áreas"} cause={loadError} />;
   }
-  if (domains === null || spaces === null) return <p className="loading">Cargando estructura…</p>;
+  if (domains === null || spaces === null) return <p className="loading">{en ? "Loading structure…" : "Cargando estructura…"}</p>;
 
   return (
     <section className="user-admin">
@@ -164,17 +160,17 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
 
       <h2 className="admin-section-title">{heading.createSpace}</h2>
       <form className="admin-form" onSubmit={(event) => void createSpace(event)}>
-        <label className="field"><span className="field-label">Código</span><input value={spaceCode} onChange={(e) => setSpaceCode(e.target.value)} placeholder="engineering" required /></label>
-        <label className="field"><span className="field-label">Nombre</span><input value={spaceName} onChange={(e) => setSpaceName(e.target.value)} placeholder="Engineering" required /></label>
-        <label className="field"><span className="field-label">Descripción</span><textarea value={spaceDescription} onChange={(e) => setSpaceDescription(e.target.value)} maxLength={500} rows={3} /></label>
-        <button type="submit" className="button is-primary" disabled={creating}>{creating ? "Creando…" : "Crear espacio"}</button>
+        <label className="field"><span className="field-label">{en ? "Code" : "Código"}</span><input value={spaceCode} onChange={(e) => setSpaceCode(e.target.value)} placeholder="engineering" required /></label>
+        <label className="field"><span className="field-label">{en ? "Name" : "Nombre"}</span><input value={spaceName} onChange={(e) => setSpaceName(e.target.value)} placeholder="Engineering" required /></label>
+        <label className="field"><span className="field-label">{en ? "Description" : "Descripción"}</span><textarea value={spaceDescription} onChange={(e) => setSpaceDescription(e.target.value)} maxLength={500} rows={3} /></label>
+        <button type="submit" className="button is-primary" disabled={creating}>{creating ? (en ? "Creating…" : "Creando…") : (en ? "Create space" : "Crear espacio")}</button>
       </form>
 
       <h2 className="admin-section-title">{heading.createArea}</h2>
       <form className="admin-form" onSubmit={(event) => void createDomain(event)}>
-        <label className="field"><span className="field-label">Espacio</span><select value={selectedSpace} onChange={(e) => setSelectedSpace(e.target.value)}>{spaces.map((space) => <option key={space.id} value={space.code}>{space.name}</option>)}</select></label>
+        <label className="field"><span className="field-label">{en ? "Space" : "Espacio"}</span><select value={selectedSpace} onChange={(e) => setSelectedSpace(e.target.value)}>{spaces.map((space) => <option key={space.id} value={space.code}>{space.name}</option>)}</select></label>
         <label className="field">
-          <span className="field-label">Código</span>
+          <span className="field-label">{en ? "Code" : "Código"}</span>
           <input
             value={code}
             onChange={(event) => setCode(event.target.value)}
@@ -182,13 +178,12 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
             required
           />
           <span className="field-hint">
-            Minúsculas y guiones. Es la URL pública de sus rutas
-            (<code>/sec/rutas/analisis-de-trafico</code>), así que no se puede cambiar
-            después.
+            {en ? "Lowercase letters and hyphens. This becomes the public URL for its paths " : "Minúsculas y guiones. Es la URL pública de sus rutas "}
+            (<code>/sec/rutas/analisis-de-trafico</code>), {en ? "so it cannot be changed later." : "así que no se puede cambiar después."}
           </span>
         </label>
         <label className="field">
-          <span className="field-label">Nombre</span>
+          <span className="field-label">{en ? "Name" : "Nombre"}</span>
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -197,18 +192,18 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
           />
         </label>
         <label className="field">
-          <span className="field-label">Descripción</span>
+          <span className="field-label">{en ? "Description" : "Descripción"}</span>
           <textarea
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             maxLength={500}
             rows={3}
-            placeholder="Qué recorridos ofrece esta área"
+            placeholder={en ? "What learning paths this area offers" : "Qué recorridos ofrece esta área"}
           />
-          <span className="field-hint">{description.length}/500 caracteres</span>
+          <span className="field-hint">{description.length}/500 {en ? "characters" : "caracteres"}</span>
         </label>
         <button type="submit" className="button is-primary" disabled={creating}>
-          {creating ? "Creando…" : "Crear área"}
+          {creating ? (en ? "Creating…" : "Creando…") : (en ? "Create area" : "Crear área")}
         </button>
         {createError !== null && (
           <p className="form-message is-error" role="alert">
@@ -220,13 +215,13 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
       <table className="admin-table">
         <thead>
           <tr>
-            <th scope="col">Código</th>
-            <th scope="col">Nombre</th>
-            <th scope="col">Espacio</th>
-            <th scope="col">Uso</th>
-            <th scope="col">Descripción</th>
+            <th scope="col">{en ? "Code" : "Código"}</th>
+            <th scope="col">{en ? "Name" : "Nombre"}</th>
+            <th scope="col">{en ? "Space" : "Espacio"}</th>
+            <th scope="col">{en ? "Usage" : "Uso"}</th>
+            <th scope="col">{en ? "Description" : "Descripción"}</th>
             <th scope="col" className="is-actions">
-              <span className="visually-hidden">Acciones</span>
+              <span className="visually-hidden">{en ? "Actions" : "Acciones"}</span>
             </th>
           </tr>
         </thead>
@@ -235,6 +230,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
             <AreaRow
               key={item.id}
               area={item}
+              en={en}
               onUpdated={(updated) => {
                 setDomains((current) =>
                   current?.map((candidate) =>
@@ -250,20 +246,20 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
 
       <h2 className="admin-section-title">{heading.classifications}</h2>
       <p className="section-note">
-        Un concepto no se puede publicar sin clasificación. Son únicas para todo el
-        catálogo: declarar una aquí amplía el vocabulario que ve cualquier concepto,
-        porque los conceptos se comparten entre todas las áreas.
+        {en
+          ? "A concept cannot be published without a classification. Classifications are shared across the catalog: declaring one here expands the vocabulary available to every concept because concepts are shared between all areas."
+          : "Un concepto no se puede publicar sin clasificación. Son únicas para todo el catálogo: declarar una aquí amplía el vocabulario que ve cualquier concepto, porque los conceptos se comparten entre todas las áreas."}
       </p>
 
       {kindsError !== null ? (
-        <ErrorNotice title="No se pudieron cargar las clasificaciones" cause={kindsError} />
+        <ErrorNotice title={en ? "Could not load classifications" : "No se pudieron cargar las clasificaciones"} cause={kindsError} />
       ) : kinds === null ? (
-        <p className="loading">Cargando clasificaciones…</p>
+        <p className="loading">{en ? "Loading classifications…" : "Cargando clasificaciones…"}</p>
       ) : (
         <>
           <form className="admin-form" onSubmit={(event) => void declareKind(event)}>
             <label className="field">
-              <span className="field-label">Código</span>
+              <span className="field-label">{en ? "Code" : "Código"}</span>
               <input
                 value={kindCode}
                 onChange={(event) => setKindCode(event.target.value)}
@@ -271,11 +267,11 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
                 required
               />
               <span className="field-hint">
-                Minúsculas y guion bajo, como <code>abstract_concept</code>.
+                {en ? "Lowercase letters and underscores, such as " : "Minúsculas y guion bajo, como "}<code>abstract_concept</code>.
               </span>
             </label>
             <label className="field">
-              <span className="field-label">Etiqueta</span>
+              <span className="field-label">{en ? "Label" : "Etiqueta"}</span>
               <input
                 value={kindLabel}
                 onChange={(event) => setKindLabel(event.target.value)}
@@ -284,7 +280,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
               />
             </label>
             <button type="submit" className="button is-primary" disabled={declaring}>
-              {declaring ? "Declarando…" : "Declarar clasificación"}
+              {declaring ? (en ? "Declaring…" : "Declarando…") : (en ? "Declare classification" : "Declarar clasificación")}
             </button>
             {kindError !== null && (
               <p className="form-message is-error" role="alert">
@@ -296,8 +292,8 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
           <table className="admin-table">
             <thead>
               <tr>
-                <th scope="col">Código</th>
-                <th scope="col">Etiqueta</th>
+                <th scope="col">{en ? "Code" : "Código"}</th>
+                <th scope="col">{en ? "Label" : "Etiqueta"}</th>
               </tr>
             </thead>
             <tbody>
@@ -317,7 +313,7 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
   );
 }
 
-function AreaRow({ area, onUpdated }: { area: Domain; onUpdated: (area: Domain) => void }) {
+function AreaRow({ area, en, onUpdated }: { area: Domain; en: boolean; onUpdated: (area: Domain) => void }) {
   const [description, setDescription] = useState(area.description);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -341,11 +337,11 @@ function AreaRow({ area, onUpdated }: { area: Domain; onUpdated: (area: Domain) 
       <td>{area.name}</td>
       <td>{area.knowledgeSpace.name}</td>
       <td className="area-metrics">
-        <span>{area.publishedRouteCount} publicadas</span>
-        <span>{area.draftRouteCount} borradores</span>
-        <span>{area.conceptCount} conceptos</span>
+        <span>{area.publishedRouteCount} {en ? "published" : "publicadas"}</span>
+        <span>{area.draftRouteCount} {en ? "drafts" : "borradores"}</span>
+        <span>{area.conceptCount} {en ? "concepts" : "conceptos"}</span>
         {area.lastUpdatedAt !== null && (
-          <span>Actualizada {new Date(area.lastUpdatedAt).toLocaleDateString("es")}</span>
+          <span>{en ? "Updated" : "Actualizada"} {new Date(area.lastUpdatedAt).toLocaleDateString(en ? "en" : "es")}</span>
         )}
       </td>
       <td>
@@ -354,7 +350,7 @@ function AreaRow({ area, onUpdated }: { area: Domain; onUpdated: (area: Domain) 
           onChange={(event) => setDescription(event.target.value)}
           maxLength={500}
           rows={3}
-          aria-label={`Descripción de ${area.name}`}
+          aria-label={en ? `Description of ${area.name}` : `Descripción de ${area.name}`}
         />
         {error !== null && <span className="form-message is-error">{error}</span>}
       </td>
@@ -366,10 +362,10 @@ function AreaRow({ area, onUpdated }: { area: Domain; onUpdated: (area: Domain) 
             disabled={saving || description.trim() === area.description}
             onClick={() => void save()}
           >
-            {saving ? "Guardando…" : "Guardar"}
+            {saving ? (en ? "Saving…" : "Guardando…") : (en ? "Save" : "Guardar")}
           </button>
           <a className="connection-action" href={hrefFor({ view: "routes", domain: area.code })}>
-            Ver rutas
+            {en ? "View paths" : "Ver rutas"}
           </a>
         </span>
       </td>

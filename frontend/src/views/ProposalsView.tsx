@@ -112,6 +112,12 @@ export function ProposalsView({ canEdit }: Props) {
                   </span>
                   <span className="proposal-what">
                     <span className="proposal-kind">{KIND_LABEL[proposal.kind]}</span>
+                    {proposal.kind === "edit_concept" && (
+                      // El idioma de CONTENIDO de la propuesta, no el de la
+                      // interfaz de quien la esta listando: cada propuesta de
+                      // edicion es de un idioma y solo uno.
+                      <span className="locale-badge">{proposal.contentLocale === "en" ? "EN" : "ES"}</span>
+                    )}
                     <span className="proposal-target">{describeTarget(proposal)}</span>
                   </span>
                   <span className="proposal-signal">

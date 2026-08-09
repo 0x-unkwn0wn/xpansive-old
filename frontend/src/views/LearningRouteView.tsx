@@ -19,6 +19,7 @@ import type {
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import { RouteDerived } from "../components/RouteDerived.js";
 import { hrefFor } from "../router.js";
+import { useI18n } from "../i18n.js";
 
 interface Props {
   domain: string;
@@ -50,6 +51,7 @@ function BlockConcepts({
   routeSlug: string;
   position: number;
 }) {
+  const { locale } = useI18n();
   if (items.length === 0) return null;
   return (
     <div className="block-concepts">
@@ -69,7 +71,7 @@ function BlockConcepts({
           >
             <strong>{item.concept.name}</strong>
             {item.concept.type !== null && <span>{item.concept.type.label}</span>}
-            {!item.required && <span className="block-optional">opcional</span>}
+            {!item.required && <span className="block-optional">{locale === "en" ? "optional" : "opcional"}</span>}
             {/*
               Por que este concepto en esta ruta. Es lo unico del enlace que
               pertenece a la ruta: la ficha es la misma para todas.
@@ -91,6 +93,7 @@ function Block({
   domain: string;
   routeSlug: string;
 }) {
+  const { locale } = useI18n(); const en = locale === "en";
   const primary = block.concepts.filter((item) => item.role === "primary");
   const support = block.concepts.filter((item) => item.role === "support");
 
@@ -104,14 +107,14 @@ function Block({
       {block.intro !== "" && <p className="block-intro">{block.intro}</p>}
 
       <BlockConcepts
-        label={primary.length === 1 ? "Concepto principal" : "Conceptos principales"}
+        label={en ? (primary.length === 1 ? "Primary concept" : "Primary concepts") : (primary.length === 1 ? "Concepto principal" : "Conceptos principales")}
         items={primary}
         domain={domain}
         routeSlug={routeSlug}
         position={block.position}
       />
       <BlockConcepts
-        label="Apoyo"
+        label={en ? "Support" : "Apoyo"}
         items={support}
         domain={domain}
         routeSlug={routeSlug}
@@ -122,6 +125,7 @@ function Block({
 }
 
 export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
+  const { locale } = useI18n(); const en = locale === "en";
   const [route, setRoute] = useState<LearningPathDetail | null>(null);
   const [insight, setInsight] = useState<RouteInsight | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -178,23 +182,23 @@ export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
     document.getElementById(`bloque-${block}`)?.scrollIntoView({ block: "start" });
   }, [route, block]);
 
-  if (error !== null) return <ErrorNotice title={`No se pudo abrir la ruta ${slug}`} cause={error} />;
-  if (route === null) return <p className="loading">Cargando...</p>;
+  if (error !== null) return <ErrorNotice title={en ? `Could not open path ${slug}` : `No se pudo abrir la ruta ${slug}`} cause={error} />;
+  if (route === null) return <p className="loading">{en ? "Loading..." : "Cargando..."}</p>;
 
   return (
     <article className="article route-detail">
-      {route.translationFallback && <p className="translation-pending" role="status">English translation is being generated. Showing the Spanish original temporarily.</p>}
+      {route.translationFallback && <p className="translation-pending" role="status">The English translation is not available yet. Showing the Spanish original temporarily.</p>}
       <div className="article-meta">
         <span className="article-slug">/{domain}/rutas/{route.slug}</span>
-        <span>{route.totalBlocks} bloques</span>
-        <span>{DIFFICULTY[route.difficulty]}</span>
+        <span>{route.totalBlocks} {en ? "blocks" : "bloques"}</span>
+        <span>{en ? ({ beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" } as const)[route.difficulty] : DIFFICULTY[route.difficulty]}</span>
         <span>{duration(route.estimatedMinutes)}</span>
       </div>
 
       {(route.learningOutcome !== "" || route.prerequisites.length > 0) && (
         <section className="route-brief">
-          {route.learningOutcome !== "" && <div><span className="eyebrow">Al terminar</span><p>{route.learningOutcome}</p></div>}
-          {route.prerequisites.length > 0 && <div><span className="eyebrow">Antes de empezar</span><ul>{route.prerequisites.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+          {route.learningOutcome !== "" && <div><span className="eyebrow">{en ? "By the end" : "Al terminar"}</span><p>{route.learningOutcome}</p></div>}
+          {route.prerequisites.length > 0 && <div><span className="eyebrow">{en ? "Before starting" : "Antes de empezar"}</span><ul>{route.prerequisites.map((item) => <li key={item}>{item}</li>)}</ul></div>}
         </section>
       )}
 
@@ -205,13 +209,13 @@ export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
         </div>
         {canAdmin && (
           <a className="button" href={hrefFor({ view: "route-editor", domain, slug: route.slug })}>
-            Editar
+            {en ? "Edit" : "Editar"}
           </a>
         )}
       </div>
 
       {route.blocks.length === 0 ? (
-        <p className="empty">Esta ruta todavia no tiene bloques.</p>
+        <p className="empty">{en ? "This path has no blocks yet." : "Esta ruta todavía no tiene bloques."}</p>
       ) : (
         <ol className="route-blocks">
           {route.blocks.map((item) => (

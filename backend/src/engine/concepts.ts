@@ -15,8 +15,9 @@ import { resolveBody } from "../content/contentStore.js";
 import { ConflictError, NotFoundError } from "../lib/errors.js";
 import { getConceptUsage, type ConceptUsage } from "./learningPaths.js";
 import { getAdjacentRelations, type AdjacentRelation } from "./relations.js";
-import type { Database, EntityStatus } from "../db/schema.js";
+import type { Database, EntityStatus, TranslationStatus } from "../db/schema.js";
 import type { SupportedLocale } from "../translation/locale.js";
+import { LABEL_TRANSLATION_STATUSES, READABLE_TRANSLATION_STATUSES } from "../translation/status.js";
 
 export interface ConceptKindRef {
   id: string;
@@ -49,6 +50,13 @@ export interface ConceptSummary {
 
 export interface ConceptDetail extends ConceptSummary {
   body: string | null;
+  /**
+   * Estado de la traduccion servida, cuando se lee en un locale traducido.
+   * La interfaz lo necesita para poder decir que una correccion humana NO la va
+   * a pisar el worker: sin eso, quien corrige no tiene forma de saber si su
+   * trabajo sobrevive a la siguiente regeneracion.
+   */
+  translationStatus?: TranslationStatus;
   versionId: string;
   createdAt: string;
   createdBy: { id: string; username: string };
@@ -250,7 +258,7 @@ export async function listConcepts(
     .innerJoin("concept_head as h", "h.current_version_id", "cvt.concept_version_id")
     .select(["h.concept_id as conceptId", "cvt.name", "cvt.aliases", "cvt.summary"])
     .where("h.concept_id", "in", items.map((item) => item.id)).where("cvt.locale", "=", locale)
-    .where("cvt.status", "in", ["published", "manual", "needs_review"]).execute();
+    .where("cvt.status", "in", LABEL_TRANSLATION_STATUSES).execute();
   const translatedById = new Map(translations.map((item) => [item.conceptId, item]));
   return {
     total: Number(total),
@@ -394,12 +402,18 @@ export async function getConceptDetail(
     getConceptUsage(db, row.id, locale),
   ]);
 
-  const translation = locale === "es" ? undefined : await db.selectFrom("concept_version_translation")
-    .select(["name", "aliases", "summary", "body"]).where("concept_version_id", "=", row.versionId)
-    .where("locale", "=", locale).where("status", "in", ["published", "manual"]).executeTakeFirst();
+  // Se consulta también `needs_review`: no se sirve su contenido, pero ocultar
+  // su estado hacía que la interfaz afirmase falsamente que seguía generándose.
+  const translationRecord = locale === "es" ? undefined : await db.selectFrom("concept_version_translation")
+    .select(["name", "aliases", "summary", "body", "status"]).where("concept_version_id", "=", row.versionId)
+    .where("locale", "=", locale).executeTakeFirst();
+  const translation = translationRecord !== undefined && READABLE_TRANSLATION_STATUSES.includes(translationRecord.status)
+    ? translationRecord
+    : undefined;
   return {
     ...toConceptSummary(row),
     ...(translation ? { name: translation.name, aliases: translation.aliases, summary: translation.summary } : {}),
+    ...(translationRecord === undefined ? {} : { translationStatus: translationRecord.status }),
     body: translation?.body ?? await resolveBody(db, row.body, row.contentHash),
     contentLocale: translation ? locale : "es",
     translationFallback: locale !== "es" && translation === undefined,

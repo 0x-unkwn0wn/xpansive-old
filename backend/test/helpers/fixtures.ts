@@ -22,6 +22,11 @@ import type { CurrentUser } from "../../src/engine/users.js";
 /** Orden seguro para TRUNCATE ... CASCADE. */
 const MODEL_TABLES = [
   "admin_audit_log",
+  "translation_job",
+  // La memoria de traduccion la escriben las correcciones humanas, asi que un
+  // test que corrija un nombre dejaria la entrada viva para el siguiente. El
+  // glosario NO se trunca: sus filas son datos de referencia de la migracion.
+  "translation_memory",
   "user_session",
   "snapshot_relation_state",
   "snapshot_concept_state",
@@ -79,7 +84,35 @@ export interface Fixtures {
   sourceId: string;
 }
 
+/**
+ * Cortafuegos: los fixtures NO truncan una base que no sea de test.
+ *
+ * `backend/vitest.config.ts` sobreescribe `DATABASE_URL` para apuntar a
+ * `phoenix_knowledge_test`, y eso basta... mientras vitest use esa
+ * configuracion. Si se invoca `npx vitest` desde la RAIZ del repo, vitest no
+ * encuentra config —no hay `vitest.config.ts` en la raiz—, resuelve igualmente
+ * los ficheros de `backend/test/` y cae al `DATABASE_URL` de `.env`, que es la
+ * base de DESARROLLO. El TRUNCATE ... CASCADE de abajo se la lleva por delante.
+ *
+ * Eso ya paso una vez y costo el catalogo entero de una base local. La
+ * proteccion no puede depender de desde donde se teclee el comando: se
+ * comprueba aqui, justo antes de destruir, contra la base a la que se esta
+ * conectado de verdad.
+ */
+async function assertTestDatabase(): Promise<void> {
+  const { rows } = await sql<{ name: string }>`SELECT current_database() AS name`.execute(db);
+  const name = rows[0]?.name ?? "desconocida";
+  if (!name.endsWith("_test")) {
+    throw new Error(
+      `Los fixtures iban a truncar "${name}", que no es una base de test.\n` +
+        "Ejecuta los tests desde backend/ (npm test --workspace backend), no desde la raiz:\n" +
+        "solo backend/vitest.config.ts apunta DATABASE_URL a phoenix_knowledge_test.",
+    );
+  }
+}
+
 export async function resetDatabase(): Promise<void> {
+  await assertTestDatabase();
   await sql
     .raw(`TRUNCATE TABLE ${MODEL_TABLES.join(", ")} RESTART IDENTITY CASCADE`)
     .execute(db);

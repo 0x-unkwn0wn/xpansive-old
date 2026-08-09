@@ -48,4 +48,15 @@ describe("configuracion", () => {
   it("exige todas las credenciales PostgreSQL si se define PGHOST", () => {
     expect(() => parseConfig({ PGHOST: "database" })).toThrow(/PGUSER/);
   });
+
+  it("usa Ollama local con limites aptos para una maquina de 8 GB", () => {
+    const parsed = parseConfig({});
+    expect(parsed.translation).toMatchObject({
+      provider: "auto",
+      ollamaUrl: "http://127.0.0.1:11434/",
+      ollamaModel: "qwen3:4b-instruct",
+      ollamaContextTokens: 8192,
+    });
+    expect(() => parseConfig({ TRANSLATION_PROVIDER: "otro" })).toThrow(/TRANSLATION_PROVIDER/);
+  });
 });

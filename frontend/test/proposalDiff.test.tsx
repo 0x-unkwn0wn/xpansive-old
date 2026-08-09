@@ -2,8 +2,23 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ProposalDiff } from "../src/components/ProposalDiff.js";
 import type { Proposal } from "../src/api/types.js";
+import { I18nProvider } from "../src/i18n.js";
 
 describe("ProposalDiff", () => {
+  it("renders interface chrome in English when English is selected", () => {
+    window.localStorage.setItem("phoenix.locale", "en");
+    const proposal = { diff: { summary: "One proposed change.", changes: [{
+      field: "name", label: "Name", before: "Old", after: "New",
+    }] } } as unknown as Proposal;
+
+    render(<I18nProvider><ProposalDiff proposal={proposal} /></I18nProvider>);
+
+    expect(screen.getByText("Proposed changes")).toBeInTheDocument();
+    expect(screen.getByText("Before")).toBeInTheDocument();
+    expect(screen.getByText("After")).toBeInTheDocument();
+    window.localStorage.removeItem("phoenix.locale");
+  });
+
   it("muestra antes y despues sin obligar a leer el payload", () => {
     const proposal = { diff: { summary: "Un cambio propuesto.", changes: [{
       field: "name", label: "Nombre", before: "TCP antiguo", after: "TCP",

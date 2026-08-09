@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AppHeader } from "../src/components/AppHeader.js";
 
 const domains = [
-  { id: "domain-cs", code: "cs", name: "Informatica", description: "", publishedRouteCount: 0, draftRouteCount: 0, conceptCount: 0, lastUpdatedAt: null, knowledgeSpace: { code: "computer-science", name: "Computer Science" } },
+  { id: "domain-cs", code: "cs", name: "Informática", description: "", publishedRouteCount: 0, draftRouteCount: 0, conceptCount: 0, lastUpdatedAt: null, knowledgeSpace: { code: "computer-science", name: "Computer Science" } },
   { id: "domain-sec", code: "sec", name: "Ciberseguridad", description: "", publishedRouteCount: 0, draftRouteCount: 0, conceptCount: 0, lastUpdatedAt: null, knowledgeSpace: { code: "computer-science", name: "Computer Science" } },
 ];
 
@@ -48,7 +48,7 @@ describe("AppHeader: selector de rutas", () => {
     expect(screen.getByRole("combobox", { name: "Espacio de conocimiento" })).toHaveValue("computer-science");
     const selector = screen.getByRole("combobox", { name: "Rutas de" });
     expect(selector).toHaveValue("sec");
-    expect(screen.getByRole("option", { name: "Informatica" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Informática" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Ciberseguridad" })).toBeInTheDocument();
 
     fireEvent.change(selector, { target: { value: "cs" } });

@@ -1,5 +1,6 @@
 import { useRef, type ReactNode, type UIEvent } from "react";
 import type { Proposal } from "../api/types.js";
+import { useI18n } from "../i18n.js";
 
 type Value = Proposal["diff"]["changes"][number]["before"];
 
@@ -98,7 +99,7 @@ function EmptyValue({ children }: { children: string }) {
   return <div className="proposal-diff-empty">{children}</div>;
 }
 
-function DiffPair({ before, after }: { before: Value; after: Value }) {
+function DiffPair({ before, after, en }: { before: Value; after: Value; en: boolean }) {
   const beforePanel = useRef<HTMLDivElement>(null);
   const afterPanel = useRef<HTMLDivElement>(null);
   const synchronizing = useRef(false);
@@ -127,12 +128,12 @@ function DiffPair({ before, after }: { before: Value; after: Value }) {
   if (Array.isArray(before) || Array.isArray(after)) {
     const left = Array.isArray(before) ? before : beforeEmpty ? [] : [String(before)];
     const right = Array.isArray(after) ? after : afterEmpty ? [] : [String(after)];
-    beforeNode = beforeEmpty ? <EmptyValue>No existía</EmptyValue> : <ArrayValue value={left} other={right} side="before" />;
-    afterNode = afterEmpty ? <EmptyValue>Se elimina</EmptyValue> : <ArrayValue value={right} other={left} side="after" />;
+    beforeNode = beforeEmpty ? <EmptyValue>{en ? "Did not exist" : "No existía"}</EmptyValue> : <ArrayValue value={left} other={right} side="before" />;
+    afterNode = afterEmpty ? <EmptyValue>{en ? "Removed" : "Se elimina"}</EmptyValue> : <ArrayValue value={right} other={left} side="after" />;
   } else {
     const [left, right] = changedTokens(before ?? "", after ?? "");
-    beforeNode = beforeEmpty ? <EmptyValue>No existía</EmptyValue> : <TextValue tokens={left} side="before" />;
-    afterNode = afterEmpty ? <EmptyValue>Se elimina</EmptyValue> : <TextValue tokens={right} side="after" />;
+    beforeNode = beforeEmpty ? <EmptyValue>{en ? "Did not exist" : "No existía"}</EmptyValue> : <TextValue tokens={left} side="before" />;
+    afterNode = afterEmpty ? <EmptyValue>{en ? "Removed" : "Se elimina"}</EmptyValue> : <TextValue tokens={right} side="after" />;
   }
 
   return <div className="proposal-diff-columns">
@@ -141,31 +142,32 @@ function DiffPair({ before, after }: { before: Value; after: Value }) {
       ref={beforePanel}
       onScroll={(event) => synchronizeScroll(event, afterPanel.current)}
     >
-      <div className="proposal-diff-label"><span aria-hidden="true">−</span> Antes</div>{beforeNode}
+      <div className="proposal-diff-label"><span aria-hidden="true">−</span> {en ? "Before" : "Antes"}</div>{beforeNode}
     </div>
     <div
       className="proposal-diff-after"
       ref={afterPanel}
       onScroll={(event) => synchronizeScroll(event, beforePanel.current)}
     >
-      <div className="proposal-diff-label"><span aria-hidden="true">+</span> Después</div>{afterNode}
+      <div className="proposal-diff-label"><span aria-hidden="true">+</span> {en ? "After" : "Después"}</div>{afterNode}
     </div>
   </div>;
 }
 
 export function ProposalDiff({ proposal }: { proposal: Proposal }) {
+  const { locale } = useI18n(); const en = locale === "en";
   return (
     <section className="section proposal-diff">
       <div className="proposal-diff-heading">
-        <h2 className="section-heading">Cambios propuestos</h2>
+        <h2 className="section-heading">{en ? "Proposed changes" : "Cambios propuestos"}</h2>
         <span>{proposal.diff.summary}</span>
       </div>
-      {proposal.diff.changes.length === 0 ? <p className="empty">No hay diferencias efectivas.</p> : (
+      {proposal.diff.changes.length === 0 ? <p className="empty">{en ? "There are no effective differences." : "No hay diferencias efectivas."}</p> : (
         <div className="proposal-diff-list">
           {proposal.diff.changes.map((entry) => (
             <article className="proposal-diff-change" key={entry.field}>
               <h3><span className="proposal-diff-file-icon" aria-hidden="true">▤</span>{entry.label}</h3>
-              <DiffPair before={entry.before} after={entry.after} />
+              <DiffPair before={entry.before} after={entry.after} en={en} />
             </article>
           ))}
         </div>

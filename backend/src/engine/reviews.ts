@@ -44,7 +44,7 @@ export async function submitReview(
     const proposal = await trx
       .selectFrom("proposal")
       .select(["id", "author_id", "status", "validation_report", "kind", "payload",
-        "target_concept_id", "target_relation_id", "target_path_id", "base_version_id"])
+        "target_concept_id", "target_relation_id", "target_path_id", "base_version_id", "content_locale"])
       .where("id", "=", proposalId)
       .forUpdate()
       .executeTakeFirst();
@@ -72,7 +72,7 @@ export async function submitReview(
     const presentation = await buildProposalPresentation(trx, {
       kind: proposal.kind, payload: proposal.payload, baseVersionId: proposal.base_version_id,
       targetConceptId: proposal.target_concept_id, targetRelationId: proposal.target_relation_id,
-      targetPathId: proposal.target_path_id,
+      targetPathId: proposal.target_path_id, contentLocale: proposal.content_locale,
     });
     if (input.decision !== "reject" && presentation.versionState.isStale) {
       throw new ConflictError("La propuesta esta obsoleta y no puede aprobarse hasta actualizarla.", { ...presentation.versionState });

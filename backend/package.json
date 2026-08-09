@@ -10,8 +10,8 @@
     "content:migrate": "tsx src/content/migrateContent.ts",
     "translate": "tsx src/translation/worker.ts --once",
     "translate:watch": "tsx src/translation/worker.ts",
-    "translate:labels": "tsx src/translation/worker.ts --labels",
-    "translate:audit": "tsx src/translation/audit.ts",
+    "translations:audit": "tsx src/translation/audit.ts",
+    "translations:regenerate": "tsx src/translation/regenerate.ts",
     "seed": "tsx src/domain/seed/seed.ts && tsx src/domain/seed/seedSecurity.ts && tsx src/domain/seed/seedDatabase.ts && tsx src/domain/seed/seedDevops.ts && tsx src/domain/seed/seedSoftware.ts && tsx src/domain/seed/seedCloud.ts && tsx src/domain/seed/seedModernDomains.ts && tsx src/domain/seed/seedExpansionDomains.ts",
     "seed:security": "tsx src/domain/seed/seedSecurity.ts",
     "seed:database": "tsx src/domain/seed/seedDatabase.ts",
@@ -31,6 +31,7 @@
     "test:unit": "vitest run --config vitest.unit.config.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.116.0",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "kysely": "^0.28.7",

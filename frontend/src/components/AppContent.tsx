@@ -18,6 +18,7 @@ import { RouteEditorView } from "../views/RouteEditorView.js";
 import { RoutesView } from "../views/RoutesView.js";
 import { UserAdminView } from "../views/UserAdminView.js";
 import { SystemStatusView } from "../views/SystemStatusView.js";
+import { TranslationReviewView } from "../views/TranslationReviewView.js";
 import { useI18n } from "../i18n.js";
 
 const GraphMapView = lazy(() =>
@@ -39,12 +40,13 @@ interface Props {
 }
 
 export function AppContent(props: Props) {
+  const { locale } = useI18n();
   const { route, styles, user, bootError } = props;
-  if (bootError !== null) return <ErrorNotice title="Sin conexion con la API" cause={bootError} />;
+  if (bootError !== null) return <ErrorNotice title={locale === "en" ? "Could not connect to the API" : "Sin conexión con la API"} cause={bootError} />;
   if (route.view === "map") {
     // El foco y la perspectiva viajan en la query del mapa: es como una ficha manda
     // al lector al grafo completo sin que tenga que buscar su nodo.
-    return <Suspense fallback={<p className="loading">Cargando el mapa…</p>}><GraphMapView styles={styles} domains={props.domains} knowledgeSpace={props.knowledgeSpace} focus={route.focus} perspective={route.perspective} /></Suspense>;
+    return <Suspense fallback={<p className="loading">{locale === "en" ? "Loading map…" : "Cargando el mapa…"}</p>}><GraphMapView styles={styles} domains={props.domains} knowledgeSpace={props.knowledgeSpace} focus={route.focus} perspective={route.perspective} /></Suspense>;
   }
 
   const canEdit = user != null;
@@ -64,16 +66,17 @@ export function AppContent(props: Props) {
 }
 
 function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
+  const { locale } = useI18n();
   const { route, user, styles, canEdit, canAdmin } = props;
   if ((route.view === "propose" || route.view === "propose-relation" || route.view === "profile" || route.view === "proposals" || route.view === "proposal") && !canEdit) {
     return <SignInRequired pending={user === undefined} />;
   }
-  if (["route-editor", "users", "domains", "system-status"].includes(route.view) && !canAdmin) {
+  if (["route-editor", "users", "domains", "system-status", "translation-review"].includes(route.view) && !canAdmin) {
     return <AdminRequired pending={user === undefined} />;
   }
   switch (route.view) {
     case "index": return <OverviewView canViewHistory={canEdit} domains={props.domains} knowledgeSpace={props.knowledgeSpace} />;
-    case "not-found": return <div className="notice"><h2>Página no encontrada</h2><p>La ruta solicitada no existe.</p><a href={hrefFor({ view: "index" })}>Volver al inicio</a></div>;
+    case "not-found": return <div className="notice"><h2>{locale === "en" ? "Page not found" : "Página no encontrada"}</h2><p>{locale === "en" ? "The requested route does not exist." : "La ruta solicitada no existe."}</p><a href={hrefFor({ view: "index" })}>{locale === "en" ? "Back to home" : "Volver al inicio"}</a></div>;
     case "article": return <ArticleView slug={route.slug} from={route.from} styles={styles} canEdit={canEdit} canCorrectTranslation={user?.role === "reviewer" || user?.role === "admin"} />;
     case "area": return <AreaView domain={route.domain} domains={props.domains} />;
     case "proposals": return <ProposalsView canEdit={canEdit} />;
@@ -84,6 +87,7 @@ function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
     case "users": return <><AdminTabs view="users" /><UserAdminView actingUserId={user!.id} /></>;
     case "domains": return <><AdminTabs view="domains" /><DomainAdminView onDomainsChanged={props.onDomainsChanged} /></>;
     case "system-status": return <><AdminTabs view="system-status" /><SystemStatusView /></>;
+    case "translation-review": return <><AdminTabs view="translation-review" /><TranslationReviewView /></>;
     case "profile": return <ProfileView user={user!} onUpdated={props.onUserUpdated} onSignedOut={props.onSignedOut} />;
     case "propose": return <ProposeView kind={route.kind} slug={route.slug} actingUser={user ?? null} />;
     case "propose-relation": return <ProposeView kind={route.kind} slug={null} triple={route.triple} actingUser={user ?? null} />;
@@ -91,17 +95,19 @@ function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
 }
 
 function SignInRequired({ pending }: { pending: boolean }) {
-  if (pending) return <p className="loading">Cargando…</p>;
-  return <div className="notice"><h2>Hace falta una cuenta</h2><p>Las propuestas forman parte del proceso editorial privado y requieren una sesión iniciada.</p><p>Sin cuenta solo se muestra el conocimiento publicado vigente.</p></div>;
+  const { locale } = useI18n(); const en = locale === "en";
+  if (pending) return <p className="loading">{en ? "Loading…" : "Cargando…"}</p>;
+  return <div className="notice"><h2>{en ? "Sign-in required" : "Hace falta una cuenta"}</h2><p>{en ? "Proposals are part of the private editorial process and require an active session." : "Las propuestas forman parte del proceso editorial privado y requieren una sesión iniciada."}</p><p>{en ? "Without an account, only current published knowledge is available." : "Sin cuenta solo se muestra el conocimiento publicado vigente."}</p></div>;
 }
 
 function AdminRequired({ pending }: { pending: boolean }) {
-  if (pending) return <p className="loading">Cargando…</p>;
-  return <div className="notice"><h2>Hace falta rol admin</h2><p>Esta sección permite cambiar configuración sensible y exige una cuenta administradora.</p></div>;
+  const { locale } = useI18n(); const en = locale === "en";
+  if (pending) return <p className="loading">{en ? "Loading…" : "Cargando…"}</p>;
+  return <div className="notice"><h2>{en ? "Administrator role required" : "Hace falta rol admin"}</h2><p>{en ? "This section changes sensitive settings and requires an administrator account." : "Esta sección permite cambiar configuración sensible y exige una cuenta administradora."}</p></div>;
 }
 
-function AdminTabs({ view }: { view: "users" | "domains" | "system-status" }) {
+function AdminTabs({ view }: { view: "users" | "domains" | "system-status" | "translation-review" }) {
   const { locale } = useI18n();
-  const c = locale === "en" ? { label: "Administration sections", users: "Users", domains: "Spaces and areas", status: "System status" } : { label: "Secciones de administración", users: "Usuarios", domains: "Espacios y áreas", status: "Estado del sistema" };
-  return <nav className="admin-tabs" aria-label={c.label}><a className="admin-tab" href={hrefFor({ view: "users" })} aria-current={view === "users" ? "page" : undefined}>{c.users}</a><a className="admin-tab" href={hrefFor({ view: "domains" })} aria-current={view === "domains" ? "page" : undefined}>{c.domains}</a><a className="admin-tab" href={hrefFor({ view: "system-status" })} aria-current={view === "system-status" ? "page" : undefined}>{c.status}</a></nav>;
+  const c = locale === "en" ? { label: "Administration sections", users: "Users", domains: "Spaces and areas", translations: "Translations", status: "System status" } : { label: "Secciones de administración", users: "Usuarios", domains: "Espacios y áreas", translations: "Traducciones", status: "Estado del sistema" };
+  return <nav className="admin-tabs" aria-label={c.label}><a className="admin-tab" href={hrefFor({ view: "users" })} aria-current={view === "users" ? "page" : undefined}>{c.users}</a><a className="admin-tab" href={hrefFor({ view: "domains" })} aria-current={view === "domains" ? "page" : undefined}>{c.domains}</a><a className="admin-tab" href={hrefFor({ view: "translation-review" })} aria-current={view === "translation-review" ? "page" : undefined}>{c.translations}</a><a className="admin-tab" href={hrefFor({ view: "system-status" })} aria-current={view === "system-status" ? "page" : undefined}>{c.status}</a></nav>;
 }

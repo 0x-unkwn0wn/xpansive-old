@@ -35,6 +35,7 @@
 import { sql, type Kysely } from "kysely";
 import type { Database } from "../db/schema.js";
 import type { SupportedLocale } from "../translation/locale.js";
+import { LABEL_TRANSLATION_STATUSES, READABLE_TRANSLATION_STATUSES } from "../translation/status.js";
 import type {
   GraphSnapshot,
   SnapshotConcept,
@@ -316,7 +317,7 @@ async function loadTranslations(
           .select(["concept_version_id as id", "name"])
           .where("concept_version_id", "in", versionIds)
           .where("locale", "=", locale)
-          .where("status", "in", ["published", "manual", "needs_review"])
+          .where("status", "in", LABEL_TRANSLATION_STATUSES)
           .execute(),
     pathVersionIds.length === 0
       ? []
@@ -325,7 +326,7 @@ async function loadTranslations(
           .select(["path_version_id as id", "title"])
           .where("path_version_id", "in", pathVersionIds)
           .where("locale", "=", locale)
-          .where("status", "in", ["published", "manual"])
+          .where("status", "in", READABLE_TRANSLATION_STATUSES)
           .execute(),
     blockIds.length === 0
       ? []

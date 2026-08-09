@@ -27,9 +27,18 @@ export const STATUS_LABEL: Record<ProposalStatus, string> = {
   rejected: "rechazada",
   merged: "fusionada",
 };
+export const KIND_LABEL_EN: Record<ProposalKind, string> = {
+  create_concept: "New concept", edit_concept: "Edit concept", deprecate_concept: "Deprecate concept",
+  create_relation: "Connect concepts", edit_relation: "Reclassify relationship", deprecate_relation: "Disconnect concepts",
+  create_path: "New path", edit_path: "Edit path",
+};
+export const STATUS_LABEL_EN: Record<ProposalStatus, string> = {
+  open: "open", validating: "validating", changes_requested: "changes requested",
+  approved: "approved", rejected: "rejected", merged: "merged",
+};
 
 /** Sobre que actua la propuesta, leyendolo del payload cuando hace falta. */
-export function describeTarget(proposal: Proposal): string {
+export function describeTarget(proposal: Proposal, locale: "es" | "en" = "es"): string {
   const payload = (proposal.payload ?? {}) as Record<string, unknown>;
 
   if (proposal.kind === "create_concept") {
@@ -48,7 +57,7 @@ export function describeTarget(proposal: Proposal): string {
   if (proposal.targetConceptSlug !== null) return proposal.targetConceptSlug;
   if (proposal.targetRelationId !== null) {
     // Una relacion no tiene slug; el trio se resuelve en el detalle.
-    return "una relación";
+    return locale === "en" ? "a relationship" : "una relación";
   }
   return "—";
 }

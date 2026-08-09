@@ -23,6 +23,7 @@ import type {
 } from "../api/types.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import { hrefFor, navigate } from "../router.js";
+import { useI18n } from "../i18n.js";
 
 interface Props {
   domain: string;
@@ -91,6 +92,7 @@ function newBlock(position: number): DraftBlock {
 }
 
 export function RouteEditorView({ domain, slug }: Props) {
+  const { locale } = useI18n(); const en = locale === "en";
   const [concepts, setConcepts] = useState<ConceptSummary[] | null>(null);
   const [route, setRoute] = useState<LearningPathDetail | null>(null);
   const [form, setForm] = useState<FormState>({
@@ -252,37 +254,36 @@ export function RouteEditorView({ domain, slug }: Props) {
     }
   }
 
-  if (error !== null) return <ErrorNotice title="No se pudo cargar el editor" cause={error} />;
+  if (error !== null) return <ErrorNotice title={en ? "Could not load the editor" : "No se pudo cargar el editor"} cause={error} />;
   if (concepts === null || (slug !== null && route === null)) {
-    return <p className="loading">Cargando...</p>;
+    return <p className="loading">{en ? "Loading..." : "Cargando..."}</p>;
   }
 
   return (
     <form className="route-editor" onSubmit={save}>
       <div className="page-heading">
         <div>
-          <h1>{route === null ? "Nueva ruta" : "Editar ruta"}</h1>
+          <h1>{route === null ? (en ? "New path" : "Nueva ruta") : (en ? "Edit path" : "Editar ruta")}</h1>
           <p className="overview-lede">
-            Una ruta orienta el orden de lectura. El bloque prepara la apertura de
-            conceptos; la explicacion tecnica vive en las fichas.
+            {en ? "A path guides the reading order. Blocks introduce concepts; technical explanations remain in concept pages." : "Una ruta orienta el orden de lectura. El bloque prepara la apertura de conceptos; la explicación técnica vive en las fichas."}
           </p>
         </div>
         <a className="button is-quiet" href={hrefFor({ view: "routes", domain })}>
-          Volver
+          {en ? "Back" : "Volver"}
         </a>
       </div>
 
       {saveError !== "" && (
         <div className="notice is-error">
-          <h2>No se pudo guardar</h2>
+          <h2>{en ? "Could not save" : "No se pudo guardar"}</h2>
           <p>{saveError}</p>
         </div>
       )}
 
       <section className="section">
-        <h2 className="section-heading">Metadatos</h2>
+        <h2 className="section-heading">{en ? "Metadata" : "Metadatos"}</h2>
         <label className="field">
-          <span className="field-label">Titulo</span>
+          <span className="field-label">{en ? "Title" : "Título"}</span>
           <input value={form.title} onChange={(event) => updateTitle(event.target.value)} required />
         </label>
         <label className="field">
@@ -293,10 +294,10 @@ export function RouteEditorView({ domain, slug }: Props) {
             readOnly={route !== null}
             required
           />
-          <span className="field-hint">El slug no se edita despues de crear la ruta.</span>
+          <span className="field-hint">{en ? "The slug cannot be edited after creating the path." : "El slug no se edita después de crear la ruta."}</span>
         </label>
         <label className="field">
-          <span className="field-label">Descripcion</span>
+          <span className="field-label">{en ? "Description" : "Descripción"}</span>
           <textarea
             rows={4}
             value={form.description}
@@ -305,29 +306,29 @@ export function RouteEditorView({ domain, slug }: Props) {
         </label>
         <div className="route-metadata-fields">
           <label className="field">
-            <span className="field-label">Nivel</span>
+            <span className="field-label">{en ? "Level" : "Nivel"}</span>
             <select value={form.difficulty} onChange={(event) => setForm((current) => ({ ...current, difficulty: event.target.value as FormState["difficulty"] }))}>
-              <option value="beginner">Inicial</option>
-              <option value="intermediate">Intermedio</option>
-              <option value="advanced">Avanzado</option>
+              <option value="beginner">{en ? "Beginner" : "Inicial"}</option>
+              <option value="intermediate">{en ? "Intermediate" : "Intermedio"}</option>
+              <option value="advanced">{en ? "Advanced" : "Avanzado"}</option>
             </select>
           </label>
           <label className="field">
-            <span className="field-label">Duracion estimada (minutos)</span>
+            <span className="field-label">{en ? "Estimated duration (minutes)" : "Duración estimada (minutos)"}</span>
             <input type="number" min={1} max={10000} value={form.estimatedMinutes} onChange={(event) => setForm((current) => ({ ...current, estimatedMinutes: Number(event.target.value) }))} required />
           </label>
         </div>
         <label className="field">
-          <span className="field-label">Que aprenderas</span>
+          <span className="field-label">{en ? "What you will learn" : "Qué aprenderás"}</span>
           <textarea rows={3} maxLength={800} value={form.learningOutcome} onChange={(event) => setForm((current) => ({ ...current, learningOutcome: event.target.value }))} />
         </label>
         <label className="field">
-          <span className="field-label">Requisitos previos</span>
-          <textarea rows={3} value={form.prerequisites} onChange={(event) => setForm((current) => ({ ...current, prerequisites: event.target.value }))} placeholder="Uno por linea" />
-          <span className="field-hint">Uno por linea; se mostraran antes de empezar.</span>
+          <span className="field-label">{en ? "Prerequisites" : "Requisitos previos"}</span>
+          <textarea rows={3} value={form.prerequisites} onChange={(event) => setForm((current) => ({ ...current, prerequisites: event.target.value }))} placeholder={en ? "One per line" : "Uno por línea"} />
+          <span className="field-hint">{en ? "One per line; shown before starting." : "Uno por línea; se mostrarán antes de empezar."}</span>
         </label>
         <label className="field">
-          <span className="field-label">Estado</span>
+          <span className="field-label">{en ? "Status" : "Estado"}</span>
           <select
             value={form.status}
             onChange={(event) =>
@@ -345,18 +346,18 @@ export function RouteEditorView({ domain, slug }: Props) {
 
       <section className="section">
         <div className="page-heading">
-          <h2 className="section-heading">Bloques · {blocks.length}</h2>
+          <h2 className="section-heading">{en ? "Blocks" : "Bloques"} · {blocks.length}</h2>
           <button
             className="button"
             type="button"
             onClick={() => setBlocks((current) => [...current, newBlock(current.length + 1)])}
           >
-            Anadir bloque
+            {en ? "Add block" : "Añadir bloque"}
           </button>
         </div>
 
         {blocks.length === 0 ? (
-          <p className="empty">Anade al menos un bloque para guardar la ruta.</p>
+          <p className="empty">{en ? "Add at least one block to save the path." : "Añade al menos un bloque para guardar la ruta."}</p>
         ) : (
           <ol className="route-editor-list">
             {blocks.map((block, index) => {
@@ -369,7 +370,7 @@ export function RouteEditorView({ domain, slug }: Props) {
                   <div className="route-editor-step-heading">
                     <span className="route-step-number">{index + 1}</span>
                     <label className="field">
-                      <span className="field-label">Titulo del bloque</span>
+                      <span className="field-label">{en ? "Block title" : "Título del bloque"}</span>
                       <input
                         value={block.title}
                         onChange={(event) => updateBlock(block.uid, { title: event.target.value })}
@@ -383,7 +384,7 @@ export function RouteEditorView({ domain, slug }: Props) {
                         disabled={index === 0}
                         onClick={() => setBlocks((current) => move(current, index, index - 1))}
                       >
-                        Subir
+                        {en ? "Move up" : "Subir"}
                       </button>
                       <button
                         className="button is-quiet"
@@ -391,7 +392,7 @@ export function RouteEditorView({ domain, slug }: Props) {
                         disabled={isLast}
                         onClick={() => setBlocks((current) => move(current, index, index + 1))}
                       >
-                        Bajar
+                        {en ? "Move down" : "Bajar"}
                       </button>
                       <button
                         className="button is-danger"
@@ -400,21 +401,20 @@ export function RouteEditorView({ domain, slug }: Props) {
                           setBlocks((current) => current.filter((item) => item.uid !== block.uid))
                         }
                       >
-                        Quitar
+                        {en ? "Remove" : "Quitar"}
                       </button>
                     </span>
                   </div>
 
                   <label className="field">
-                    <span className="field-label">Texto editorial</span>
+                    <span className="field-label">{en ? "Editorial text" : "Texto editorial"}</span>
                     <textarea
                       rows={4}
                       value={block.intro}
                       onChange={(event) => updateBlock(block.uid, { intro: event.target.value })}
                     />
                     <span className="field-hint">
-                      {introWords}/{MAX_INTRO_WORDS} palabras. Responde por que toca
-                      estudiar estos conceptos ahora, sin explicarlos.
+                      {introWords}/{MAX_INTRO_WORDS} {en ? "words. Explain why these concepts should be studied now, without teaching them here." : "palabras. Responde por qué toca estudiar estos conceptos ahora, sin explicarlos."}
                     </span>
                   </label>
 
@@ -425,7 +425,7 @@ export function RouteEditorView({ domain, slug }: Props) {
                         updateBlock(block.uid, { conceptToAdd: event.target.value })
                       }
                     >
-                      <option value="">Selecciona un concepto del catálogo</option>
+                      <option value="">{en ? "Select a concept from the catalog" : "Selecciona un concepto del catálogo"}</option>
                       {available.map((concept) => (
                         <option key={concept.id} value={concept.id}>
                           {concept.name} ({concept.slug})
@@ -438,12 +438,12 @@ export function RouteEditorView({ domain, slug }: Props) {
                       onClick={() => addConcept(block)}
                       disabled={block.conceptToAdd === ""}
                     >
-                      Anadir concepto
+                      {en ? "Add concept" : "Añadir concepto"}
                     </button>
                   </div>
 
                   {block.concepts.length === 0 ? (
-                    <p className="empty">Este bloque necesita al menos un concepto primary.</p>
+                    <p className="empty">{en ? "This block needs at least one primary concept." : "Este bloque necesita al menos un concepto primary."}</p>
                   ) : (
                     <ul className="route-editor-concepts">
                       {block.concepts.map((item, conceptIndex) => {
@@ -460,7 +460,7 @@ export function RouteEditorView({ domain, slug }: Props) {
                           <li key={`${item.conceptId}-${conceptIndex}`}>
                             <span className="route-editor-concept">
                               <strong>{concept.name}</strong>
-                              <span>{concept.kind?.label ?? "Sin tipo"}</span>
+                              <span>{concept.kind?.label ?? (en ? "No type" : "Sin tipo")}</span>
                               {/*
                                 Editar el concepto es otra accion, con propuesta y
                                 revision detras. Se enlaza en vez de ofrecerse aqui
@@ -470,7 +470,7 @@ export function RouteEditorView({ domain, slug }: Props) {
                                 className="connection-action"
                                 href={hrefFor({ view: "article", slug: concept.slug })}
                               >
-                                Ver ficha global →
+                                {en ? "View global concept →" : "Ver ficha global →"}
                               </a>
                             </span>
                             <select
@@ -485,18 +485,17 @@ export function RouteEditorView({ domain, slug }: Props) {
                               <option value="support">support</option>
                             </select>
                             <label className="field is-inline">
-                              <span className="field-label">Por qué aquí</span>
+                              <span className="field-label">{en ? "Why here" : "Por qué aquí"}</span>
                               <input
                                 value={item.context}
                                 maxLength={600}
-                                placeholder="Identificar SYN scans y sesiones anómalas"
+                                placeholder={en ? "Identify SYN scans and anomalous sessions" : "Identificar SYN scans y sesiones anómalas"}
                                 onChange={(event) =>
                                   patchConcept({ context: event.target.value })
                                 }
                               />
                               <span className="field-hint">
-                                Solo para esta ruta. No modifica la ficha del concepto,
-                                que comparten todas las demás.
+                                {en ? "Only for this path. It does not change the global concept page shared by other paths." : "Solo para esta ruta. No modifica la ficha del concepto, que comparten todas las demás."}
                               </span>
                             </label>
                             <label className="field is-inline">
@@ -507,14 +506,14 @@ export function RouteEditorView({ domain, slug }: Props) {
                                   patchConcept({ required: event.target.checked })
                                 }
                               />
-                              <span className="field-label">Imprescindible</span>
+                              <span className="field-label">{en ? "Required" : "Imprescindible"}</span>
                             </label>
                             <button
                               className="button is-danger"
                               type="button"
                               onClick={() => removeConcept(block, conceptIndex)}
                             >
-                              Quitar
+                              {en ? "Remove" : "Quitar"}
                             </button>
                           </li>
                         );
@@ -530,7 +529,7 @@ export function RouteEditorView({ domain, slug }: Props) {
 
       <div className="action-row">
         <button className="button is-primary" type="submit" disabled={saving}>
-          {saving ? "Enviando..." : "Crear propuesta"}
+          {saving ? (en ? "Submitting..." : "Enviando...") : (en ? "Create proposal" : "Crear propuesta")}
         </button>
       </div>
     </form>

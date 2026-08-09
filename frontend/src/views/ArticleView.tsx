@@ -97,8 +97,8 @@ const STATE_LABEL: Record<string, string> = {
 };
 const STATE_LABEL_EN: Record<string, string> = { published: "current", superseded: "superseded", deprecated: "deprecated", draft: "draft", in_review: "in review", rejected: "rejected" };
 const ARTICLE_COPY = {
-  es: { learningPath: "Ruta de aprendizaje", onePath: "Ruta que estudia este concepto", manyPaths: "Rutas que estudian este concepto", shared: "Este concepto es compartido entre áreas. Cada ruta aporta su enfoque; la ficha permanece igual para todas.", primary: "principal", support: "apoyo", optional: "opcional", openError: "No se pudo abrir", loading: "Cargando…", connections: "Conexiones", noConnections: "Este concepto todavía no está conectado con ningún otro.", reclassify: "reclasificar", withdraw: "retirar", retired: "Conexiones retiradas", retiredNote: "Fueron ciertas y dejaron de serlo. Permanecen en el grafo versionado y en el registro de eventos.", development: "Desarrollo", sources: "Fuentes", noSources: "Sin respaldo documental. El motor lo avisa al revisor en cada propuesta.", propose: "Proponer un cambio", edit: "Editar", connect: "Conectar con otro concepto", deprecate: "Deprecar", actionNote: "Ningún cambio entra directo: se abre una propuesta, el motor la valida y otra persona la revisa.", history: "Historia", correct: "Corregir nombre inglés", correctionPrompt: "Nombre correcto en inglés", equivalentTo: "Equivale a", explore: "Explorar el mapa", derivedNote: "Derivado del grafo, no escrito a mano." },
-  en: { learningPath: "Learning path", onePath: "Learning path that covers this concept", manyPaths: "Learning paths that cover this concept", shared: "This concept is shared across areas. Each path provides its own perspective; the concept page remains the same.", primary: "primary", support: "support", optional: "optional", openError: "Could not open", loading: "Loading…", connections: "Connections", noConnections: "This concept is not connected to any other concept yet.", reclassify: "reclassify", withdraw: "withdraw", retired: "Retired connections", retiredNote: "These connections were once current and later retired. They remain in the versioned graph and event log.", development: "In depth", sources: "Sources", noSources: "No documentary evidence. The validation engine warns reviewers on every proposal.", propose: "Propose a change", edit: "Edit", connect: "Connect to another concept", deprecate: "Deprecate", actionNote: "Changes are never applied directly: a proposal is opened, validated by the engine, and reviewed by another person.", history: "History", correct: "Correct English name", correctionPrompt: "Correct English name", equivalentTo: "Equivalent to", explore: "Explore the map", derivedNote: "Derived from the graph, not written by hand." },
+  es: { learningPath: "Ruta de aprendizaje", onePath: "Ruta que estudia este concepto", manyPaths: "Rutas que estudian este concepto", shared: "Este concepto es compartido entre áreas. Cada ruta aporta su enfoque; la ficha permanece igual para todas.", primary: "principal", support: "apoyo", optional: "opcional", openError: "No se pudo abrir", loading: "Cargando…", connections: "Conexiones", noConnections: "Este concepto todavía no está conectado con ningún otro.", reclassify: "reclasificar", withdraw: "retirar", retired: "Conexiones retiradas", retiredNote: "Fueron ciertas y dejaron de serlo. Permanecen en el grafo versionado y en el registro de eventos.", development: "Desarrollo", sources: "Fuentes", noSources: "Sin respaldo documental. El motor lo avisa al revisor en cada propuesta.", propose: "Proponer un cambio", edit: "Editar", connect: "Conectar con otro concepto", deprecate: "Deprecar", actionNote: "Ningún cambio entra directo: se abre una propuesta, el motor la valida y otra persona la revisa.", history: "Historia", correct: "Corregir nombre inglés", correctionPrompt: "Nombre correcto en inglés", equivalentTo: "Equivale a", explore: "Explorar el mapa", derivedNote: "Derivado del grafo, no escrito a mano.", translationState: { published: "", needs_review: "Traducción automática marcada para revisión: la comprobación automática encontró algo que no cuadra.", manual: "Contiene campos corregidos a mano. El traductor automático no los va a sobrescribir.", reviewed: "Traducción revisada por una persona. El traductor automático no la va a sobrescribir." } },
+  en: { learningPath: "Learning path", onePath: "Learning path that covers this concept", manyPaths: "Learning paths that cover this concept", shared: "This concept is shared across areas. Each path provides its own perspective; the concept page remains the same.", primary: "primary", support: "support", optional: "optional", openError: "Could not open", loading: "Loading…", connections: "Connections", noConnections: "This concept is not connected to any other concept yet.", reclassify: "reclassify", withdraw: "withdraw", retired: "Retired connections", retiredNote: "These connections were once current and later retired. They remain in the versioned graph and event log.", development: "In depth", sources: "Sources", noSources: "No documentary evidence. The validation engine warns reviewers on every proposal.", propose: "Propose a change", edit: "Edit", connect: "Connect to another concept", deprecate: "Deprecate", actionNote: "Changes are never applied directly: a proposal is opened, validated by the engine, and reviewed by another person.", history: "History", correct: "Correct English name", correctionPrompt: "Correct English name", equivalentTo: "Equivalent to", explore: "Explore the map", derivedNote: "Derived from the graph, not written by hand.", translationState: { published: "", needs_review: "Machine translation flagged for review: an automated check found something that does not add up.", manual: "Contains hand-corrected fields. The automatic translator will not overwrite them.", reviewed: "Translation reviewed by a person. The automatic translator will not overwrite it." } },
 } as const;
 const ENGLISH_DOMAIN_NAMES: Record<string, string> = { algorithms: "Algorithms and data structures", backend: "Backend and web platforms", cloud: "Cloud and infrastructure", "computer-systems": "Computer architecture and systems", cs: "Computer science", "data-ai": "Data and artificial intelligence", "data-platforms": "Data platforms", db: "Databases", devops: "DevOps", distributed: "Distributed systems", "human-computing": "Interactive and physical computing", "programming-languages": "Languages and paradigms", "responsible-tech": "Responsible technology", sec: "Cybersecurity", software: "Software engineering", "web-mobile": "Web and mobile development" };
 
@@ -335,14 +335,14 @@ export function ArticleView({ slug, from, styles, canEdit, canCorrectTranslation
   }, [slug, perspective]);
 
   useEffect(() => {
-    if (data?.concept.translationFallback !== true) return;
+    if (data?.concept.translationFallback !== true || data.concept.translationStatus === "needs_review") return;
     const timer = window.setInterval(() => {
       api.concept(slug).then((concept) => {
         setData((current) => current === null ? current : { ...current, concept });
       }).catch(() => { /* el fallback sigue siendo legible */ });
     }, 15_000);
     return () => window.clearInterval(timer);
-  }, [slug, data?.concept.translationFallback]);
+  }, [slug, data?.concept.translationFallback, data?.concept.translationStatus]);
 
   if (error !== null) {
     return <ErrorNotice title={`${copy.openError} /conceptos/${slug}`} cause={error} />;
@@ -358,7 +358,24 @@ export function ArticleView({ slug, from, styles, canEdit, canCorrectTranslation
 
   return (
     <article className="article">
-      {concept.translationFallback && <p className="translation-pending" role="status">English translation is being generated. Showing the Spanish original temporarily.</p>}
+      {concept.translationFallback && (
+        <p className="translation-pending" role="status">
+          {concept.translationStatus === "needs_review"
+            ? "The English translation was withheld because it needs review. Showing the Spanish original."
+            : "The English translation is not available yet. Showing the Spanish original temporarily."}
+        </p>
+      )}
+      {/*
+        Estado de la traduccion. Solo aparece en un locale traducido y solo
+        cuando dice algo: una traduccion generada y limpia no necesita cartel.
+        Lo que si merece decirse es que una correccion humana no la va a pisar el
+        worker — sin eso, quien corrige no sabe si su trabajo sobrevive.
+      */}
+      {canEdit && locale === "en" && !concept.translationFallback && concept.translationStatus !== undefined && concept.translationStatus !== "published" && (
+        <p className={`translation-state is-${concept.translationStatus.replace("_", "-")}`} role="status">
+          {copy.translationState[concept.translationStatus]}
+        </p>
+      )}
       {from !== undefined && <RouteTrail from={from} conceptName={concept.name} />}
 
       <div className="article-meta">

@@ -1,135 +1,187 @@
-export type TranslationField =
-  | "title"
-  | "short_description"
-  | "long_content"
-  | "relationship_label"
-  | "interface_label"
-  | "entity_name";
+/**
+ * Orquestacion de una traduccion completa de UNA entidad.
+ *
+ * El orden no es casual:
+ *
+ *   1. memoria    — lo que ya tradujo una persona no se vuelve a pagar ni a
+ *                   arriesgar. Si todos los campos estan en memoria, no hay
+ *                   llamada al proveedor.
+ *   2. proteccion — el codigo, las URLs y los enlaces salen del texto antes de
+ *                   que nadie los toque.
+ *   3. proveedor  — UNA operacion con todos los campos de la entidad. Que el
+ *                   titulo, el resumen y el cuerpo viajen juntos es lo que evita
+ *                   que cada uno elija una traduccion distinta del mismo termino.
+ *   4. restaurar  — y fallar en vez de entregar un texto con marcadores sueltos.
+ *   5. validar    — comprobaciones deterministas, sin una segunda llamada de IA.
+ *
+ * No escribe en la base de datos: eso es del worker. Asi se puede probar entero
+ * con un proveedor simulado y sin Postgres.
+ */
+import { protect, restore } from "./protect.js";
+import {
+  type MemoryExample,
+  type TranslationContext,
+  type TranslationField,
+  type TranslationProvider,
+  type TranslationRequest,
+  type TranslationUsage,
+} from "./prompt.js";
+import { hasBlockingFinding, toQualityFlags, validateField, type Finding } from "./validate.js";
 
-export interface TranslationRequest {
-  text: string;
-  sourceLanguage: string;
-  targetLanguage: string;
-  entityType?: string;
-  field?: TranslationField;
-  context?: string;
-  style?: string;
+export type {
+  MemoryExample,
+  TranslationContext,
+  TranslationField,
+  TranslationFieldKind,
+  TranslationProvider,
+  TranslationRequest,
+  TranslationResult,
+  TranslationUsage,
+  GlossaryTerm,
+  RelatedConcept,
+} from "./prompt.js";
+
+export {
+  buildResponseSchema,
+  buildSystemPrompt,
+  buildUserPrompt,
+  parseTranslationPayload,
+  TRANSLATION_RULES,
+} from "./prompt.js";
+
+/** Tope duro por entidad. Por encima de esto el problema es editorial, no tecnico. */
+const MAX_CHARACTERS = 100_000;
+
+export interface TranslateEntityInput {
+  provider: TranslationProvider;
+  sourceLocale: string;
+  targetLocale: string;
+  context: TranslationContext;
+  fields: readonly TranslationField[];
+  glossary: readonly { source: string; target: string; note?: string | null }[];
+  protectedTerms: readonly string[];
+  /** Coincidencias exactas ya traducidas por una persona, por texto original. */
+  memoryHits?: ReadonlyMap<string, string>;
+  /** Ejemplos que viajan en el prompt como referencia terminologica. */
+  memoryExamples?: readonly MemoryExample[];
 }
 
-export interface TranslationProvider {
-  translate(text: string, sourceLanguage: string, targetLanguage: string): Promise<string>;
+export interface TranslatedEntity {
+  /** Traduccion por clave de campo. Siempre trae todas las claves pedidas. */
+  fields: Record<string, string>;
+  findings: Finding[];
+  qualityFlags: string[];
+  /** `true` si algo obliga a revision humana antes de darla por buena. */
+  needsReview: boolean;
+  /** Claves servidas desde la memoria, sin llamar al proveedor. */
+  reusedKeys: string[];
+  providerName: string;
+  model?: string | undefined;
+  usage?: TranslationUsage | undefined;
 }
 
-const shortFields = new Set<TranslationField>([
-  "title", "short_description", "relationship_label", "interface_label", "entity_name",
-]);
-
-const editorialGlossary: Record<string, Readonly<Record<string, string>>> = {
-  "es:en": {
-    "ruta de aprendizaje": "Learning Path",
-    "espacio": "Space",
-    "concepto": "Concept",
-    "relación": "Relationship",
-    "memoria": "Memory",
-    "instrucción": "Instruction",
-    "sistema operativo": "Operating System",
-  },
-};
-
-export function buildTranslationHints(input: TranslationRequest): string[] {
-  const hints: string[] = [];
-  if (input.sourceLanguage === "es" && input.targetLanguage === "en" && input.field === "title") {
-    if (/^De\s+.+\s+a\s+.+$/iu.test(input.text.trim())) {
-      hints.push('The Spanish title construction "De X a Y" is normally phrased as "From X to Y".');
-    }
-    if (/^C[oó]mo funciona\s+.+$/iu.test(input.text.trim())) {
-      hints.push('Phrase this title idiomatically as "How X Works".');
-    }
-  }
-  return hints;
-}
-
-export function buildTranslationInstructions(input: TranslationRequest): {
-  system: string;
-  editorialContext: string[];
-  glossary: Readonly<Record<string, string>>;
-  linguisticHints: string[];
-  text: string;
-} {
-  const brief = input.field !== undefined && shortFields.has(input.field);
+/**
+ * Prepara la peticion sin ejecutarla. Se exporta para poder comprobar en un test
+ * que el contexto, el glosario y las reglas llegan de verdad al traductor.
+ */
+export function buildTranslationRequest(
+  input: TranslateEntityInput,
+  maskedFields: readonly TranslationField[],
+): TranslationRequest {
   return {
-    system: brief
-      ? "Translate the meaning naturally and concisely, never word by word. Preserve technical meaning and return only the translation."
-      : "Translate faithfully and naturally. Preserve structure and technical terminology. Return only the translation.",
-    editorialContext: [input.entityType, input.field, input.context, input.style].filter((item): item is string => Boolean(item)),
-    glossary: editorialGlossary[`${input.sourceLanguage}:${input.targetLanguage}`] ?? {},
-    linguisticHints: buildTranslationHints(input),
-    text: input.text,
+    sourceLocale: input.sourceLocale,
+    targetLocale: input.targetLocale,
+    context: input.context,
+    fields: [...maskedFields],
+    glossary: [...input.glossary],
+    protectedTerms: [...input.protectedTerms],
+    memory: [...(input.memoryExamples ?? [])],
   };
 }
 
-function titleCaseEnglish(value: string): string {
-  const minor = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "of", "on", "or", "the", "to"]);
-  return value.split(/(\s+)/u).map((word, index) => {
-    if (/^\s+$/u.test(word)) return word;
-    const lower = word.toLocaleLowerCase("en");
-    if (index > 0 && minor.has(lower)) return lower;
-    return lower.charAt(0).toLocaleUpperCase("en") + lower.slice(1);
-  }).join("");
-}
-
-function unwrap(value: string): string {
-  let result = value.trim();
-  const prefix = /^(?:translation|translated text)\s*:\s*/iu;
-  result = result.replace(prefix, "").trim();
-  const quoted = result.match(/^(?:["“])([^\n]+)(?:["”])$/u);
-  return quoted?.[1]?.trim() ?? result;
-}
-
-function validate(value: string, input: TranslationRequest): string {
-  const result = unwrap(value);
-  if (result === "") throw new Error("El traductor local devolvio una respuesta vacia.");
-  if (/^(?:here(?:'s| is)\b|sure(?:[,!:]|\b)|the translation is\b)/iu.test(result) || result.includes("\n\n")) {
-    throw new Error("El traductor local devolvio explicaciones en vez de solo la traduccion.");
+export async function translateEntity(input: TranslateEntityInput): Promise<TranslatedEntity> {
+  const total = input.fields.reduce((sum, field) => sum + field.text.length, 0);
+  if (total > MAX_CHARACTERS) {
+    throw new Error(`La entidad supera el limite de traduccion de ${MAX_CHARACTERS} caracteres.`);
   }
-  if (input.sourceLanguage !== input.targetLanguage && result.toLocaleLowerCase() === input.text.trim().toLocaleLowerCase()) {
-    const glossary = editorialGlossary[`${input.sourceLanguage}:${input.targetLanguage}`] ?? {};
-    if (glossary[input.text.trim().toLocaleLowerCase(input.sourceLanguage)] === undefined) {
-      throw new Error("El traductor local devolvio el texto original sin traducir.");
+
+  const memoryHits = input.memoryHits ?? new Map<string, string>();
+  const translated: Record<string, string> = {};
+  const reusedKeys: string[] = [];
+  const pending: TranslationField[] = [];
+
+  for (const field of input.fields) {
+    if (field.text.trim() === "") {
+      // Un campo vacio se queda vacio: mandarlo al traductor solo consigue que
+      // devuelva una frase inventada.
+      translated[field.key] = field.text;
+      continue;
+    }
+    const remembered = memoryHits.get(field.text);
+    if (remembered !== undefined) {
+      translated[field.key] = remembered;
+      reusedKeys.push(field.key);
+      continue;
+    }
+    pending.push(field);
+  }
+
+  let providerModel: string | undefined;
+  let resultProviderName: string | undefined;
+  let usage: TranslationUsage | undefined;
+
+  if (pending.length > 0) {
+    const masked = pending.map((field) => ({ field, guarded: protect(field.text) }));
+    const request = buildTranslationRequest(
+      input,
+      masked.map(({ field, guarded }) => ({ ...field, text: guarded.text })),
+    );
+
+    const result = await input.provider.translate(request);
+    providerModel = result.model;
+    resultProviderName = result.providerName;
+    usage = result.usage;
+
+    for (const { field, guarded } of masked) {
+      const raw = result.fields[field.key];
+      if (raw === undefined) {
+        throw new Error(`El traductor no devolvio el campo "${field.key}".`);
+      }
+      translated[field.key] = restore(raw, guarded.values);
     }
   }
-  return result;
-}
 
-async function translateSpanishTitle(input: TranslationRequest, provider: TranslationProvider): Promise<string | undefined> {
-  const text = input.text.trim();
-  const fromTo = text.match(/^De\s+(.+?)\s+a\s+(.+)$/iu);
-  if (fromTo?.[1] && fromTo[2]) {
-    const [from, to] = await Promise.all([
-      provider.translate(fromTo[1], input.sourceLanguage, input.targetLanguage),
-      provider.translate(fromTo[2], input.sourceLanguage, input.targetLanguage),
-    ]);
-    return titleCaseEnglish(`From ${unwrap(from)} to ${unwrap(to)}`);
+  const findings = input.fields.flatMap((field) =>
+    // Los campos servidos desde memoria tambien se validan: una correccion
+    // humana antigua puede haber quedado obsoleta respecto al original de hoy.
+    validateField({
+      field: field.key,
+      source: field.text,
+      translated: translated[field.key] ?? "",
+      sourceLocale: input.sourceLocale,
+      targetLocale: input.targetLocale,
+      protectedTerms: input.protectedTerms,
+      glossary: input.glossary,
+    }),
+  );
+  const effectiveProviderName = resultProviderName ?? input.provider.name;
+  if (effectiveProviderName === "libretranslate") {
+    findings.push({
+      code: "non_contextual_provider",
+      severity: "error",
+      field: "entity",
+      detail: "LibreTranslate no admite contexto ni glosario; requiere revisión humana.",
+    });
   }
-  const howWorks = text.match(/^C[oó]mo funciona\s+(.+)$/iu);
-  if (howWorks?.[1]) {
-    const subject = await provider.translate(howWorks[1], input.sourceLanguage, input.targetLanguage);
-    return titleCaseEnglish(`How ${unwrap(subject)} Works`);
-  }
-  return undefined;
-}
 
-export async function translateWithContext(input: TranslationRequest, provider: TranslationProvider): Promise<string> {
-  if (input.text.length > 100_000) throw new Error("El texto supera el limite de traduccion de 100000 caracteres.");
-  const instructions = buildTranslationInstructions(input);
-  const exact = instructions.glossary[input.text.trim().toLocaleLowerCase(input.sourceLanguage)];
-  if (exact !== undefined) return exact;
-
-  let translated: string | undefined;
-  if (input.sourceLanguage === "es" && input.targetLanguage === "en" && input.field === "title") {
-    translated = await translateSpanishTitle(input, provider);
-  }
-  translated ??= await provider.translate(input.text, input.sourceLanguage, input.targetLanguage);
-  const validated = validate(translated, input);
-  return input.targetLanguage === "en" && input.field === "title" ? titleCaseEnglish(validated) : validated;
+  return {
+    fields: translated,
+    findings,
+    qualityFlags: toQualityFlags(findings),
+    needsReview: hasBlockingFinding(findings),
+    reusedKeys,
+    providerName: effectiveProviderName,
+    model: providerModel,
+    usage,
+  };
 }

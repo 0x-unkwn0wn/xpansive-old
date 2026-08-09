@@ -5,6 +5,7 @@ import { parsePathPayload } from "./pathPayload.js";
 import { parseCreateRelationPayload, parseEditRelationPayload } from "./relationPayload.js";
 import type { EvidenceInput } from "./evidence.js";
 import { resolveBody } from "../content/contentStore.js";
+import { ConflictError } from "../lib/errors.js";
 
 export interface ProposalDiffChange {
   field: string;
@@ -27,6 +28,7 @@ export interface ProposalVersionState {
 interface DiffProposal {
   kind: ProposalKind; payload: unknown; baseVersionId: string | null;
   targetConceptId: string | null; targetRelationId: string | null; targetPathId: string | null;
+  contentLocale: "es" | "en";
 }
 
 function change(changes: ProposalDiffChange[], field: string, label: string, before: ProposalDiffChange["before"], after: ProposalDiffChange["after"]): void {
@@ -66,10 +68,20 @@ async function conceptDiff(db: Kysely<Database>, proposal: DiffProposal, changes
     .where("v.id", "=", proposal.baseVersionId!).executeTakeFirstOrThrow();
   if (proposal.kind === "deprecate_concept") { change(changes, "status", "Estado", base.status, "deprecated"); return; }
   const p = parseEditConceptPayload(proposal.payload);
-  const baseBody = await resolveBody(db, base.body, base.content_hash);
-  change(changes, "name", "Nombre", base.name, p.name ?? base.name); change(changes, "kind", "Clasificacion", base.kind, p.kind ?? base.kind);
-  change(changes, "aliases", "Alias", base.aliases, p.aliases ?? base.aliases); change(changes, "summary", "Resumen", base.summary, p.summary ?? base.summary);
-  change(changes, "body", "Contenido", baseBody, p.body ?? baseBody);
+  const canonicalBody = await resolveBody(db, base.body, base.content_hash);
+  const localized = proposal.contentLocale === "en"
+    ? await db.selectFrom("concept_version_translation")
+        .select(["name", "aliases", "summary", "body"])
+        .where("concept_version_id", "=", proposal.baseVersionId!)
+        .where("locale", "=", "en").executeTakeFirst()
+    : undefined;
+  if (proposal.contentLocale === "en" && localized === undefined) {
+    throw new ConflictError("La propuesta inglesa no tiene una traducción base inglesa que comparar.");
+  }
+  const before = localized ?? { name: base.name, aliases: base.aliases, summary: base.summary, body: canonicalBody };
+  change(changes, "name", "Nombre", before.name, p.name ?? before.name); change(changes, "kind", "Clasificacion", base.kind, p.kind ?? base.kind);
+  change(changes, "aliases", "Alias", before.aliases, p.aliases ?? before.aliases); change(changes, "summary", "Resumen", before.summary, p.summary ?? before.summary);
+  change(changes, "body", "Contenido", before.body, p.body ?? before.body);
   if (p.evidence.length) change(changes, "evidence", "Fuentes añadidas", null, p.evidence.map(evidenceLabel));
 }
 

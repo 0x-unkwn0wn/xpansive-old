@@ -282,7 +282,15 @@ export const api = {
     return get<Paged<ConceptSummary>>(`/concepts?${params}`);
   },
 
-  concept: (slug: string) => get<ConceptDetail>(`/concepts/${slug}`),
+  /**
+   * `locale` es opcional y, cuando se omite, el servidor decide por el header
+   * `Accept-Language` de lectura. Un llamador que necesita un idioma DE
+   * CONTENIDO concreto (el editor de propuestas, nunca la lectura casual) debe
+   * pasarlo explicito: inferirlo del idioma de interfaz es justo el error que
+   * mezclaba borradores de español e inglés.
+   */
+  concept: (slug: string, locale?: "es" | "en") =>
+    get<ConceptDetail>(`/concepts/${slug}${locale !== undefined ? `?locale=${locale}` : ""}`),
 
   /**
    * Analisis derivado de un concepto: prerrequisitos, dependencias, afinidad,
@@ -314,6 +322,12 @@ export const api = {
 
   correctConceptTranslation: (slug: string, locale: "en", name: string) =>
     request<{ name: string; locale: string; status: "manual" }>("PATCH", `/concepts/${slug}/translations/${locale}`, { name }),
+
+  conceptTranslation: (slug: string, locale: "en") =>
+    get<import("./types.js").ConceptTranslationReview>(`/concepts/${slug}/translations/${locale}`),
+
+  translationsNeedingReview: () =>
+    get<{ items: import("./types.js").TranslationReviewItem[]; total: number }>("/translations/review"),
 
   conceptVersions: (slug: string) =>
     get<{ items: ConceptVersionEntry[] }>(`/concepts/${slug}/versions`).then(

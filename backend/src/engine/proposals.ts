@@ -440,6 +440,12 @@ export async function updateProposalPayload(
   }
 
   parseProposalPayload(proposal.kind, payload);
+  if (proposal.kind === "edit_concept") {
+    const parsed = parseEditConceptPayload(payload);
+    if (parsed.locale !== proposal.contentLocale) {
+      throw new ConflictError("El locale del payload no puede cambiar respecto al de la propuesta.");
+    }
+  }
   const refreshedBase = await currentTargetVersionId(database, proposal);
 
   await database

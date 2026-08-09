@@ -36,14 +36,14 @@ export class ErrorBoundary extends Component<Props, State> {
 
   override render(): ReactNode {
     if (this.state.error === null) return this.props.children;
+    const en = document.documentElement.lang === "en";
 
     return (
       <div className="notice is-error" role="alert">
-        <h2>La interfaz se rompio</h2>
+        <h2>{en ? "The interface crashed" : "La interfaz se rompió"}</h2>
         <p>{describeError(this.state.error)}</p>
         <p>
-          Los datos no estan afectados: nada se escribe en el grafo desde el
-          navegador. Recarga la pagina para volver a intentarlo.
+          {en ? "Your data is unaffected: the browser did not write anything to the graph. Reload the page to try again." : "Los datos no están afectados: nada se escribe en el grafo desde el navegador. Recarga la página para volver a intentarlo."}
         </p>
       </div>
     );

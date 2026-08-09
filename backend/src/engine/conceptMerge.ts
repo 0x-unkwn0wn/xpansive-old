@@ -25,7 +25,9 @@ import {
 } from "./conceptPayload.js";
 import { attachEvidence, carryForwardEvidence } from "./evidence.js";
 import { lockHead, moveHead, supersedeVersion } from "./versionTransition.js";
+import { rememberGlossaryTerm } from "../translation/glossary.js";
 import { enqueueTranslation } from "../translation/jobs.js";
+import { rememberTranslation } from "../translation/memory.js";
 
 export interface MergedConcept {
   conceptId: string;
@@ -156,13 +158,18 @@ async function mergeEdit(
       status: "manual", translated_by: proposal.author_id, manually_edited: true, manual_fields: manualFields, updated_at: new Date(),
     })).execute();
     if (payload.name !== undefined) {
-      await trx.insertInto("translation_glossary").values({
-        source_locale: "es", target_locale: payload.locale,
-        source_text: current.name.trim().toLocaleLowerCase("es"),
-        target_text: payload.name, updated_by: proposal.author_id,
-      }).onConflict((oc) => oc.columns(["source_locale", "target_locale", "source_text"]).doUpdateSet({
-        target_text: payload.name!, updated_by: proposal.author_id, updated_at: new Date(),
-      })).execute();
+      // Igual que en la correccion puntual del nombre: el par es inequivoco y
+      // esta firmado, asi que se reutiliza. Los demas campos NO alimentan el
+      // glosario — una frase entera convertida en regla global contamina.
+      await rememberGlossaryTerm(trx, {
+        sourceLocale: "es", targetLocale: payload.locale,
+        sourceText: current.name, targetText: payload.name, updatedBy: proposal.author_id,
+      });
+      await rememberTranslation(trx, {
+        sourceLocale: "es", targetLocale: payload.locale, field: "name",
+        sourceText: current.name, targetText: payload.name,
+        status: "manual", createdBy: proposal.author_id,
+      });
     }
     return {
       conceptId: current.conceptId, slug: current.slug,

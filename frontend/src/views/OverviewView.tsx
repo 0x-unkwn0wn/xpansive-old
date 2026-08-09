@@ -15,6 +15,7 @@ import { api, ApiError, asApiError } from "../api/client.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import type { Domain, Graph, GraphEventEntry, RelationType } from "../api/types.js";
 import { GraphHero } from "../components/GraphHero.js";
+import { localizeDomain } from "../domainLocalization.js";
 import { hrefFor } from "../router.js";
 import { useI18n } from "../i18n.js";
 
@@ -43,9 +44,16 @@ const KIND_VERB: Record<string, string> = {
   deprecate_relation: "desconectó",
 };
 const KIND_VERB_EN: Record<string, string> = { create_concept: "created", edit_concept: "edited", deprecate_concept: "deprecated", create_relation: "connected", edit_relation: "reclassified", deprecate_relation: "disconnected" };
-const ENGLISH_DOMAINS: Record<string, [string, string]> = {
-  algorithms: ["Algorithms and data structures", "Efficient information representation and systematic problem solving."], backend: ["Backend and web platforms", "Services, communication, and delivery of scalable web applications."], cloud: ["Cloud and infrastructure", "Computing, availability, and automation of distributed infrastructure."], "computer-systems": ["Computer architecture and systems", "Program execution from the processor to operating-system concurrency."], cs: ["Computer science", "Foundations of computing, programming, systems, and networks."], "data-ai": ["Data and artificial intelligence", "Analytics, machine learning, and data-driven AI systems that can be evaluated."], "data-platforms": ["Data platforms", "Analytics processing, streaming, governance, and knowledge retrieval for AI."], db: ["Databases", "Modeling, querying, storage, and consistency of structured data."], devops: ["DevOps", "Reliable software delivery, deployment, and operation through automation and observability."], distributed: ["Distributed systems", "Coordination, messaging, and resilience across connected processes and machines."], "human-computing": ["Interactive and physical computing", "User experience, graphics, games, embedded systems, and the Internet of Things."], "programming-languages": ["Languages and paradigms", "Type, memory, and execution models for expressing programs."], "responsible-tech": ["Responsible technology", "Privacy, accessibility, ethics, and sustainability throughout the technology lifecycle."], sec: ["Cybersecurity", "Protecting systems, networks, and applications through practical learning paths."], software: ["Software engineering", "Design, evolution, and verification of maintainable software systems."], "web-mobile": ["Web and mobile development", "Interfaces, client applications, and accessible cross-platform experiences."],
-};
+/*
+ * La traduccion de áreas sale de `domainLocalization.ts`, que es de donde sale en
+ * el selector de la cabecera y en la vista de área.
+ *
+ * Aqui habia una segunda tabla con los mismos dieciseis dominios, y ya habia
+ * divergido: la descripcion de `sec` no decia lo mismo en las dos. Ese es el coste
+ * normal de dos copias — y la razon de que la ficha de un concepto siguiera
+ * pintando «Informatica» en la interfaz en ingles, porque quien escribio esa
+ * pantalla no tenia forma de saber cual de las dos tablas era la buena.
+ */
 
 export function OverviewView({ canViewHistory, domains, knowledgeSpace }: { canViewHistory: boolean; domains: Domain[]; knowledgeSpace: string }) {
   const { locale } = useI18n(); const copy = HOME_COPY[locale];
@@ -182,8 +190,8 @@ export function OverviewView({ canViewHistory, domains, knowledgeSpace }: { canV
               key={domain.id}
             >
               <span className="area-card-code">{domain.code}</span>
-              <strong>{locale === "en" ? (ENGLISH_DOMAINS[domain.code]?.[0] ?? domain.name) : domain.name}</strong>
-              <span className="area-card-description">{locale === "en" ? (ENGLISH_DOMAINS[domain.code]?.[1] ?? domain.description) : domain.description}</span>
+              <strong>{localizeDomain(domain, locale).name}</strong>
+              <span className="area-card-description">{localizeDomain(domain, locale).description}</span>
               <span className="area-card-metrics">
                 {domain.publishedRouteCount} {domain.publishedRouteCount === 1 ? copy.route : copy.routes}
                 <span aria-hidden="true"> · </span>

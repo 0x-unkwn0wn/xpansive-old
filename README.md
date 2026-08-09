@@ -56,39 +56,53 @@ npm run dev        # API en http://localhost:3001
 npm run web        # interfaz en http://localhost:5173
 ```
 
-### Traduccion automatica local
+### Traduccion automatica
 
 La interfaz permite elegir ES/EN. El espanol es el contenido editorial
 canonico; cada merge crea un trabajo persistente para obtener la version
 inglesa sin bloquear la publicacion ni modificar el original.
 
-El traductor es local y se arranca en un perfil separado (la primera descarga
-del modelo puede tardar):
+**Guia completa: [docs/translation-pipeline.md](docs/translation-pipeline.md).**
+
+El worker traduce **una entidad entera por peticion**, con contexto: espacio,
+area, concepto, clasificacion y conceptos vecinos, mas el glosario tecnico que
+aparece en el texto y las traducciones humanas ya aprobadas. Que el titulo, el
+resumen y el cuerpo viajen juntos es lo que evita que cada uno elija una
+traduccion distinta del mismo termino. El codigo, las URLs y los enlaces
+`[[slug]]` se protegen con marcadores; los protocolos y acronimos se declaran en
+el prompt y se comprueba despues que sobrevivieron.
 
 ```bash
+# Con contexto (recomendado): exporta ANTHROPIC_API_KEY
+npm run translate:watch   # worker continuo
+npm run translate         # una pasada y salir
+
+# Sin clave, respaldo local sin coste (la primera descarga del modelo tarda)
 npm run translator:up     # LibreTranslate en http://localhost:5000
-npm run translate:watch   # worker continuo, en otra terminal
 ```
 
-Para procesar solamente el lote pendiente y salir se puede ejecutar
-`npm run translate`. Si el servicio no esta disponible, los trabajos se
-reintentan y la API sirve el espanol como fallback.
+Si no hay `ANTHROPIC_API_KEY`, el worker cae a LibreTranslate y lo avisa por el
+log. Ese motor **no admite prompt, contexto ni glosario** —su API es
+`{q, source, target}` y nada mas—, asi que el pipeline seguira protegiendo el
+codigo y validando el resultado, pero la desambiguacion por contexto no ocurre.
+Si el servicio no responde, los trabajos se reintentan con espera y la API sirve
+el espanol como respaldo.
 
-El worker clasifica cada campo (titulo, nombre, descripcion breve, contenido
-largo o etiqueta de relacion) y aplica contexto editorial, glosario ES/EN y
-validacion de salida. Los titulos visibles reciben ademas una revision de
-formulacion y capitalizacion; los cuerpos largos conservan una sola llamada al
-proveedor. LibreTranslate no acepta mensajes de sistema ni contexto semantico
-en su API, por lo que esas instrucciones se mantienen separadas en la capa de
-aplicacion y se aplican reglas deterministas y acotadas alrededor de su contrato
-nativo. Codigo, enlaces y referencias internas se protegen con marcadores.
+Despues de traducir corre una validacion determinista y barata (sin una segunda
+llamada de IA): codigo preservado, protocolos vivos, numeros y versiones
+intactos, Markdown razonable, longitud plausible y ausencia de español en el
+ingles. Si algo falla, la traduccion se guarda como `needs_review` en vez de
+publicarse en silencio.
 
-Las traducciones se guardan por version editorial con `source_hash`, proveedor,
-estado y marca de edicion manual. Una version manual nunca se sobrescribe por el
-worker. Como las versiones fuente son inmutables, un cambio del original crea
-una version y un trabajo nuevos; la traduccion anterior permanece intacta.
-`npm run translate:audit` inspecciona, sin escribir en la base de datos, titulos
-y nombres ingleses sospechosos y produce un informe para revision.
+**Una correccion humana nunca se sobrescribe**, ni por un job normal ni por una
+regeneracion masiva, y la ficha lo dice. La proteccion es por campo: corregir el
+nombre no congela el resumen ni el cuerpo.
+
+```bash
+npm run translations:audit -- --locale=en                  # informe, no escribe
+npm run translations:regenerate -- --locale=en --dry-run   # que se regeneraria
+npm run translations:regenerate -- --locale=en --limit=50  # por lotes
+```
 
 Y abre <http://localhost:5173>. El frontend habla con la API por un proxy de
 Vite, asi que pide siempre a `/api` y no depende de CORS.
@@ -136,6 +150,8 @@ instalado localmente.
 | `npm run translator:up` | Arranca el traductor local ES/EN (perfil Docker opcional) |
 | `npm run translate:watch` | Procesa continuamente la cola de traducciones |
 | `npm run translate` | Procesa un lote de traducciones pendientes y sale |
+| `npm run translations:audit` | Informe de traducciones sospechosas. No escribe ni gasta tokens |
+| `npm run translations:regenerate` | Regenera traducciones automaticas. Admite `--dry-run` y `--limit` |
 | `npm run migrate` | Aplica las migraciones pendientes |
 | `npm run seed` | Siembra el dominio `cs` si la base esta vacia. Nunca borra nada |
 | `npm run db:seed` | Alias de `npm run seed` |

@@ -23,3 +23,22 @@ const ENGLISH_DOMAINS: Record<string, { name: string; description: string }> = {
 export function localizeDomain(domain: Domain, locale: Locale): Pick<Domain, "name" | "description"> {
   return locale === "en" ? ENGLISH_DOMAINS[domain.code] ?? domain : domain;
 }
+
+/**
+ * Solo el rotulo, para quien no tiene un `Domain` entero.
+ *
+ * El grafo derivado no devuelve dominios completos: lo que viaja en `placement` o
+ * en una ruta vecina es `{ code, name, ... }` sin descripcion, porque la ficha no
+ * la pinta. `localizeDomain` pedia el objeto completo, asi que esos sitios no
+ * podian llamarlo y acababan pintando el nombre crudo de la base — en castellano
+ * y en medio de una interfaz en ingles. Esta es la puerta estrecha para ese caso.
+ *
+ * El `code` es la clave, y es el mismo en los dos idiomas: por eso la traduccion
+ * puede vivir en el cliente sin que el backend sepa nada de idiomas.
+ */
+export function localizeDomainName(
+  domain: { code: string; name: string },
+  locale: Locale,
+): string {
+  return locale === "en" ? ENGLISH_DOMAINS[domain.code]?.name ?? domain.name : domain.name;
+}

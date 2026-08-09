@@ -14,6 +14,7 @@
 import type { ValidationReport, Violation } from "../api/types.js";
 import { hrefFor } from "../router.js";
 import { normalizeReport } from "../validationReport.js";
+import { useI18n, type Locale } from "../i18n.js";
 
 interface Props {
   /** Tal como llega de la API; se normaliza aqui, no en quien llama. */
@@ -45,8 +46,10 @@ function CycleTrail({ cycle }: { cycle: readonly string[] }) {
  */
 function RelationList({
   relations,
+  locale,
 }: {
   relations: ReadonlyArray<Record<string, unknown>>;
+  locale: Locale;
 }) {
   return (
     <ul className="violation-list">
@@ -72,7 +75,7 @@ function RelationList({
               })}
             >
               <code>{label}</code>
-              <span className="violation-action-verb">retirar →</span>
+              <span className="violation-action-verb">{locale === "en" ? "withdraw" : "retirar"} →</span>
             </a>
           </li>
         );
@@ -81,7 +84,7 @@ function RelationList({
   );
 }
 
-function ViolationDetail({ violation }: { violation: Violation }) {
+function ViolationDetail({ violation, locale }: { violation: Violation; locale: Locale }) {
   const context = violation.context ?? {};
 
   const cycle = context["cycle"];
@@ -89,14 +92,14 @@ function ViolationDetail({ violation }: { violation: Violation }) {
 
   const relations = context["relations"];
   if (Array.isArray(relations)) {
-    return <RelationList relations={relations as Array<Record<string, unknown>>} />;
+    return <RelationList relations={relations as Array<Record<string, unknown>>} locale={locale} />;
   }
 
   const available = context["available"];
   if (Array.isArray(available)) {
     return (
       <p className="violation-detail">
-        Válidos: {(available as string[]).map((code) => <code key={code}>{code}</code>)}
+        {locale === "en" ? "Valid values" : "Válidos"}: {(available as string[]).map((code) => <code key={code}>{code}</code>)}
       </p>
     );
   }
@@ -105,11 +108,12 @@ function ViolationDetail({ violation }: { violation: Violation }) {
 }
 
 export function ValidationReportPanel({ report, emptyLabel }: Props) {
+  const { locale } = useI18n(); const en = locale === "en";
   const normalized = normalizeReport(report);
 
   if (normalized === null) {
     return (
-      <p className="empty">{emptyLabel ?? "Todavía no se ha validado."}</p>
+      <p className="empty">{emptyLabel ?? (en ? "It has not been validated yet." : "Todavía no se ha validado.")}</p>
     );
   }
 
@@ -121,9 +125,9 @@ export function ValidationReportPanel({ report, emptyLabel }: Props) {
       <p className={`report-verdict ${normalized.ok ? "is-ok" : "is-blocked"}`}>
         {normalized.ok
           ? warnings.length === 0
-            ? "Sin problemas. La propuesta puede revisarse."
-            : `Puede revisarse, con ${warnings.length} aviso(s) para el revisor.`
-          : `${errors.length} error(es) bloquean la revisión y el merge.`}
+            ? (en ? "No issues found. The proposal is ready for review." : "Sin problemas. La propuesta puede revisarse.")
+            : en ? `Ready for review, with ${warnings.length} warning(s).` : `Puede revisarse, con ${warnings.length} aviso(s) para el revisor.`
+          : en ? `${errors.length} error(s) block review and merge.` : `${errors.length} error(es) bloquean la revisión y el merge.`}
       </p>
 
       {normalized.violations.length > 0 && (
@@ -132,20 +136,20 @@ export function ValidationReportPanel({ report, emptyLabel }: Props) {
             <li className={`violation is-${violation.severity}`} key={index}>
               <div className="violation-head">
                 <span className={`state state-${violation.severity === "error" ? "deprecated" : "superseded"}`}>
-                  {violation.severity === "error" ? "bloquea" : "aviso"}
+                  {violation.severity === "error" ? (en ? "blocks" : "bloquea") : (en ? "warning" : "aviso")}
                 </span>
                 <code className="violation-rule">{violation.rule}</code>
               </div>
               <p className="violation-message">{violation.message}</p>
-              <ViolationDetail violation={violation} />
+              <ViolationDetail violation={violation} locale={locale} />
             </li>
           ))}
         </ul>
       )}
 
       <p className="report-meta">
-        {normalized.rulesRun.length} reglas ejecutadas ·{" "}
-        {new Date(normalized.checkedAt).toLocaleString("es-ES")}
+        {normalized.rulesRun.length} {en ? "rules run" : "reglas ejecutadas"} ·{" "}
+        {new Date(normalized.checkedAt).toLocaleString(en ? "en-GB" : "es-ES")}
       </p>
     </div>
   );

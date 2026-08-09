@@ -191,7 +191,7 @@ describe("insight de un concepto", () => {
       ],
       routes: [
         { slug: "contenedores", domain: "devops", domainName: "DevOps", blocks: [["docker", "namespace"]] },
-        { slug: "linux", domain: "cs", domainName: "Informatica", blocks: [["kernel"], ["namespace"]] },
+        { slug: "linux", domain: "cs", domainName: "Informática", blocks: [["kernel"], ["namespace"]] },
       ],
     });
   }
@@ -265,7 +265,7 @@ describe("insight de una ruta", () => {
           domainName: "DevOps",
           blocks: [["namespace", "cgroups"], ["docker"]],
         },
-        { slug: "linux-internals", domain: "cs", domainName: "Informatica", blocks: [["kernel", "namespace"]] },
+        { slug: "linux-internals", domain: "cs", domainName: "Informática", blocks: [["kernel", "namespace"]] },
       ],
     });
   }

@@ -31,13 +31,13 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
         <img className="wordmark-symbol" src="/brand/xpansive-mark.svg?v=20260805-5" alt="" />
         Xpansive
       </a>
-      <button className="mobile-menu-toggle" type="button" aria-label={menuOpen ? "Cerrar navegación" : "Abrir navegación"} aria-expanded={menuOpen} aria-controls="primary-navigation" onClick={() => setMenuOpen((open) => !open)}>
+      <button className="mobile-menu-toggle" type="button" aria-label={menuOpen ? (locale === "en" ? "Close navigation" : "Cerrar navegación") : (locale === "en" ? "Open navigation" : "Abrir navegación")} aria-expanded={menuOpen} aria-controls="primary-navigation" onClick={() => setMenuOpen((open) => !open)}>
         <span aria-hidden="true">{menuOpen ? "×" : "☰"}</span>
       </button>
       <div className={`topbar-content${menuOpen ? " is-open" : ""}`} id="primary-navigation">
       <span className="topbar-divider" aria-hidden="true" />
-      {knowledgeSpaces.length > 0 && <label className="knowledge-space-switch"><span className="sr-only">Espacio de conocimiento</span><select aria-label="Espacio de conocimiento" value={knowledgeSpace} onChange={(event) => { onKnowledgeSpaceChanged(event.target.value); setMenuOpen(false); }}>{knowledgeSpaces.map((space) => <option key={space.id} value={space.code}>{space.name}</option>)}</select></label>}
-      <nav className="topbar-nav" aria-label="Vistas" onClick={() => setMenuOpen(false)}>
+      {knowledgeSpaces.length > 0 && <label className="knowledge-space-switch"><span className="sr-only">{locale === "en" ? "Knowledge space" : "Espacio de conocimiento"}</span><select aria-label={locale === "en" ? "Knowledge space" : "Espacio de conocimiento"} value={knowledgeSpace} onChange={(event) => { onKnowledgeSpaceChanged(event.target.value); setMenuOpen(false); }}>{knowledgeSpaces.map((space) => <option key={space.id} value={space.code}>{space.name}</option>)}</select></label>}
+      <nav className="topbar-nav" aria-label={locale === "en" ? "Views" : "Vistas"} onClick={() => setMenuOpen(false)}>
         <NavLink href={hrefFor({ view: "index" })} active={route.view === "index"}>{t("home")}</NavLink>
         <NavLink href={hrefFor({ view: "map" })} active={route.view === "map"}>{t("map")}</NavLink>
         <NavLink href={hrefFor({ view: "routes", domain: routesDomain })} active={inRoutes}>{t("routes")}</NavLink>

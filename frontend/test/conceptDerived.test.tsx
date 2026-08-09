@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ConceptInsight, RelationType } from "../src/api/types.js";
 import { ConceptDerived, ConceptSignals } from "../src/components/ConceptDerived.js";
+import { I18nProvider } from "../src/i18n.js";
 import { buildRelationStyles } from "../src/relationStyle.js";
 
 const styles = buildRelationStyles([
@@ -52,7 +53,7 @@ function insight(overrides: Partial<ConceptInsight> = {}): ConceptInsight {
       primaryDomain: { code: "devops", name: "DevOps", routeCount: 2 },
       domains: [
         { code: "devops", name: "DevOps", routeCount: 2, blockCount: 3 },
-        { code: "cs", name: "Informatica", routeCount: 1, blockCount: 1 },
+        { code: "cs", name: "Informática", routeCount: 1, blockCount: 1 },
       ],
       routeCount: 3,
       blockCount: 4,
@@ -193,7 +194,28 @@ describe("ConceptSignals", () => {
     render(<ConceptSignals insight={insight()} />);
     expect(screen.getByText("Computer Science")).toBeInTheDocument();
     expect(screen.getByText("DevOps")).toBeInTheDocument();
-    expect(screen.getByText("tambien en Informatica")).toBeInTheDocument();
+    expect(screen.getByText("tambien en Informática")).toBeInTheDocument();
+  });
+
+  /*
+   * El nombre del área viene de la base y viene en castellano, asi que en ingles
+   * hay que traducirlo por `code`. Se escapaba sin hacer ruido: no rompe nada,
+   * no falla ningun tipo, y la ficha simplemente decia «Informática» en medio de
+   * una interfaz en ingles. Este test es el unico sitio donde eso se nota.
+   */
+  it("traduce el nombre del área cuando la interfaz esta en ingles", () => {
+    window.localStorage.setItem("phoenix.locale", "en");
+    try {
+      render(
+        <I18nProvider>
+          <ConceptSignals insight={insight()} />
+        </I18nProvider>,
+      );
+      expect(screen.getByText("also in Computer science")).toBeInTheDocument();
+      expect(screen.queryByText(/Informática/)).not.toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem("phoenix.locale");
+    }
   });
 
   it("dice la distancia al fundamento en saltos y el papel en palabras", () => {

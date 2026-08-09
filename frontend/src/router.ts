@@ -58,6 +58,7 @@ export type Route =
   | { view: "users" }
   | { view: "domains" }
   | { view: "system-status" }
+  | { view: "translation-review" }
   | { view: "profile" }
   | { view: "article"; slug: string; from?: BlockContext }
   | { view: "propose"; kind: ConceptProposeKind; slug: string | null }
@@ -223,6 +224,7 @@ export function parseUrl(url: string): Route {
   if (head === "admin") {
     if (parts[1] === "dominios") return { view: "domains" };
     if (parts[1] === "estado") return { view: "system-status" };
+    if (parts[1] === "traducciones") return { view: "translation-review" };
     return { view: "users" };
   }
 
@@ -308,6 +310,8 @@ export function hrefFor(route: Route): string {
       return "/admin/dominios";
     case "system-status":
       return "/admin/estado";
+    case "translation-review":
+      return "/admin/traducciones";
     case "profile":
       return "/perfil";
     case "article":
