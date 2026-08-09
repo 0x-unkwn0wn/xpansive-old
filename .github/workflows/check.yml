@@ -106,7 +106,7 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
 
     runs-on: self-hosted
-    timeout-minutes: 60
+    timeout-minutes: 120
 
     concurrency:
       group: xpansive-production-deployment
@@ -155,6 +155,16 @@ jobs:
             --env-file .env.production \
             -f compose.production.yml \
             config --quiet
+
+      - name: Descargar imagen de Ollama
+        working-directory: /home/kali/phoenix-knowledge
+        run: |
+          set -euo pipefail
+
+          docker compose \
+            --env-file .env.production \
+            -f compose.production.yml \
+            pull ollama ollama-pull
 
       - name: Construir y desplegar producción
         working-directory: /home/kali/phoenix-knowledge
