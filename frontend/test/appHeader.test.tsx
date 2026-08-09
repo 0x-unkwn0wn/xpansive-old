@@ -8,6 +8,28 @@ const domains = [
 ];
 
 describe("AppHeader: selector de rutas", () => {
+  it("abre el login con cinco pulsaciones en la marca desde la portada", () => {
+    render(
+      <AppHeader
+        route={{ view: "index" }}
+        routesDomain="cs"
+        domains={domains}
+        knowledgeSpaces={[]}
+        knowledgeSpace="computer-science"
+        onKnowledgeSpaceChanged={vi.fn()}
+        user={null}
+        onSignedIn={vi.fn()}
+        onSignedOut={vi.fn()}
+      />,
+    );
+
+    const wordmark = screen.getByRole("link", { name: "Xpansive" });
+    for (let tap = 0; tap < 4; tap += 1) fireEvent.click(wordmark);
+    expect(screen.queryByRole("dialog", { name: "Iniciar sesión" })).not.toBeInTheDocument();
+    fireEvent.click(wordmark);
+    expect(screen.getByRole("dialog", { name: "Iniciar sesión" })).toBeVisible();
+  });
+
   it("expone una navegación móvil accesible y la cierra al navegar", () => {
     const props = {
       routesDomain: "cs",

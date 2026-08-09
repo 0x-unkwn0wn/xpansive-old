@@ -14,6 +14,8 @@ import type { User } from "../api/types.js";
 import { hrefFor } from "../router.js";
 import { useI18n } from "../i18n.js";
 
+export const OPEN_LOGIN_EVENT = "phoenix:open-login";
+
 interface Props {
   user: User | null;
   onSignedIn: (user: User) => void;
@@ -33,7 +35,11 @@ export function SessionPanel({ user, onSignedIn, onSignedOut }: Props) {
   useEffect(() => {
     const openLogin = () => setOpen(true);
     window.addEventListener(SESSION_EXPIRED_EVENT, openLogin);
-    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, openLogin);
+    window.addEventListener(OPEN_LOGIN_EVENT, openLogin);
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, openLogin);
+      window.removeEventListener(OPEN_LOGIN_EVENT, openLogin);
+    };
   }, []);
 
   useEffect(() => {

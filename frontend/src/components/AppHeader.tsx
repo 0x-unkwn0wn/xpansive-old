@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Domain, KnowledgeSpace, User } from "../api/types.js";
 import { hrefFor, navigate, type Route } from "../router.js";
-import { SessionPanel } from "./SessionPanel.js";
+import { OPEN_LOGIN_EVENT, SessionPanel } from "./SessionPanel.js";
 import { useI18n } from "../i18n.js";
 import { localizeDomain } from "../domainLocalization.js";
 
@@ -22,12 +22,40 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
   const inRoutes = ["routes", "route", "route-editor"].includes(route.view);
   const canAdmin = user?.role === "admin";
   const [menuOpen, setMenuOpen] = useState(false);
+  const wordmarkTaps = useRef(0);
+  const wordmarkTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => { setMenuOpen(false); }, [route]);
+  useEffect(() => {
+    setMenuOpen(false);
+    wordmarkTaps.current = 0;
+    if (wordmarkTapTimer.current !== null) clearTimeout(wordmarkTapTimer.current);
+    wordmarkTapTimer.current = null;
+  }, [route]);
+
+  useEffect(() => () => {
+    if (wordmarkTapTimer.current !== null) clearTimeout(wordmarkTapTimer.current);
+  }, []);
+
+  const handleWordmarkClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (route.view !== "index" || user != null) return;
+    event.preventDefault();
+    wordmarkTaps.current += 1;
+    if (wordmarkTapTimer.current !== null) clearTimeout(wordmarkTapTimer.current);
+    if (wordmarkTaps.current >= 5) {
+      wordmarkTaps.current = 0;
+      wordmarkTapTimer.current = null;
+      window.dispatchEvent(new Event(OPEN_LOGIN_EVENT));
+      return;
+    }
+    wordmarkTapTimer.current = setTimeout(() => {
+      wordmarkTaps.current = 0;
+      wordmarkTapTimer.current = null;
+    }, 2_000);
+  };
 
   return (
     <header className="topbar">
-      <a className="wordmark" href={hrefFor({ view: "index" })}>
+      <a className="wordmark" href={hrefFor({ view: "index" })} onClick={handleWordmarkClick}>
         <img className="wordmark-symbol" src="/brand/xpansive-mark.svg?v=20260805-5" alt="" />
         Xpansive
       </a>
