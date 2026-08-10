@@ -17,6 +17,18 @@ export interface AreaSeedData {
   learningPaths: SeedLearningPath[];
 }
 
+/** Rutas del área histórica `cs`, redistribuidas sin cambiar su identidad. */
+const LEGACY_ROUTE_AREA: Readonly<Record<string, string>> = {
+  "fundamentos-redes": "computer-systems",
+  "viaje-de-un-paquete": "computer-systems",
+  "de-url-a-respuesta": "backend",
+  "web-moderna-y-confianza": "backend",
+  "como-funciona-un-contenedor": "devops",
+  "de-dockerfile-a-aplicacion": "devops",
+  "como-funciona-git": "software",
+  "de-python-a-proceso": "programming-languages",
+};
+
 export interface AreaSeedResult {
   domainCreated: boolean;
   conceptsCreated: number;
@@ -135,6 +147,10 @@ export async function seedArea(data: AreaSeedData): Promise<AreaSeedResult> {
         }))).execute();
       }
       routesCreated += 1;
+    }
+    const inheritedSlugs = Object.entries(LEGACY_ROUTE_AREA).filter(([, code]) => code === data.domainCode).map(([slug]) => slug);
+    if (inheritedSlugs.length > 0) {
+      await trx.updateTable("learning_path").set({ domain_id: domain.id }).where("slug", "in", inheritedSlugs).execute();
     }
     return { domainCreated: existingDomain === undefined, conceptsCreated, relationsCreated, routesCreated };
   });

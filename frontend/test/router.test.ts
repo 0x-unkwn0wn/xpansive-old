@@ -27,6 +27,8 @@ import {
 
 const ROUTES: Route[] = [
   { view: "index" },
+  { view: "search", q: "kubernetes" },
+  { view: "learning-progress" },
   { view: "map" },
   // El mapa admite abrirse ya enfocado en un concepto: es como una ficha manda al
   // lector al grafo completo sin obligarle a buscar su nodo entre doscientos.

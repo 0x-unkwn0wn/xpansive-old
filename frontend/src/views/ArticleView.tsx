@@ -42,6 +42,7 @@ import { hrefFor, type BlockContext } from "../router.js";
 import { buildConceptSentence } from "../relationSemantics.js";
 import type { RelationStyleMap } from "../relationStyle.js";
 import { useI18n } from "../i18n.js";
+import { learningStateStore, useLearningState } from "../learningStateStore.js";
 
 interface Props {
   slug: string;
@@ -270,6 +271,7 @@ function UsedIn({ usedIn }: { usedIn: readonly ConceptUsage[] }) {
 }
 
 export function ArticleView({ slug, from, styles, canEdit, canCorrectTranslation }: Props) {
+  useLearningState();
   const { locale } = useI18n(); const copy = ARTICLE_COPY[locale];
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -414,6 +416,16 @@ export function ArticleView({ slug, from, styles, canEdit, canCorrectTranslation
       )}
 
       {concept.summary !== null && <p className="article-summary">{concept.summary}</p>}
+
+      <section className="section personal-learning" aria-labelledby="personal-learning-title">
+        <h2 className="section-heading" id="personal-learning-title">{locale === "en" ? "My status for this concept" : "Mi estado en este concepto"}</h2>
+        <p className="section-note">{locale === "en" ? "Private to this browser. It does not edit the published concept or require an account." : "Privado en este navegador. No edita el concepto publicado ni requiere cuenta."}</p>
+        <div className="action-row">
+          <button className={`button${learningStateStore.getConceptState(concept.id) === "learning" ? " is-primary" : ""}`} type="button" onClick={() => learningStateStore.setConceptState(concept.id, "learning")}>{locale === "en" ? "Status: learning" : "Estado: en aprendizaje"}</button>
+          <button className={`button${learningStateStore.getConceptState(concept.id) === "understood" ? " is-primary" : ""}`} type="button" onClick={() => learningStateStore.setConceptState(concept.id, "understood")}>{locale === "en" ? "Status: understood" : "Estado: entendido"}</button>
+          <button className="button is-quiet" type="button" onClick={() => learningStateStore.clearConceptState(concept.id)}>{locale === "en" ? "Reset" : "Restablecer"}</button>
+        </div>
+      </section>
 
       {/*
         La tira de situacion va antes de las conexiones porque contesta la pregunta

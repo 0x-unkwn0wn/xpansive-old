@@ -141,6 +141,41 @@ conceptsRouter.get(
   }),
 );
 
+/** Acepta una traduccion retenida y la incorpora al contenido publicado. */
+conceptsRouter.post(
+  "/concepts/:slug/translations/:locale/approve",
+  handler(async (req, res) => {
+    const actor = requireUser(req);
+    if (actor.role === "contributor") throw new ForbiddenError("Aprobar traducciones exige rol reviewer o admin.");
+    const locale = pathParam(req, "locale");
+    if (locale !== "en") throw new BadRequestError('Solo se admite la traduccion "en".', { received: locale });
+
+    const translation = await db.selectFrom("concept as c")
+      .innerJoin("concept_head as h", "h.concept_id", "c.id")
+      .innerJoin("concept_version as cv", "cv.id", "h.current_version_id")
+      .innerJoin("concept_version_translation as t", "t.concept_version_id", "cv.id")
+      .select(["cv.id as versionId", "cv.name as sourceName", "t.name", "t.status"])
+      .where("c.slug", "=", pathParam(req, "slug"))
+      .where("t.locale", "=", locale)
+      .executeTakeFirst();
+    if (translation === undefined) throw new NotFoundError("El concepto no tiene traduccion inglesa.");
+    if (translation.status !== "needs_review") {
+      throw new BadRequestError("Solo se pueden aprobar traducciones pendientes de revision.", { status: translation.status });
+    }
+
+    await db.updateTable("concept_version_translation")
+      .set({ status: "reviewed", translated_by: actor.username, updated_at: new Date() })
+      .where("concept_version_id", "=", translation.versionId)
+      .where("locale", "=", locale)
+      .executeTakeFirstOrThrow();
+    await rememberTranslation(db, {
+      sourceLocale: "es", targetLocale: locale, field: "name",
+      sourceText: translation.sourceName, targetText: translation.name, status: "reviewed", createdBy: actor.id,
+    });
+    res.json({ locale, status: "reviewed" });
+  }),
+);
+
 conceptsRouter.get(
   "/concepts/:slug",
   handler(async (req, res) => {

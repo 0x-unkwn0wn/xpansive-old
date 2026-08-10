@@ -13,6 +13,7 @@ export default defineConfig({
       // principal los incluye) y ademas aqui, donde son instantaneos.
       "test/graphTraversal.test.ts",
       "test/graphMetrics.test.ts",
+      "test/adaptivePath.test.ts",
     ],
   },
 });

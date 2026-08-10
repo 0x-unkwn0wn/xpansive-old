@@ -20,6 +20,7 @@ import { ErrorNotice } from "../components/ErrorNotice.js";
 import { RouteDerived } from "../components/RouteDerived.js";
 import { hrefFor } from "../router.js";
 import { useI18n } from "../i18n.js";
+import { learningStateStore, useLearningState } from "../learningStateStore.js";
 
 interface Props {
   domain: string;
@@ -52,6 +53,7 @@ function BlockConcepts({
   position: number;
 }) {
   const { locale } = useI18n();
+  const localLearning = useLearningState();
   if (items.length === 0) return null;
   return (
     <div className="block-concepts">
@@ -77,6 +79,7 @@ function BlockConcepts({
               pertenece a la ruta: la ficha es la misma para todas.
             */}
             {item.context !== "" && <span className="block-context">{item.context}</span>}
+            {localLearning.concepts[item.concept.id] !== undefined && <span className={`route-concept-state is-${localLearning.concepts[item.concept.id]}`}>{localLearning.concepts[item.concept.id] === "understood" ? (locale === "en" ? "Understood" : "Entendido") : (locale === "en" ? "Learning" : "En aprendizaje")}</span>}
           </a>
         ))}
       </div>
@@ -126,6 +129,7 @@ function Block({
 
 export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
   const { locale } = useI18n(); const en = locale === "en";
+  const localLearning = useLearningState();
   const [route, setRoute] = useState<LearningPathDetail | null>(null);
   const [insight, setInsight] = useState<RouteInsight | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -184,6 +188,10 @@ export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
 
   if (error !== null) return <ErrorNotice title={en ? `Could not open path ${slug}` : `No se pudo abrir la ruta ${slug}`} cause={error} />;
   if (route === null) return <p className="loading">{en ? "Loading..." : "Cargando..."}</p>;
+  const requiredConceptIds = [...new Set(route.blocks.flatMap((item) => item.concepts.filter((concept) => concept.required).map((concept) => concept.concept.id)))];
+  const completedConcepts = requiredConceptIds.filter((id) => localLearning.concepts[id] === "understood").length;
+  const routeProgress = requiredConceptIds.length === 0 ? 0 : Math.round(completedConcepts / requiredConceptIds.length * 100);
+  const tracked = learningStateStore.isRouteTracked(route.id);
 
   return (
     <article className="article route-detail">
@@ -212,7 +220,10 @@ export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
             {en ? "Edit" : "Editar"}
           </a>
         )}
+        {route.status === "published" && <button className={`button${tracked ? " is-primary" : ""}`} type="button" onClick={() => tracked ? learningStateStore.untrackRoute(route.id) : learningStateStore.trackRoute(route.id)}>{tracked ? (en ? "Following this path" : "Ruta en seguimiento") : (en ? "Track this learning path" : "Seguir esta ruta")}</button>}
       </div>
+
+      {tracked && <section className="route-progress" aria-label={en ? "Personal path progress" : "Progreso personal de la ruta"}><p><strong>{completedConcepts}</strong> / {requiredConceptIds.length} {en ? "required concepts understood" : "conceptos requeridos entendidos"} · {routeProgress}%</p><progress max="100" value={routeProgress}>{routeProgress}%</progress><a href={hrefFor({ view: "learning-progress" })}>{en ? "View all my learning" : "Ver todo mi aprendizaje"}</a></section>}
 
       {route.blocks.length === 0 ? (
         <p className="empty">{en ? "This path has no blocks yet." : "Esta ruta todavía no tiene bloques."}</p>

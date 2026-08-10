@@ -1,5 +1,17 @@
 # Arquitectura
 
+## Descubrimiento y aprendizaje personal
+
+Search consulta exclusivamente `concept_head → concept_version` publicado. PostgreSQL `pg_trgm` cubre coincidencias parciales en slug, nombre, resumen, cuerpo y traducciones publicables; el ranking pondera identidad y título por encima del texto largo y se estabiliza por slug.
+
+Local Learning State es una capa anónima separada del grafo canónico. Su documento `xpansive-learning-state`, versión 2, guarda por `concept_id` solo estados atómicos `learning`/`understood` y las identidades de rutas editoriales que el visitante sigue. Se valida al leer, tolera corrupción y se sincroniza entre pestañas mediante `storage`. No requiere cuenta, no se sincroniza, puede perderse al limpiar datos del navegador y nunca se escribe en PostgreSQL. La migración desde v1 conserva estados de conceptos y descarta los antiguos objetivos basados en conceptos, porque no son equivalentes a rutas editoriales.
+
+La vista `/mi-aprendizaje` permite seguir rutas editoriales y consultar conceptos en aprendizaje o entendidos. Una ruta se completa cuando todos sus conceptos requeridos están `understood`; el porcentaje se deriva localmente y nunca se persiste.
+
+El área histórica `cs`/“Informática” se conserva únicamente como identidad de compatibilidad del seed. Sus rutas se organizan en áreas específicas —sistemas, backend, DevOps, software y lenguajes— sin cambiar sus IDs, slugs ni versiones; cuando queda vacía no se expone en el catálogo público.
+
+El análisis adaptativo se calcula en runtime sobre el snapshot publicado y las relaciones marcadas `inDependencies`. El navegador puede enviar explícitamente IDs conocidos/en aprendizaje; el backend los valida, construye un subgrafo acotado, detecta ciclos y produce sugerencias deterministas. Es información complementaria para relacionar temas, nunca una ruta de aprendizaje ni un objetivo personal. Las únicas rutas que se siguen en producto son las editoriales versionadas.
+
 ## Propósito y límites
 
 Xpansive representa conocimiento técnico como un grafo editorial verificable. El sistema separa identidad, contenido versionado, proceso de publicación y vistas derivadas para poder responder qué está vigente, cómo llegó a estarlo y con qué evidencia.

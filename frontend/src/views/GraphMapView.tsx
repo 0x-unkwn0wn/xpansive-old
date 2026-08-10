@@ -152,21 +152,12 @@ function separateOverlaps(cy: Core, gap: number): void {
   }
 }
 
-/** Encuadra sin reducir el grafo por debajo de un tamaño legible. */
-function fitReadable(cy: Core): void {
-  const visible = cy.elements().filter((element) => element.visible());
-  if (visible.length === 0) return;
-  cy.fit(visible, 64);
-  if (cy.zoom() < 0.82) {
-    cy.zoom(0.82);
-    cy.center(visible);
-  }
-}
-
 /** Muestra todo el grafo real; excluye los padres compuestos del encuadre. */
-function fitAll(cy: Core, padding = 48): void {
+function fitAll(cy: Core): void {
   const nodes = cy.nodes('[isCluster = "no"]').filter((node) => node.visible());
   if (nodes.length === 0) return;
+  cy.resize();
+  const padding = Math.max(20, Math.min(56, Math.min(cy.width(), cy.height()) * 0.055));
   cy.fit(nodes, padding);
 }
 
@@ -176,6 +167,7 @@ function fitFocus(cy: Core, slugs: ReadonlySet<string>): void {
     (node) => node.visible() && slugs.has(node.id()),
   );
   if (nodes.length === 0) return;
+  cy.resize();
   cy.fit(nodes, 96);
   if (cy.zoom() > 1.6) {
     cy.zoom(1.6);
@@ -261,8 +253,11 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
   );
   const [tooltip, setTooltip] = useState<MapTooltip | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
-  const [controlsOpen, setControlsOpen] = useState(false);
-  const [legendOpen, setLegendOpen] = useState(false);
+  // Los paneles arrancan visibles para que sus herramientas sigan siendo
+  // descubribles; "plegable" significa que el usuario puede ganar espacio,
+  // no que tenga que adivinar dónde se han escondido los controles.
+  const [controlsOpen, setControlsOpen] = useState(true);
+  const [legendOpen, setLegendOpen] = useState(true);
   const separationRef = useRef(DEFAULT_SEPARATION);
   const hadAreaFilterRef = useRef(false);
   const appliedInitialPerspective = useRef(false);
@@ -376,7 +371,9 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
             // incluye las etiquetas en las dimensiones de cada nodo para que
             // ganar legibilidad no las convierta en una pila de textos.
             "text-wrap": "wrap",
-            "text-overflow-wrap": "anywhere",
+            // Nunca parte una palabra por la mitad (p. ej. "fic / heros").
+            // Si una etiqueta necesita varias líneas, usa únicamente sus espacios.
+            "text-overflow-wrap": "whitespace",
             "text-max-width": "190px",
             "text-outline-color": "#080b0f",
             "text-outline-width": 4,
@@ -568,15 +565,15 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     let laidOut = false;
     const refit = (): void => {
       if (!laidOut) return;
-      cy.resize();
-      fitReadable(cy);
+      if (focus !== undefined) fitFocus(cy, new Set([focus]));
+      else fitAll(cy);
     };
 
     cy.one("layoutstop", () => {
       laidOut = true;
       separateOverlaps(cy, overlapGap(DEFAULT_SEPARATION));
-      cy.resize();
-      fitReadable(cy);
+      if (focus !== undefined) fitFocus(cy, new Set([focus]));
+      else fitAll(cy);
     });
 
     const observer = new ResizeObserver(refit);
@@ -590,7 +587,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       cyRef.current = null;
       setSelection(null);
     };
-  }, [graph, styles, locale]);
+  }, [graph, styles, locale, focus]);
   const focusSlugs = useMemo(() => graph !== null && focusSlug !== null
     ? neighborhoodSlugs(graph, focusSlug, focusDepth) : null, [graph, focusSlug, focusDepth]);
 
@@ -612,22 +609,22 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       node.toggleClass("label-visible", visible);
     });
     separateOverlaps(cy, overlapGap(separationRef.current));
-    fitReadable(cy);
+    fitAll(cy);
   }, [labelMode, graph]);
 
   function redistribute(nextSeparation = separation): void {
     const cy = cyRef.current;
     if (cy === null) return;
-    const previousZoom = cy.zoom();
+    cy.resize();
     const visibleNodes = cy.nodes('[isCluster = "no"]').filter((node) => node.visible());
-    cy.one("layoutstop", () => {
+    const visibleEdges = cy.edges().filter((edge) => edge.visible() && edge.source().visible() && edge.target().visible());
+    const elements = visibleNodes.union(visibleEdges).union(visibleNodes.parents());
+    const layout = elements.layout(forceLayout(nextSeparation));
+    layout.one("layoutstop", () => {
       separateOverlaps(cy, overlapGap(nextSeparation));
-      // Mantener el zoom hace visible el cambio de distancia. Reencuadrar aquí
-      // volvería a comprimir el grafo hasta el mismo tamaño aparente.
-      cy.zoom(previousZoom);
-      cy.center(visibleNodes);
+      requestAnimationFrame(() => fitAll(cy));
     });
-    cy.layout(forceLayout(nextSeparation)).run();
+    layout.run();
   }
 
   function zoomBy(factor: number): void {
@@ -641,7 +638,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
 
   function showAll(): void {
     const cy = cyRef.current;
-    if (cy !== null) fitAll(cy);
+    if (cy !== null) requestAnimationFrame(() => fitAll(cy));
   }
 
   /**
@@ -717,7 +714,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     // Un área es también un conjunto de resultados: se centra completo con la
     // misma vista global que "Todo", sin imponer el zoom mínimo de legibilidad.
     else if (areaSlugs !== null) fitAll(cy);
-    else fitReadable(cy);
+    else fitAll(cy);
   }, [areaSlugs, minimumDegree, focusSlugs]);
 
   // El layout global contiene también los conceptos de las demás áreas. Al
@@ -783,12 +780,13 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
   }
 
   return (
-    <div className="map">
+    <div className={`map${legendOpen ? " legend-open" : ""}`}>
       <div className="map-canvas">
         <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
-        {graph !== null && <button type="button" className="map-controls-toggle" aria-expanded={controlsOpen} aria-controls="map-controls" onClick={() => setControlsOpen((open) => !open)}>{controlsOpen ? copy.hideControls : copy.showControls}</button>}
+        {graph !== null && !controlsOpen && <button type="button" className="map-controls-toggle" aria-expanded="false" aria-controls="map-controls" onClick={() => setControlsOpen(true)}>{copy.showControls}</button>}
         {graph !== null && (
           <div className={`map-controls${controlsOpen ? " is-open" : ""}`} id="map-controls" aria-label={copy.controls}>
+            <button type="button" className="map-panel-collapse" aria-expanded="true" aria-controls="map-controls" onClick={() => setControlsOpen(false)}>{copy.hideControls}</button>
             <div className="map-control-group map-view-controls" role="group" aria-label={copy.view}>
               <span className="map-control-title">{copy.view}</span>
               <div className="map-control-buttons">
@@ -899,8 +897,9 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
         )}
       </div>
 
-      <button type="button" className="map-legend-toggle" aria-expanded={legendOpen} aria-controls="map-legend" onClick={() => setLegendOpen((open) => !open)}>{legendOpen ? copy.hideLegend : copy.showLegend}</button>
+      {!legendOpen && <button type="button" className="map-legend-toggle" aria-expanded="false" aria-controls="map-legend" onClick={() => setLegendOpen(true)}>{copy.showLegend}</button>}
       <aside className={`map-legend${legendOpen ? " is-open" : ""}`} id="map-legend">
+        <button type="button" className="map-panel-collapse map-legend-collapse" aria-expanded="true" aria-controls="map-legend" onClick={() => setLegendOpen(false)}>{copy.hideLegend}</button>
         <div className="legend-group">
           <h2 className="legend-title">{copy.relationTypes}</h2>
           {typesInGraph.map(({ style, count }) => (

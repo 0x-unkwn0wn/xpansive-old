@@ -21,6 +21,7 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
   const { locale, setLocale, t } = useI18n();
   const inRoutes = ["routes", "route", "route-editor"].includes(route.view);
   const canAdmin = user?.role === "admin";
+  const canReviewTranslations = user?.role === "reviewer" || canAdmin;
   const [menuOpen, setMenuOpen] = useState(false);
   const wordmarkTaps = useRef(0);
   const wordmarkTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,6 +70,8 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
         <NavLink href={hrefFor({ view: "index" })} active={route.view === "index"}>{t("home")}</NavLink>
         <NavLink href={hrefFor({ view: "map" })} active={route.view === "map"}>{t("map")}</NavLink>
         <NavLink href={hrefFor({ view: "routes", domain: routesDomain })} active={inRoutes}>{t("routes")}</NavLink>
+        <NavLink href={hrefFor({ view: "search", q: "" })} active={route.view === "search"}>{locale === "en" ? "Search" : "Buscar"}</NavLink>
+        <NavLink href={hrefFor({ view: "learning-progress" })} active={route.view === "learning-progress"}>{locale === "en" ? "My learning" : "Mi aprendizaje"}</NavLink>
         {user != null && (
           <NavLink
             href={hrefFor({ view: "proposals" })}
@@ -77,10 +80,15 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
             {t("proposals")}
           </NavLink>
         )}
+        {canReviewTranslations && !canAdmin && (
+          <NavLink href={hrefFor({ view: "translation-review" })} active={route.view === "translation-review"}>
+            {locale === "en" ? "Translations" : "Traducciones"}
+          </NavLink>
+        )}
         {canAdmin && (
           <NavLink
             href={hrefFor({ view: "users" })}
-            active={route.view === "users" || route.view === "domains" || route.view === "system-status"}
+            active={route.view === "users" || route.view === "domains" || route.view === "system-status" || route.view === "translation-review"}
           >
             {t("admin")}
           </NavLink>

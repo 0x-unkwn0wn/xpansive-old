@@ -40,6 +40,10 @@ import type {
   User,
   UserAccount,
   UserRole,
+  SearchResult,
+  AdaptivePath,
+  ResolvedConcept,
+  TrackedLearningRoute,
 } from "./types.js";
 import { requestedLocale } from "../i18n.js";
 
@@ -281,6 +285,10 @@ export const api = {
     if (options.knowledgeSpace) params.set("knowledgeSpace", options.knowledgeSpace);
     return get<Paged<ConceptSummary>>(`/concepts?${params}`);
   },
+  search: (q: string, options: { page?: number; space?: string; domain?: string } = {}) => { const params = new URLSearchParams({ q, page: String(options.page ?? 1) }); if (options.space) params.set("space", options.space); if (options.domain) params.set("domain", options.domain); return get<{ items: SearchResult[]; total: number; limit: number; offset: number }>(`/search?${params}`); },
+  adaptivePath: (body: { targetConceptId: string; understoodConceptIds: string[]; learningConceptIds: string[] }) => request<AdaptivePath>("POST", "/adaptive-path", body),
+  resolveConcepts: (conceptIds: string[]) => request<{ items: ResolvedConcept[] }>("POST", "/concepts/resolve", { conceptIds }).then((result) => result.items),
+  resolveRoutes: (routeIds: string[]) => request<{ items: TrackedLearningRoute[] }>("POST", "/routes/resolve", { routeIds }).then((result) => result.items),
 
   /**
    * `locale` es opcional y, cuando se omite, el servidor decide por el header
@@ -328,6 +336,9 @@ export const api = {
 
   translationsNeedingReview: () =>
     get<{ items: import("./types.js").TranslationReviewItem[]; total: number }>("/translations/review"),
+
+  approveConceptTranslation: (slug: string, locale: "en") =>
+    request<{ locale: string; status: "reviewed" }>("POST", `/concepts/${slug}/translations/${locale}/approve`),
 
   conceptVersions: (slug: string) =>
     get<{ items: ConceptVersionEntry[] }>(`/concepts/${slug}/versions`).then(

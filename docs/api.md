@@ -1,5 +1,13 @@
 # API
 
+## Descubrimiento público
+
+- `GET /api/search?q=…&space=…&domain=…&page=…&limit=…`: búsqueda localizada de heads publicados, paginada y ordenada por relevancia.
+- `GET /api/graph/paths?from=…&to=…`: ruta semántica derivada y acotada entre conceptos. El insight de un concepto expone prerrequisitos y dependientes según la semántica vigente.
+- `POST /api/adaptive-path`: análisis complementario de prerrequisitos para un tema. No crea ni sustituye rutas editoriales. Admite como máximo 500 IDs por lista; el recorrido limita profundidad a 12 y nodos visitados a 2.000 y no persiste el cuerpo.
+- `POST /api/concepts/resolve`: resuelve hasta 500 identidades estables a metadatos publicados para presentar el panel local. Recibe únicamente IDs, no estados ni objetivos, y no persiste la petición.
+- `POST /api/routes/resolve`: resuelve rutas editoriales publicadas y sus conceptos requeridos para calcular progreso local. No recibe ni persiste estados personales.
+
 ## Fuente de verdad
 
 La API publica OpenAPI 3.1 en `GET /api/openapi.json`. Su definición mantenida está en `backend/src/api/openapi.ts`; `npm run contract:generate` genera los tipos del frontend y `npm run contract:check` detecta divergencias.

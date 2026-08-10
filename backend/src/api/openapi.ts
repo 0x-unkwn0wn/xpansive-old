@@ -751,6 +751,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           "guardado.",
       },
       { name: "rutas", description: "Guia editorial de lectura sobre el grafo." },
+      { name: "descubrimiento", description: "Búsqueda pública y rutas adaptativas efímeras." },
       { name: "propuestas", description: "Flujo de cambio y revision." },
     ],
     components: {
@@ -811,6 +812,42 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       },
     },
     paths: {
+      "/search": {
+        get: { tags: ["descubrimiento"], summary: "Busca conceptos publicados por texto y contexto.", parameters: [
+          { name: "q", in: "query", required: true, schema: { type: "string", minLength: 2, maxLength: 200 } },
+          { name: "space", in: "query", schema: { type: "string" } }, { name: "domain", in: "query", schema: { type: "string" } },
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1 } }, { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 50 } },
+        ], responses: responses({ "200": jsonResponse("Resultados ordenados por relevancia.", { type: "object", required: ["items","total","limit","offset"], properties: { items: { type: "array", items: { type: "object", properties: { id: { type: "string", format: "uuid" }, slug: { type: "string" }, title: { type: "string" }, summary: { type: ["string","null"] }, score: { type: "number" }, knowledgeSpace: { type: "object" }, areas: { type: "array", items: { type: "object" } }, contentLocale: { type: "string", enum: ["es","en"] }, translationFallback: { type: "boolean" } } } }, total: { type: "integer" }, limit: { type: "integer" }, offset: { type: "integer" } } }), "400": errorResponses["400"] }) },
+      },
+      "/adaptive-path": {
+        post: { tags: ["descubrimiento"], summary: "Calcula una ruta adaptativa sin persistir progreso.", requestBody: { required: true, content: { "application/json": { schema: { type: "object", additionalProperties: false, required: ["targetConceptId","understoodConceptIds","learningConceptIds"], properties: { targetConceptId: { type: "string", format: "uuid" }, understoodConceptIds: { type: "array", maxItems: 500, uniqueItems: true, items: { type: "string", format: "uuid" } }, learningConceptIds: { type: "array", maxItems: 500, uniqueItems: true, items: { type: "string", format: "uuid" } } } } } } }, responses: responses({ "200": jsonResponse("Ruta derivada del grafo publicado.", { type: "object" }), "400": errorResponses["400"], "404": errorResponses["404"] }) },
+      },
+      "/concepts/resolve": {
+        post: {
+          tags: ["descubrimiento"],
+          summary: "Resuelve IDs estables a conceptos publicados sin recibir estado personal.",
+          requestBody: { required: true, content: { "application/json": { schema: {
+            type: "object", additionalProperties: false, required: ["conceptIds"],
+            properties: { conceptIds: { type: "array", maxItems: 500, uniqueItems: true, items: { type: "string", format: "uuid" } } },
+          } } } },
+          responses: responses({
+            "200": jsonResponse("Conceptos publicados encontrados.", {
+              type: "object", required: ["items"], properties: { items: { type: "array", items: {
+                type: "object", required: ["id", "slug", "name", "knowledgeSpace"],
+                properties: { id: { type: "string", format: "uuid" }, slug: { type: "string" }, name: { type: "string" }, knowledgeSpace: { type: "object", required: ["code", "name"], properties: { code: { type: "string" }, name: { type: "string" } } } },
+              } } },
+            }),
+            "400": errorResponses["400"],
+          }),
+        },
+      },
+      "/routes/resolve": {
+        post: {
+          tags: ["descubrimiento"], summary: "Resuelve rutas editoriales publicadas para el seguimiento local.",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", additionalProperties: false, required: ["routeIds"], properties: { routeIds: { type: "array", maxItems: 500, uniqueItems: true, items: { type: "string", format: "uuid" } } } } } } },
+          responses: responses({ "200": jsonResponse("Rutas y conceptos requeridos vigentes.", { type: "object", required: ["items"], properties: { items: { type: "array", items: { type: "object", required: ["id", "slug", "title", "domain", "conceptIds"], properties: { id: { type: "string", format: "uuid" }, slug: { type: "string" }, title: { type: "string" }, domain: { type: "object", required: ["code", "name"], properties: { code: { type: "string" }, name: { type: "string" } } }, conceptIds: { type: "array", items: { type: "string", format: "uuid" } } } } } } }), "400": errorResponses["400"] }),
+        },
+      },
       "/health": {
         get: {
           tags: ["catalogo"],
@@ -1294,6 +1331,17 @@ export function buildOpenApiDocument(): Record<string, unknown> {
             properties: { name: { type: "string", minLength: 1, maxLength: 200 } },
           } } } },
           responses: responses({ "200": jsonResponse("Traduccion manual guardada.", { type: "object" }), "400": errorResponses["400"], "401": errorResponses["401"], "403": errorResponses["403"], "404": errorResponses["404"] }),
+        },
+      },
+      "/concepts/{slug}/translations/{locale}/approve": {
+        post: {
+          tags: ["conceptos"], security: [{ session: [] }],
+          summary: "Aprueba y publica una traduccion retenida. Requiere reviewer o admin.",
+          parameters: [
+            { name: "slug", in: "path", required: true, schema: { type: "string" } },
+            { name: "locale", in: "path", required: true, schema: { type: "string", enum: ["en"] } },
+          ],
+          responses: responses({ "200": jsonResponse("Traduccion aprobada.", { type: "object" }), "400": errorResponses["400"], "401": errorResponses["401"], "403": errorResponses["403"], "404": errorResponses["404"] }),
         },
       },
       "/concepts/{slug}/versions": {

@@ -16,6 +16,7 @@ import { relationsRouter } from "./routes/relations.js";
 import { systemRouter } from "./routes/system.js";
 import { LoginRateLimiter } from "./loginRateLimit.js";
 import { observeRequest } from "./observability.js";
+import { discoveryRouter } from "./routes/discovery.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -59,6 +60,7 @@ export function createApp(): express.Express {
   api.use(conceptsRouter);
   api.use(relationsRouter);
   api.use(graphAnalysisRouter);
+  api.use(discoveryRouter);
   api.use(learningPathsRouter);
   api.use(proposalsRouter);
   api.use(systemRouter);

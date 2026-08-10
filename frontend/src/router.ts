@@ -46,6 +46,8 @@ export interface BlockContext {
 export type Route =
   /** El catalogo entero. Ya no hay un indice por dominio. */
   | { view: "index" }
+  | { view: "search"; q: string }
+  | { view: "learning-progress" }
   | { view: "not-found"; path: string }
   /**
    * El mapa, opcionalmente ya enfocado en un concepto y con una perspectiva
@@ -118,6 +120,8 @@ const TOP_LEVEL = new Set([
   "admin",
   "perfil",
   "areas",
+  "buscar",
+  "mi-aprendizaje",
 ]);
 
 /** Ultimo segmento de una ruta de arista -> tipo de propuesta. */
@@ -200,6 +204,8 @@ export function parseUrl(url: string): Route {
   const head = parts[0];
 
   if (head === undefined) return { view: "index" };
+  if (head === "buscar") return { view: "search", q: params.get("q") ?? "" };
+  if (head === "mi-aprendizaje") return { view: "learning-progress" };
 
   if (head === "mapa") {
     const focus = params.get("concepto");
@@ -288,6 +294,8 @@ export function hrefFor(route: Route): string {
   switch (route.view) {
     case "index":
       return "/conceptos";
+    case "search": return route.q === "" ? "/buscar" : `/buscar?q=${encodeURIComponent(route.q)}`;
+    case "learning-progress": return "/mi-aprendizaje";
     case "not-found":
       return route.path;
     case "map": {

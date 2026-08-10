@@ -79,6 +79,10 @@ export interface ConceptKind {
 }
 
 export type ConceptSummary = ApiSchemas["ConceptSummary"];
+export interface SearchResult { id: string; slug: string; title: string; summary: string | null; score: number; knowledgeSpace: { code: string; name: string }; areas: Array<{ code: string; name: string }>; contentLocale: "es" | "en"; translationFallback: boolean; }
+export interface AdaptivePath { revision: string; target: { id: string; slug: string; name: string }; steps: Array<{ concept: { id: string; slug: string; name: string }; localState: "unknown" | "learning"; reason: { type: "prerequisite" | "target"; requiredByConceptId: string | null } }>; cycles: string[][]; truncated: boolean; }
+export interface ResolvedConcept { id: string; slug: string; name: string; knowledgeSpace: { code: string; name: string }; }
+export interface TrackedLearningRoute { id: string; slug: string; title: string; domain: { code: string; name: string }; conceptIds: string[]; }
 
 export interface SourceRef {
   id: string;

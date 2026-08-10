@@ -20,6 +20,8 @@ import { UserAdminView } from "../views/UserAdminView.js";
 import { SystemStatusView } from "../views/SystemStatusView.js";
 import { TranslationReviewView } from "../views/TranslationReviewView.js";
 import { useI18n } from "../i18n.js";
+import { SearchView } from "../views/SearchView.js";
+import { LearningProgressView } from "../views/LearningProgressView.js";
 
 const GraphMapView = lazy(() =>
   import("../views/GraphMapView.js").then((module) => ({ default: module.GraphMapView })),
@@ -68,14 +70,18 @@ export function AppContent(props: Props) {
 function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
   const { locale } = useI18n();
   const { route, user, styles, canEdit, canAdmin } = props;
+  const canReviewTranslations = user?.role === "reviewer" || canAdmin;
   if ((route.view === "propose" || route.view === "propose-relation" || route.view === "profile" || route.view === "proposals" || route.view === "proposal") && !canEdit) {
     return <SignInRequired pending={user === undefined} />;
   }
-  if (["route-editor", "users", "domains", "system-status", "translation-review"].includes(route.view) && !canAdmin) {
+  if (["route-editor", "users", "domains", "system-status"].includes(route.view) && !canAdmin) {
     return <AdminRequired pending={user === undefined} />;
   }
+  if (route.view === "translation-review" && !canReviewTranslations) return <ReviewerRequired pending={user === undefined} />;
   switch (route.view) {
     case "index": return <OverviewView canViewHistory={canEdit} domains={props.domains} knowledgeSpace={props.knowledgeSpace} />;
+    case "search": return <SearchView initialQuery={route.q} knowledgeSpace={props.knowledgeSpace} />;
+    case "learning-progress": return <LearningProgressView />;
     case "not-found": return <div className="notice"><h2>{locale === "en" ? "Page not found" : "Página no encontrada"}</h2><p>{locale === "en" ? "The requested route does not exist." : "La ruta solicitada no existe."}</p><a href={hrefFor({ view: "index" })}>{locale === "en" ? "Back to home" : "Volver al inicio"}</a></div>;
     case "article": return <ArticleView slug={route.slug} from={route.from} styles={styles} canEdit={canEdit} canCorrectTranslation={user?.role === "reviewer" || user?.role === "admin"} />;
     case "area": return <AreaView domain={route.domain} domains={props.domains} />;
@@ -87,11 +93,17 @@ function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
     case "users": return <><AdminTabs view="users" /><UserAdminView actingUserId={user!.id} /></>;
     case "domains": return <><AdminTabs view="domains" /><DomainAdminView onDomainsChanged={props.onDomainsChanged} /></>;
     case "system-status": return <><AdminTabs view="system-status" /><SystemStatusView /></>;
-    case "translation-review": return <><AdminTabs view="translation-review" /><TranslationReviewView /></>;
+    case "translation-review": return <>{canAdmin && <AdminTabs view="translation-review" />}<TranslationReviewView /></>;
     case "profile": return <ProfileView user={user!} onUpdated={props.onUserUpdated} onSignedOut={props.onSignedOut} />;
     case "propose": return <ProposeView kind={route.kind} slug={route.slug} actingUser={user ?? null} />;
     case "propose-relation": return <ProposeView kind={route.kind} slug={null} triple={route.triple} actingUser={user ?? null} />;
   }
+}
+
+function ReviewerRequired({ pending }: { pending: boolean }) {
+  const { locale } = useI18n(); const en = locale === "en";
+  if (pending) return <p className="loading">{en ? "Loading…" : "Cargando…"}</p>;
+  return <div className="notice"><h2>{en ? "Reviewer role required" : "Hace falta rol reviewer"}</h2><p>{en ? "Publishing reviewed translations requires a reviewer or administrator account." : "Publicar traducciones revisadas exige una cuenta reviewer o administradora."}</p></div>;
 }
 
 function SignInRequired({ pending }: { pending: boolean }) {
