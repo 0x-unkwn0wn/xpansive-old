@@ -1,222 +1,107 @@
-# Desarrollo y despliegue
+# Desarrollo, CI y despliegue
 
-Este documento describe el estado preparado del repositorio. No crea recursos de Cloudflare, servidores, secretos, DNS, certificados ni despliegues automáticos.
+Este documento describe la infraestructura versionada actual. No demuestra el estado del DNS, TLS, Cloudflare ni del host fuera del repositorio.
 
-## Requisitos
+## Arquitectura de desarrollo
 
-- Node.js 22 y npm compatible con el lockfile v3.
-- Docker Engine con Docker Compose v2.
-- PostgreSQL no es necesario en el host: el Compose de desarrollo lo publica en `127.0.0.1:5433`.
+En local, `docker-compose.yml` levanta PostgreSQL 16 en `127.0.0.1:5433`. La API se ejecuta con Node en `localhost:3001` y Vite en `localhost:5173`; Vite envía `/api` al backend. Los perfiles opcionales de traducción proporcionan LibreTranslate y Ollama.
 
-Instala siempre desde la raíz para respetar los workspaces y el lockfile único:
-
-```shell
+```bash
 npm ci
-```
-
-## Desarrollo
-
-Los valores seguros compartidos están en `.env.development`. Si una máquina necesita otros puertos o rutas, crea `.env`; está ignorado por Git y tiene precedencia sobre `.env.development`.
-
-En tres terminales:
-
-```shell
 npm run db:up
 npm run migrate
 npm run seed
+npm run dev   # terminal 1
+npm run web   # terminal 2
 ```
 
-```shell
-npm run dev
-```
-
-```shell
-npm run web
-```
-
-La interfaz queda en `http://localhost:5173`; Vite envía `/api` a `http://127.0.0.1:3001`. El backend escucha en 3001 y PostgreSQL en 5433.
-
-El frontend usa History API: las URLs públicas tienen forma `/conceptos/tcp`,
-sin `#`. Vite resuelve las rutas directas en desarrollo. En producción, Nginx
-aplica `try_files $uri $uri/ /index.html`; el `_redirects` copiado al artefacto
-ofrece el fallback equivalente si el mismo build se sirve desde Pages. Al
-arrancar, los enlaces históricos `/#/…` se convierten con `replaceState`,
-conservando sus parámetros sin añadir una entrada al historial.
-
-El seed puede repetirse y usa `phoenix-local-dev` sólo en desarrollo. Para probar otra contraseña, define `SEED_PASSWORD` en `.env`.
-
-### Traducción opcional
-
-```shell
-npm run translator:up
-npm run translate
-```
-
-`translate` vacía la cola y termina. `translate:watch` mantiene el worker del backend activo. LibreTranslate no se inicia sin el perfil `translation` y no forma parte actualmente del Compose de producción.
-
-### Parar desarrollo
-
-```shell
-npm run db:down
-```
-
-Este comando conserva los volúmenes. `docker compose down -v` borraría los datos locales y no debe usarse si se quieren conservar.
-
-## Variables de entorno
-
-El esquema es:
-
-- `.env.example`: catálogo versionado de variables, sin secretos.
-- `.env.development`: valores versionados y seguros para desarrollo.
-- `.env`: override local compatible con el sistema anterior; no versionado.
-- `.env.production`: configuración y secretos de cada instalación; no versionado.
-
-El backend carga primero las variables ya presentes en el proceso, luego `.env` y finalmente `.env.<NODE_ENV>`. Ningún fichero sobrescribe valores ya definidos. Vite lee los ficheros de la raíz, pero sólo publica en el bundle variables con prefijo `VITE_`.
-
-### Backend
-
-| Variable | Obligatoria | Descripción |
-|---|---:|---|
-| `NODE_ENV` | no | `development`, `test` o `production`. |
-| `DATABASE_URL` | no | URL completa; es la opción habitual fuera de Compose. |
-| `PGHOST`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | juntas | Campos separados usados por producción Docker. |
-| `PGPORT` | no | Puerto PostgreSQL; 5432 por defecto con `PGHOST`. |
-| `PORT` | no | Puerto HTTP; 3001 por defecto. |
-| `FRONTEND_ORIGIN` | sí en producción | Origen exacto admitido por CORS, sin ruta. |
-| `COOKIE_SECURE` | sí en producción | Debe ser `true` con `NODE_ENV=production`. |
-| `TRUST_PROXY_HOPS` | no | Proxies inversos confiables delante de Express. |
-| `CONTENT_DIR` | no | Ruta de Markdown externo. Compose la fija al volumen persistente. |
-| `LOGIN_RATE_LIMIT_WINDOW_MS` | no | Ventana del límite de login. |
-| `LOGIN_RATE_LIMIT_IDENTIFIER_MAX` | no | Fallos máximos por identidad y ventana. |
-| `LOGIN_RATE_LIMIT_IP_MAX` | no | Fallos máximos por IP y ventana. |
-| `SEED_PASSWORD` | para seed de producción | Contraseña inicial; el seed se niega a usar el valor local en producción. |
-| `TRANSLATION_URL` | no | URL de LibreTranslate. |
-| `TRANSLATION_BATCH_SIZE` | no | Trabajos por ciclo del worker. |
-| `TRANSLATION_WORKER_STOP` | no | `true` solicita detener el worker. |
-| `APP_VERSION`, `GIT_COMMIT`, `BUILD_TIME` | no | Metadatos del endpoint de estado. |
-
-### Frontend
-
-`VITE_API_BASE_URL` es una variable de build, no de runtime. Debe ser un origen sin `/api` final:
-
-- vacía: usa `/api` en el mismo origen; conserva Vite y Nginx actuales;
-- futura Pages: `https://api.xpansive.org`.
-
-No introduzcas secretos con prefijo `VITE_`: Vite los incorpora al JavaScript público.
-
-### Compose de producción
-
-| Variable | Obligatoria | Descripción |
-|---|---:|---|
-| `POSTGRES_PASSWORD` | sí | Contraseña larga y aleatoria de PostgreSQL. |
-| `PUBLIC_ORIGIN` | sí | Origen del frontend que Compose pasa como `FRONTEND_ORIGIN`. |
-| `PHOENIX_BIND_ADDRESS` | no | `127.0.0.1` por defecto. No exponer sin revisar el modelo de proxy/IP real. |
-| `PHOENIX_HTTP_PORT` | no | 18080 por defecto. |
-| `SEED_PASSWORD` | sólo seed | No se usa durante el arranque normal. |
-
-## Build y comprobaciones
-
-```shell
-npm run build
-npm run check
-```
-
-`build` compila backend y frontend. `check` comprueba contrato OpenAPI, lint, tipos y tests; necesita PostgreSQL local iniciado. El resultado estático de Vite queda en `frontend/dist` y el backend compilado en `backend/dist`.
-
-Para simular el build futuro de Pages sin desplegar:
-
-```powershell
-$env:VITE_API_BASE_URL='https://api.xpansive.org'
-npm run build --workspace frontend
-Remove-Item Env:VITE_API_BASE_URL
-```
-
-Cloudflare Pages deberá usar como directorio de salida `frontend/dist`. El comando exacto y la versión de Node deben configurarse en Cloudflare en una fase posterior.
-
-## Producción con Docker
-
-Crea `.env.production` localmente con al menos:
-
-```dotenv
-POSTGRES_PASSWORD=TODO-generar-un-secreto-largo
-PUBLIC_ORIGIN=https://xpansive.org
-PHOENIX_BIND_ADDRESS=127.0.0.1
-PHOENIX_HTTP_PORT=18080
-SEED_PASSWORD=TODO-generar-otro-secreto-largo
-```
-
-Los valores `TODO-...` son marcadores y deben reemplazarse antes de arrancar. Valida y construye:
-
-```shell
-docker compose --env-file .env.production -f compose.production.yml config --quiet
-docker compose --env-file .env.production -f compose.production.yml build
-```
-
-Arranca la aplicación completa:
-
-```shell
-docker compose --env-file .env.production -f compose.production.yml up -d --build --wait
-```
-
-El orden efectivo es PostgreSQL saludable, migraciones SQL, migración de contenido, backend saludable y Nginx. La aplicación queda publicada sólo en `127.0.0.1:18080` salvo override explícito.
-
-Comprueba:
-
-```shell
-docker compose --env-file .env.production -f compose.production.yml ps
-docker compose --env-file .env.production -f compose.production.yml logs migrate content-migrate backend
-```
-
-`compose.production.yml` incluye toda la aplicación actual: base, tareas one-shot, API y servidor web. Cuando Pages sirva el frontend, el servicio `web` seguirá siendo el proxy local previsto para la API hasta que se tome y documente una decisión sobre el origen exacto del túnel.
-
-### Datos persistentes
-
-- `postgres_data`: base de datos.
-- `content_data`: contenido Markdown.
-
-No existe todavía una política de backup/restore. **TODO**: definir destino, cifrado, retención y una prueba periódica de restauración para ambos volúmenes antes del primer despliegue real.
-
-### Seed de producción
-
-El arranque no ejecuta seed. Si una instalación nueva lo necesita, después de reemplazar `SEED_PASSWORD`:
-
-```shell
-docker compose --env-file .env.production -f compose.production.yml run --rm backend npm run seed --workspace backend
-```
-
-**TODO**: confirmar si producción debe nacer con el catálogo sembrado completo o con una provisión distinta. Esa decisión no se deduce de la infraestructura y no se automatiza aquí.
+La guía completa está en [development.md](development.md).
 
 ## CI
 
-`.github/workflows/check.yml` ejecuta dos jobs sin secretos y sin permisos de escritura:
+`.github/workflows/check.yml` se ejecuta en pushes a `master`, Pull Requests y manualmente. El job `check`, sobre `ubuntu-latest`, usa Node 22 y PostgreSQL 16 y ejecuta:
 
-- aplicación: lint, tipos, contrato, build, migraciones, garantías SQL, seed y tests;
-- infraestructura: normalización de Compose y build de las imágenes de backend y web.
+1. `npm ci`.
+2. lint y typecheck.
+3. comprobación del contrato OpenAPI generado.
+4. build de backend y frontend.
+5. migraciones y garantías del esquema.
+6. seed y tests.
 
-No publica imágenes, no modifica GitHub, no conecta por SSH y no despliega.
-Se activa con cada push, incluido `master`. Por tanto este repositorio sólo
-permite atribuir a GitHub Actions el CI; cualquier despliegue automático de
-Cloudflare conectado directamente a GitHub es un CD separado y debe comprobarse
-en Cloudflare o contra el dominio público.
+El job `infrastructure` valida `compose.production.yml` y construye las imágenes `backend` y `web`. Ninguno despliega si falla.
 
-## Integración futura con Cloudflare
+## CD actual
 
-La topología preparada es:
+El job `deploy` depende de `check` e `infrastructure`. Solo se ejecuta para `master` en un `push` o `workflow_dispatch`; las Pull Requests nunca despliegan.
 
-```text
-GitHub -> Cloudflare Pages -> https://xpansive.org
-GitHub -> futuro deploy -> Docker Compose -> API/PostgreSQL
-                                      `-> futuro Tunnel -> https://api.xpansive.org
-```
+El despliegue usa un runner GitHub Actions `self-hosted`, con timeout de 120 minutos y concurrencia exclusiva `xpansive-production-deployment` sin cancelación del despliegue en curso. En `/home/kali/phoenix-knowledge`:
 
-Pasos deliberadamente pendientes:
+1. Falla si el checkout de producción contiene cambios locales.
+2. Hace `fetch`, cambia a `master` y sincroniza exactamente con `origin/master`.
+3. exporta `GIT_COMMIT` y `BUILD_TIME` al entorno del job.
+4. exige `.env.production` y valida la configuración Compose.
+5. descarga las imágenes de `ollama` y `ollama-pull`.
+6. ejecuta `docker compose up -d --build --remove-orphans`.
+7. muestra `docker compose ps`.
 
-1. Crear el proyecto Pages y configurar `VITE_API_BASE_URL=https://api.xpansive.org`.
-2. Configurar fallback de SPA y headers de Pages; la CSP deberá permitir `connect-src https://api.xpansive.org`.
-3. Decidir si `cloudflared` corre en el host, en este Compose o en otro stack. Esa decisión fija la red confiable y debe revisarse junto con `TRUST_PROXY_HOPS` y `deploy/nginx.conf`.
-4. Crear el túnel, DNS y certificados gestionados por Cloudflare.
-5. Elegir registry, tags inmutables, estrategia de rollback y GitHub Secrets.
-6. Añadir un workflow de deploy con aprobación y concurrencia de producción.
-7. Probar en navegador login, logout y renovación/caducidad de sesión entre ambos subdominios.
+El checkout usa internamente el nombre histórico `phoenix-knowledge`; cambiarlo requiere coordinar el host y el workflow.
 
-Nada de esa lista está implementado por este cambio.
+## Infraestructura de producción
+
+`compose.production.yml` define una red interna y estos servicios:
+
+| Servicio | Responsabilidad | Arranque |
+| --- | --- | --- |
+| `database` | PostgreSQL 16 y estado relacional | healthcheck con `pg_isready` |
+| `migrate` | Aplica migraciones SQL pendientes | tras PostgreSQL sano; termina |
+| `content-migrate` | Externaliza/migra cuerpos Markdown | tras migraciones; termina |
+| `ollama` | Inferencia local para traducciones | healthcheck con `ollama list` |
+| `ollama-pull` | Descarga el modelo configurado | tras Ollama sano; termina |
+| `backend` | API Express y pipeline de traducción | tras migraciones de contenido y modelo |
+| `web` | SPA React, Nginx y proxy `/api` | tras el healthcheck HTTP del backend |
+
+Nginx publica por defecto `127.0.0.1:18080`, sirve el fallback de History API y reenvía `/api` al backend. El repositorio presupone TLS delante de Nginx y contiene configuración de cabeceras y confianza de IP para un entorno compatible con Cloudflare, pero no versiona el túnel, DNS ni certificados. No debe afirmarse que esos recursos existen solo por la configuración de Nginx.
+
+## Persistencia
+
+- `postgres_data`: esquema, usuarios, sesiones, propuestas, versiones, heads, eventos, traducciones y metadatos.
+- `content_data`: objetos Markdown externos bajo `/app/var`.
+- `ollama_models`: modelos descargados; reconstruible, aunque costoso en tiempo y red.
+
+Los dos primeros son datos primarios y deben respaldarse de forma consistente. Véase [operations.md](operations.md).
+
+## Variables y secretos
+
+`.env.production` no se versiona. Compose exige:
+
+| Variable | Uso |
+| --- | --- |
+| `POSTGRES_PASSWORD` | contraseña de PostgreSQL |
+| `PUBLIC_ORIGIN` | origen público permitido por CORS |
+
+Opcionales relevantes: `PHOENIX_BIND_ADDRESS`, `PHOENIX_HTTP_PORT`, `TRANSLATION_PROVIDER`, `OLLAMA_MODEL`, `OLLAMA_CONTEXT_TOKENS`, `OLLAMA_TIMEOUT_MS`, `ANTHROPIC_API_KEY`, `SEED_PASSWORD` y `APP_VERSION`. `GIT_COMMIT` y `BUILD_TIME` los genera el workflow. La referencia completa está en `.env.example`.
+
+No guardar `.env.production`, claves, cookies, dumps ni tokens en Git. El runner necesita acceso al repositorio, Docker/Compose y permisos para administrar el stack; su configuración y sus credenciales quedan fuera del repositorio.
+
+## Healthchecks
+
+- PostgreSQL: `pg_isready`.
+- Ollama: `ollama list`.
+- Backend: `GET /api/health`, que ejecuta una consulta real a PostgreSQL.
+- `web` no tiene healthcheck propio; Compose solo espera que el backend esté sano antes de arrancarlo.
+- `GET /api/admin/system-status` ofrece detalles y metadatos a administradores, no es una sonda pública.
+
+## Rollback
+
+No existe rollback automatizado ni imágenes versionadas en un registry. Como el job reconstruye desde el checkout y las migraciones avanzan, volver a un commit anterior puede ser incompatible con el esquema. No usar `git reset` como estrategia de rollback de datos. Antes de revertir una release se debe evaluar la compatibilidad de sus migraciones, preservar un backup y desplegar un commit correctivo o una migración compensatoria.
+
+## Backup y restore
+
+No hay automatización, destino, cifrado, retención ni pruebas periódicas de restauración implementadas. La producción no debe considerarse completamente preparada hasta resolverlo. El procedimiento manual verificable y sus límites están en [operations.md](operations.md).
+
+## Pendientes reales
+
+- Automatizar backups consistentes de `postgres_data` y `content_data`, con retención, cifrado y pruebas de restore.
+- Definir rollback compatible con migraciones y, si se adopta, imágenes inmutables/versionadas.
+- Añadir healthcheck del servicio `web` y supervisión externa.
+- Versionar o documentar operativamente el componente que termina TLS/túnel si el propietario decide incorporarlo al alcance del repositorio.

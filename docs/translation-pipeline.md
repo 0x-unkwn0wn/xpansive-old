@@ -363,21 +363,24 @@ would regenerate      148
 
 | Variable | Por defecto | Para que |
 | --- | --- | --- |
-| `TRANSLATION_PROVIDER` | `auto` | `auto`, `anthropic` o `libretranslate`. |
+| `TRANSLATION_PROVIDER` | `auto` | `auto`, `ollama`, `anthropic` o `libretranslate`. |
 | `ANTHROPIC_API_KEY` | — | Clave del proveedor con contexto. |
 | `TRANSLATION_MODEL` | `claude-opus-5` | Modelo. `claude-haiku-4-5` es la opcion barata. |
+| `OLLAMA_URL` | `http://127.0.0.1:11434` | API local de Ollama. |
+| `OLLAMA_MODEL` | `qwen3:4b-instruct` | Modelo local con contexto. |
 | `TRANSLATION_URL` | `http://127.0.0.1:5000` | LibreTranslate local. |
 | `TRANSLATION_BATCH_SIZE` | `5` | Jobs por pasada del worker. |
 | `TRANSLATION_TIMEOUT_MS` | `120000` | Tope por peticion. |
 | `TRANSLATION_MAX_ATTEMPTS` | `5` | Intentos antes de dar el job por fallido. |
 
-`auto` elige Claude si hay clave y LibreTranslate si no. Un desarrollo local sin
-secretos sigue arrancando; un despliegue con clave obtiene la calidad sin
-acordarse de una variable mas.
+`auto` intenta Ollama primero y usa Anthropic como fallback si Ollama falla y
+existe `ANTHROPIC_API_KEY`. En producción, Compose levanta Ollama y descarga el
+modelo antes de iniciar el backend. LibreTranslate se elige de forma explícita;
+no forma parte de la cadena automática.
 
 ### Sobre el proveedor
 
-**LibreTranslate se conserva** como respaldo local sin coste, pero no puede
+**LibreTranslate se conserva** como proveedor local explícito, pero no puede
 alcanzar la calidad que el pipeline persigue: su API no admite prompt, contexto,
 glosario ni salida estructurada. Con LibreTranslate el pipeline sigue
 protegiendo el codigo y validando el resultado —marcara `needs_review` mucho mas
