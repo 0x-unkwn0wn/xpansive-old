@@ -69,6 +69,31 @@ services:
     expose: ["3001"]
     networks: [internal]
 
+  seed:
+    build:
+      context: .
+      dockerfile: deploy/backend.Dockerfile
+    environment: *backend_environment
+    command:
+      - sh
+      - -c
+      - >-
+        node backend/dist/src/domain/seed/seed.js &&
+        node backend/dist/src/domain/seed/seedSecurity.js &&
+        node backend/dist/src/domain/seed/seedDatabase.js &&
+        node backend/dist/src/domain/seed/seedDevops.js &&
+        node backend/dist/src/domain/seed/seedSoftware.js &&
+        node backend/dist/src/domain/seed/seedCloud.js &&
+        node backend/dist/src/domain/seed/seedModernDomains.js &&
+        node backend/dist/src/domain/seed/seedExpansionDomains.js
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    volumes:
+      - content_data:/app/var
+    networks: [internal]
+
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
@@ -104,7 +129,7 @@ services:
     environment: *backend_environment
     command: ["node", "backend/dist/src/content/migrateContent.js"]
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
     restart: "no"
     volumes:

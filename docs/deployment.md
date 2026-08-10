@@ -54,7 +54,8 @@ El checkout usa internamente el nombre histórico `phoenix-knowledge`; cambiarlo
 | --- | --- | --- |
 | `database` | PostgreSQL 16 y estado relacional | healthcheck con `pg_isready` |
 | `migrate` | Aplica migraciones SQL pendientes | tras PostgreSQL sano; termina |
-| `content-migrate` | Externaliza/migra cuerpos Markdown | tras migraciones; termina |
+| `seed` | Añade el contenido editorial ausente sin borrar ni reescribir el existente | tras migraciones; termina |
+| `content-migrate` | Externaliza/migra cuerpos Markdown | tras el seed aditivo; termina |
 | `ollama` | Inferencia local para traducciones | healthcheck con `ollama list` |
 | `ollama-pull` | Descarga el modelo configurado | tras Ollama sano; termina |
 | `backend` | API Express y pipeline de traducción | tras migraciones de contenido y modelo |
