@@ -90,7 +90,13 @@ npm run dev   # API: http://localhost:3001
 npm run web   # web: http://localhost:5173
 ```
 
-Los valores locales seguros ya están en `.env.development`. El setup completo, las cuentas sembradas y la solución de problemas están en [Desarrollo](docs/development.md).
+Crea tu configuración local no versionada desde `.env.example`:
+
+```bash
+cp .env.example .env.development
+```
+
+Revisa sus credenciales antes de compartir la base con otros equipos. El setup completo, las cuentas sembradas y la solución de problemas están en [Desarrollo](docs/development.md).
 
 ## Quality checks
 

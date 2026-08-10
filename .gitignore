@@ -4,8 +4,8 @@ build/
 coverage/
 *.log
 .env
-.env.local
-.env.production
+.env.*
+!.env.example
 .DS_Store
 frontend/dist/
 *.tsbuildinfo

@@ -16,7 +16,13 @@ npm run migrate
 npm run seed
 ```
 
-`.env.development` contiene configuración local versionada. `.env`, ignorado por Git, puede sobrescribirla. No copies secretos a ficheros versionados.
+Prepara un fichero local, ignorado por Git, y cambia sus credenciales si la base no está aislada en tu máquina:
+
+```bash
+cp .env.example .env.development
+```
+
+`.env` también está ignorado y tiene precedencia como override. No copies secretos a ficheros versionados.
 
 Ejecuta la API y la web en terminales separadas:
 
