@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { expansionDomains } from "../src/domain/seed/expansionDomains.js";
+import { expansionSeedOrder } from "../src/domain/seed/seedExpansionDomains.js";
+import * as cs from "../src/domain/seed/csDomain.js";
+import * as database from "../src/domain/seed/dbDomain.js";
+import * as devops from "../src/domain/seed/devopsDomain.js";
+import * as software from "../src/domain/seed/softwareDomain.js";
+import * as cloud from "../src/domain/seed/cloudDomain.js";
+import { modernDomains } from "../src/domain/seed/modernDomains.js";
 
 describe("ampliación curricular", () => {
   it("aporta profundidad sin duplicar identidades", () => {
@@ -24,6 +31,25 @@ describe("ampliación curricular", () => {
       for (const route of domain.learningPaths) {
         expect(route.status).toBe("published");
         expect(route.blocks.length).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it("resuelve rutas transversales también al sembrar una base vacía", () => {
+    const available = new Set([
+      ...cs.concepts, ...database.concepts, ...devops.concepts, ...software.concepts,
+      ...cloud.concepts, ...modernDomains.flatMap((domain) => domain.concepts),
+    ].map((concept) => concept.slug));
+
+    for (const domain of expansionSeedOrder) {
+      domain.concepts.forEach((concept) => available.add(concept.slug));
+      const references = [
+        ...domain.relations.flatMap((relation) => [relation.source, relation.target]),
+        ...domain.learningPaths.flatMap((path) => path.blocks.flatMap((block) =>
+          block.concepts.map((concept) => concept.slug))),
+      ];
+      for (const slug of references) {
+        expect(available.has(slug), `${domain.domainCode} referencia antes de tiempo: ${slug}`).toBe(true);
       }
     }
   });
