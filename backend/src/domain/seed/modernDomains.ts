@@ -44,6 +44,12 @@ export const modernDomains: AreaSeedData[] = [
         { title: "Conectar servicios", intro: "Una API separa el cliente móvil del sistema que mantiene los datos compartidos.", concepts: [{ slug: "api", role: "primary" }, { slug: "http", role: "support" }] },
         { title: "Sobrevivir sin red", intro: "El almacenamiento local mantiene tareas útiles y obliga a hacer explícita la sincronización.", concepts: [{ slug: "offline-first", role: "primary" }, { slug: "mobile-app", role: "support" }] },
       ] },
+      { slug: "de-documento-web-a-experiencia", title: "De documento web a experiencia interactiva", description: "Qué ocurre desde que llega HTML hasta que una interfaz responde y sigue siendo accesible.", status: "published", blocks: [
+        { title: "Recibir una estructura", intro: "HTTP entrega un documento y HTML expresa su significado antes de que exista comportamiento de aplicación.", concepts: [{ slug: "http", role: "primary" }, { slug: "html", role: "primary" }] },
+        { title: "Construir la representación", intro: "El navegador representa el documento como DOM; CSS usa esa estructura para calcular una presentación adaptable.", concepts: [{ slug: "dom", role: "primary" }, { slug: "css", role: "primary" }, { slug: "responsive-design", role: "support" }] },
+        { title: "Reaccionar a la persona", intro: "JavaScript observa eventos y modifica el DOM. En una SPA, esa interacción también coordina navegación, estado y llamadas a servicios.", concepts: [{ slug: "javascript", role: "primary" }, { slug: "single-page-application", role: "primary" }, { slug: "api", role: "support" }] },
+        { title: "Conservar significado y acceso", intro: "Cada actualización dinámica debe mantener semántica, foco y operación por teclado; la accesibilidad es una propiedad del flujo completo.", concepts: [{ slug: "web-accessibility", role: "primary" }, { slug: "dom", role: "support" }] },
+      ] },
     ],
   },
   {
@@ -85,6 +91,12 @@ export const modernDomains: AreaSeedData[] = [
         { title: "Generar contenido", intro: "Los modelos generativos muestrean resultados y no consultan una fuente infalible.", concepts: [{ slug: "generative-ai", role: "primary" }, { slug: "neural-network", role: "support" }] },
         { title: "Evaluar utilidad y riesgo", intro: "Calidad, seguridad y adecuación necesitan pruebas ligadas al contexto real.", concepts: [{ slug: "model-evaluation", role: "primary" }, { slug: "generative-ai", role: "support" }] },
       ] },
+      { slug: "del-almacen-al-analisis", title: "Del almacén al análisis", description: "Recorrido analítico desde datos operativos hasta evidencia consultable y gobernada.", status: "published", blocks: [
+        { title: "Separar fuentes y análisis", intro: "Un pipeline extrae y transforma datos de distintas fuentes para usos analíticos con ritmos y modelos propios.", concepts: [{ slug: "data-pipeline", role: "primary" }] },
+        { title: "Integrar historia", intro: "El almacén de datos reúne fuentes bajo modelos estables y conserva contexto temporal para comparar periodos.", concepts: [{ slug: "data-warehouse", role: "primary" }, { slug: "data-pipeline", role: "support" }] },
+        { title: "Consultar de forma declarativa", intro: "SQL permite filtrar, relacionar y agregar el modelo analítico sin fijar el algoritmo físico de cada acceso.", concepts: [{ slug: "sql", role: "primary" }, { slug: "data-warehouse", role: "support" }] },
+        { title: "Convertir resultados en evidencia", intro: "El análisis relaciona una pregunta con datos, transformaciones, supuestos y límites; el pipeline permite revisar cómo se produjo cada resultado.", concepts: [{ slug: "data-analysis", role: "primary" }, { slug: "data-pipeline", role: "support" }] },
+      ] },
     ],
   },
   {
@@ -123,6 +135,12 @@ export const modernDomains: AreaSeedData[] = [
         { title: "Desacoplar con mensajes", intro: "La cola separa los ritmos y la disponibilidad de productor y consumidor.", concepts: [{ slug: "message-queue", role: "primary" }, { slug: "event-driven-architecture", role: "primary" }] },
         { title: "Tolerar duplicados", intro: "Los reintentos son inevitables; la idempotencia evita convertirlos en efectos repetidos.", concepts: [{ slug: "idempotency", role: "primary" }, { slug: "message-queue", role: "support" }] },
         { title: "Observar el flujo", intro: "Trazas, métricas y logs permiten seguir trabajo que cruza varios procesos.", concepts: [{ slug: "distributed-trace", role: "primary" }, { slug: "observability", role: "support" }] },
+      ] },
+      { slug: "servir-datos-con-baja-latencia", title: "Servir datos distribuidos con baja latencia", description: "Cachés, réplicas y particiones como decisiones conectadas de rendimiento y consistencia.", status: "published", blocks: [
+        { title: "Partir del coste de la red", intro: "Un sistema distribuido paga latencia por cada acceso remoto y debe convivir con respuestas retrasadas o ausentes.", concepts: [{ slug: "distributed-system", role: "primary" }, { slug: "tcp", role: "support" }] },
+        { title: "Acercar copias", intro: "La caché evita trabajo repetido y la replicación acerca datos o capacidad de lectura, pero ambas permiten observar copias desactualizadas.", concepts: [{ slug: "caching", role: "primary" }, { slug: "replication", role: "primary" }] },
+        { title: "Expresar la frescura prometida", intro: "El modelo de consistencia convierte la frescura y el orden observables en un contrato, en vez de dejarlos como una consecuencia accidental.", concepts: [{ slug: "consistency-model", role: "primary" }, { slug: "caching", role: "support" }] },
+        { title: "Escalar el conjunto de datos", intro: "Particionar distribuye el conjunto de datos; la elección de clave y la colocación de cachés deben evitar concentrar toda la carga en una sola parte.", concepts: [{ slug: "partitioning", role: "primary" }, { slug: "caching", role: "support" }] },
       ] },
     ],
   },

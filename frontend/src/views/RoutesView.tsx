@@ -5,6 +5,7 @@ import { ErrorNotice } from "../components/ErrorNotice.js";
 import { hrefFor } from "../router.js";
 import { useI18n } from "../i18n.js";
 import { localizeDomain } from "../domainLocalization.js";
+import { routeDifficultyLabel, routeTypeLabel } from "../routeMetadata.js";
 
 interface Props {
   domain: string;
@@ -91,7 +92,7 @@ export function RoutesView({ domain, domains, canAdmin }: Props) {
                 <div>
                   <h3>{route.title}</h3>
                   <p>{route.description}</p>
-                  <div className="route-card-meta"><span>{route.difficulty === "beginner" ? c.beginner : route.difficulty === "intermediate" ? c.intermediate : c.advanced}</span><span>{route.estimatedMinutes} min</span><span>{route.blockCount} {c.blocks}</span></div>
+                  <div className="route-card-meta"><span>{routeTypeLabel(route.type, locale)}</span><span>{routeDifficultyLabel(route.difficulty, locale)}</span><span>{route.estimatedMinutes} min</span><span>{route.blockCount} {c.blocks}</span></div>
                 </div>
                 <div className="route-card-actions">
                   <a className="button" href={hrefFor({ view: "route", domain, slug: route.slug })}>

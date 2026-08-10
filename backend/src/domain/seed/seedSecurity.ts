@@ -2,6 +2,7 @@
 import { closeDb, db } from "../../db/client.js";
 import { isEntrypoint } from "../../lib/entrypoint.js";
 import * as sec from "./secDomain.js";
+import { seedRouteMetadata } from "./routeMetadata.js";
 import { seedAuthorUsername } from "./csDomain.js";
 
 export interface SecuritySeedResult {
@@ -66,6 +67,7 @@ export async function seedSecurity(): Promise<SecuritySeedResult> {
     const missingPaths = sec.learningPaths.filter((path) => !existingSlugs.has(path.slug));
 
     for (const path of missingPaths) {
+      const metadata = seedRouteMetadata(path.slug);
       const route = await trx
         .insertInto("learning_path")
         .values({
@@ -76,6 +78,7 @@ export async function seedSecurity(): Promise<SecuritySeedResult> {
         .executeTakeFirstOrThrow();
       const routeVersion = await trx.insertInto("learning_path_version").values({
         path_id: route.id, version_num: 1, title: path.title, description: path.description,
+        difficulty: metadata.difficulty, path_type: metadata.type,
         status: path.status, created_by: author.id,
       }).returning("id").executeTakeFirstOrThrow();
       await trx.insertInto("learning_path_head").values({ path_id: route.id, current_version_id: routeVersion.id }).execute();

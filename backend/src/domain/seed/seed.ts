@@ -30,6 +30,7 @@ import { appendGraphEvent } from "../../engine/graphEvent.js";
 import { hashPassword } from "../../engine/passwords.js";
 import { isEntrypoint } from "../../lib/entrypoint.js";
 import * as cs from "./csDomain.js";
+import { seedRouteMetadata } from "./routeMetadata.js";
 
 /**
  * Contrasena inicial de las cuentas que falten al sembrar una base nueva.
@@ -448,6 +449,7 @@ export async function seed(): Promise<SeedResult> {
 
     // --- 8. Rutas de aprendizaje: bloques editoriales, sin propuestas ni versionado ---
     for (const path of cs.learningPaths) {
+      const metadata = seedRouteMetadata(path.slug);
       const route = await trx
         .insertInto("learning_path")
         .values({
@@ -458,6 +460,7 @@ export async function seed(): Promise<SeedResult> {
         .executeTakeFirstOrThrow();
       const routeVersion = await trx.insertInto("learning_path_version").values({
         path_id: route.id, version_num: 1, title: path.title, description: path.description,
+        difficulty: metadata.difficulty, path_type: metadata.type,
         status: path.status, created_by: authorId,
       }).returning("id").executeTakeFirstOrThrow();
       await trx.insertInto("learning_path_head").values({ path_id: route.id, current_version_id: routeVersion.id }).execute();

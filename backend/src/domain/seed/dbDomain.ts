@@ -98,4 +98,14 @@ export const learningPaths: SeedLearningPath[] = [
       { title: "Razonar sobre las garantías", intro: "ACID da vocabulario preciso para evaluar fallos, concurrencia y persistencia sin reducir una transacción a una simple pareja de comandos de inicio y confirmación.", concepts: [{ slug: "acid", role: "primary" }, { slug: "database-transaction", role: "primary" }] },
     ],
   },
+  {
+    slug: "persistencia-fiable-para-un-backend", title: "Persistencia fiable para un backend",
+    description: "Del contrato de una API al almacenamiento relacional, con identidad, atomicidad y accesos eficientes.", status: "published",
+    blocks: [
+      { title: "Convertir operaciones en datos", intro: "La base relacional conserva el estado más allá de cada proceso. SQL expresa las lecturas y escrituras sin confundir esas operaciones con la organización física de los datos.", concepts: [{ slug: "relational-database", role: "primary" }, { slug: "sql", role: "primary" }] },
+      { title: "Preservar identidad e integridad", intro: "Las tablas estructuran el estado y las claves primarias mantienen una identidad estable que otras operaciones pueden referenciar sin ambigüedad.", concepts: [{ slug: "database-table", role: "primary" }, { slug: "primary-key", role: "primary" }] },
+      { title: "Hacer atómica una operación", intro: "Una sola acción de negocio puede requerir varias escrituras. La transacción y sus propiedades ACID permiten tratarlas como una unidad ante concurrencia o fallo.", concepts: [{ slug: "database-transaction", role: "primary" }, { slug: "acid", role: "primary" }] },
+      { title: "Sostener el acceso", intro: "Cuando crecen los datos, los índices reducen determinados recorridos a cambio de trabajo adicional al escribir. PostgreSQL materializa estas decisiones en un motor concreto.", concepts: [{ slug: "database-index", role: "primary" }, { slug: "postgresql", role: "primary" }] },
+    ],
+  },
 ];

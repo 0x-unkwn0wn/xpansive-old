@@ -16,6 +16,7 @@ import type { Kysely } from "kysely";
 import type {
   Database,
   LearningPathDifficulty,
+  LearningPathType,
   LearningPathConceptRole,
   LearningPathStatus,
 } from "../db/schema.js";
@@ -27,6 +28,9 @@ import { READABLE_TRANSLATION_STATUSES } from "../translation/status.js";
 
 export const LEARNING_PATH_STATUSES = ["draft", "published"] as const satisfies
   readonly LearningPathStatus[];
+export const LEARNING_PATH_TYPES = [
+  "fundamentals", "main", "specialized", "cross-cutting", "practical-architectural",
+] as const satisfies readonly LearningPathType[];
 export const LEARNING_PATH_CONCEPT_ROLES = ["primary", "support"] as const satisfies
   readonly LearningPathConceptRole[];
 export const MAX_BLOCK_INTRO_WORDS = 120;
@@ -38,6 +42,7 @@ export interface LearningPathSummary {
   slug: string;
   description: string;
   difficulty: LearningPathDifficulty;
+  type: LearningPathType;
   estimatedMinutes: number;
   prerequisites: string[];
   learningOutcome: string;
@@ -87,6 +92,7 @@ export interface NewLearningPath {
   slug: string;
   description: string;
   difficulty: LearningPathDifficulty;
+  type: LearningPathType;
   estimatedMinutes: number;
   prerequisites: string[];
   learningOutcome: string;
@@ -97,6 +103,7 @@ export interface LearningPathPatch {
   title?: string;
   description?: string;
   difficulty?: LearningPathDifficulty;
+  type?: LearningPathType;
   estimatedMinutes?: number;
   prerequisites?: string[];
   learningOutcome?: string;
@@ -237,6 +244,7 @@ export async function listPublishedLearningPaths(
       "lp.slug as slug",
       "lpv.description as description",
       "lpv.difficulty as difficulty",
+      "lpv.path_type as pathType",
       "lpv.estimated_minutes as estimatedMinutes",
       "lpv.prerequisites as prerequisites",
       "lpv.learning_outcome as learningOutcome",
@@ -256,6 +264,7 @@ export async function listPublishedLearningPaths(
       "lp.slug",
       "lpv.description",
       "lpv.difficulty",
+      "lpv.path_type",
       "lpv.estimated_minutes",
       "lpv.prerequisites",
       "lpv.learning_outcome",
@@ -282,6 +291,7 @@ export async function listPublishedLearningPaths(
     slug: row.slug,
     description: translated?.description ?? row.description,
     difficulty: row.difficulty,
+    type: row.pathType,
     estimatedMinutes: row.estimatedMinutes,
     prerequisites: translated?.prerequisites ?? row.prerequisites,
     learningOutcome: translated?.learningOutcome ?? row.learningOutcome,
@@ -312,6 +322,7 @@ export async function getLearningPathBySlug(
       "lp.slug as slug",
       "lpv.description as description",
       "lpv.difficulty as difficulty",
+      "lpv.path_type as pathType",
       "lpv.estimated_minutes as estimatedMinutes",
       "lpv.prerequisites as prerequisites",
       "lpv.learning_outcome as learningOutcome",
@@ -415,6 +426,7 @@ export async function getLearningPathBySlug(
     slug: row.slug,
     description: pathTranslation?.description ?? row.description,
     difficulty: row.difficulty,
+    type: row.pathType,
     estimatedMinutes: row.estimatedMinutes,
     prerequisites: pathTranslation?.prerequisites ?? row.prerequisites,
     learningOutcome: pathTranslation?.learningOutcome ?? row.learningOutcome,
@@ -444,6 +456,7 @@ export async function createLearningPath(
     const version = await trx.insertInto("learning_path_version").values({
       path_id: path.id, version_num: 1, title: input.title,
       description: input.description, difficulty: input.difficulty,
+      path_type: input.type,
       estimated_minutes: input.estimatedMinutes, prerequisites: input.prerequisites,
       learning_outcome: input.learningOutcome, status: input.status, created_by: actor.id,
     }).returning("id").executeTakeFirstOrThrow();
@@ -474,6 +487,7 @@ export async function updateLearningPath(
     patch.title === undefined &&
     patch.description === undefined &&
     patch.difficulty === undefined &&
+    patch.type === undefined &&
     patch.estimatedMinutes === undefined &&
     patch.prerequisites === undefined &&
     patch.learningOutcome === undefined &&
@@ -487,6 +501,7 @@ export async function updateLearningPath(
     title: patch.title ?? current.title,
     description: patch.description ?? current.description,
     difficulty: patch.difficulty ?? current.difficulty,
+    type: patch.type ?? current.type,
     estimatedMinutes: patch.estimatedMinutes ?? current.estimatedMinutes,
     prerequisites: patch.prerequisites ?? current.prerequisites,
     learningOutcome: patch.learningOutcome ?? current.learningOutcome,
@@ -578,6 +593,7 @@ export async function replaceLearningPathBlocks(
   const current = await getLearningPathBySlug(db, path.slug);
   await createLearningPathVersion(db, path.id, {
     title: current.title, description: current.description, difficulty: current.difficulty,
+    type: current.type,
     estimatedMinutes: current.estimatedMinutes, prerequisites: current.prerequisites,
     learningOutcome: current.learningOutcome, status: current.status, blocks,
   }, current.createdBy.id);
@@ -589,6 +605,7 @@ export interface LearningPathVersionInput {
   title: string;
   description: string;
   difficulty: LearningPathDifficulty;
+  type: LearningPathType;
   estimatedMinutes: number;
   prerequisites: string[];
   learningOutcome: string;
@@ -613,6 +630,7 @@ export async function createLearningPathVersion(
     const version = await trx.insertInto("learning_path_version").values({
       path_id: pathId, version_num: versionNum, title: input.title,
       description: input.description, difficulty: input.difficulty,
+      path_type: input.type,
       estimated_minutes: input.estimatedMinutes, prerequisites: input.prerequisites,
       learning_outcome: input.learningOutcome, status: input.status, created_by: actorId,
     }).returning("id").executeTakeFirstOrThrow();

@@ -24,6 +24,7 @@ import type {
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import { hrefFor, navigate } from "../router.js";
 import { useI18n } from "../i18n.js";
+import type { LearningPathType } from "../routeMetadata.js";
 
 interface Props {
   domain: string;
@@ -35,6 +36,7 @@ interface FormState {
   slug: string;
   description: string;
   difficulty: "beginner" | "intermediate" | "advanced";
+  type: LearningPathType;
   estimatedMinutes: number;
   prerequisites: string;
   learningOutcome: string;
@@ -100,6 +102,7 @@ export function RouteEditorView({ domain, slug }: Props) {
     slug: "",
     description: "",
     difficulty: "beginner",
+    type: "main",
     estimatedMinutes: 60,
     prerequisites: "",
     learningOutcome: "",
@@ -136,6 +139,7 @@ export function RouteEditorView({ domain, slug }: Props) {
             slug: loadedRoute.slug,
             description: loadedRoute.description,
             difficulty: loadedRoute.difficulty,
+            type: loadedRoute.type,
             estimatedMinutes: loadedRoute.estimatedMinutes,
             prerequisites: loadedRoute.prerequisites.join("\n"),
             learningOutcome: loadedRoute.learningOutcome,
@@ -234,6 +238,7 @@ export function RouteEditorView({ domain, slug }: Props) {
           slug: form.slug,
           description: form.description,
           difficulty: form.difficulty,
+          type: form.type,
           estimatedMinutes: form.estimatedMinutes,
           prerequisites: form.prerequisites.split("\n").map((item) => item.trim()).filter(Boolean),
           learningOutcome: form.learningOutcome,
@@ -305,6 +310,16 @@ export function RouteEditorView({ domain, slug }: Props) {
           />
         </label>
         <div className="route-metadata-fields">
+          <label className="field">
+            <span className="field-label">{en ? "Editorial type" : "Tipo editorial"}</span>
+            <select value={form.type} onChange={(event) => setForm((current) => ({ ...current, type: event.target.value as LearningPathType }))}>
+              <option value="fundamentals">{en ? "Fundamentals" : "Fundamentos"}</option>
+              <option value="main">{en ? "Main" : "Principal"}</option>
+              <option value="specialized">{en ? "Specialized" : "Especializada"}</option>
+              <option value="cross-cutting">{en ? "Cross-cutting" : "Transversal"}</option>
+              <option value="practical-architectural">{en ? "Practical / architectural" : "Práctica / arquitectónica"}</option>
+            </select>
+          </label>
           <label className="field">
             <span className="field-label">{en ? "Level" : "Nivel"}</span>
             <select value={form.difficulty} onChange={(event) => setForm((current) => ({ ...current, difficulty: event.target.value as FormState["difficulty"] }))}>

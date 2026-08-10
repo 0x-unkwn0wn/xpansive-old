@@ -2045,6 +2045,8 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "draft" | "published";
                                 title: string;
+                                /** @enum {string} */
+                                type: "fundamentals" | "main" | "specialized" | "cross-cutting" | "practical-architectural";
                                 /** Format: date-time */
                                 updatedAt: string;
                             }[];
@@ -6242,6 +6244,8 @@ export interface components {
             /** @enum {string} */
             status: "draft" | "published";
             title: string;
+            /** @enum {string} */
+            type: "fundamentals" | "main" | "specialized" | "cross-cutting" | "practical-architectural";
             /** Format: date-time */
             updatedAt: string;
         };

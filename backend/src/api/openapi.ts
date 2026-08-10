@@ -143,6 +143,7 @@ const learningPathSummary = {
     slug: { type: "string" },
     description: { type: "string" },
     difficulty: { type: "string", enum: ["beginner", "intermediate", "advanced"] },
+    type: { type: "string", enum: ["fundamentals", "main", "specialized", "cross-cutting", "practical-architectural"] },
     estimatedMinutes: { type: "integer", minimum: 1 },
     prerequisites: { type: "array", items: { type: "string" } },
     learningOutcome: { type: "string" },

@@ -29,6 +29,7 @@ export async function mergePath(trx: Transaction<Database>, proposal: PathPropos
   }
   const version = await trx.insertInto("learning_path_version").values({ path_id: pathId!, version_num: versionNum,
     title: payload.title, description: payload.description, difficulty: payload.difficulty,
+    path_type: payload.type,
     estimated_minutes: payload.estimatedMinutes, prerequisites: payload.prerequisites,
     learning_outcome: payload.learningOutcome, status: payload.status, created_by: proposal.author_id })
     .returning("id").executeTakeFirstOrThrow();

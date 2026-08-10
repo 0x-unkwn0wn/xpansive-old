@@ -1,7 +1,7 @@
-import type { LearningPathDifficulty, LearningPathStatus } from "../db/schema.js";
+import type { LearningPathDifficulty, LearningPathStatus, LearningPathType } from "../db/schema.js";
 import { BadRequestError } from "../lib/errors.js";
 import { asObject, rejectUnknownKeys, requireEnum, requireSlug, requireString, requireUuid } from "../lib/parse.js";
-import { LEARNING_PATH_CONCEPT_ROLES, LEARNING_PATH_STATUSES, type ReplacementBlock } from "./learningPaths.js";
+import { LEARNING_PATH_CONCEPT_ROLES, LEARNING_PATH_STATUSES, LEARNING_PATH_TYPES, type ReplacementBlock } from "./learningPaths.js";
 
 export interface PathPayload {
   domain: string;
@@ -9,6 +9,7 @@ export interface PathPayload {
   title: string;
   description: string;
   difficulty: LearningPathDifficulty;
+  type: LearningPathType;
   estimatedMinutes: number;
   prerequisites: string[];
   learningOutcome: string;
@@ -25,7 +26,7 @@ function text(obj: Record<string, unknown>, key: string, max: number): string {
 
 export function parsePathPayload(raw: unknown): PathPayload {
   const body = asObject(raw, "payload");
-  rejectUnknownKeys(body, ["domain", "slug", "title", "description", "difficulty", "estimatedMinutes", "prerequisites", "learningOutcome", "status", "blocks"], "payload");
+  rejectUnknownKeys(body, ["domain", "slug", "title", "description", "difficulty", "type", "estimatedMinutes", "prerequisites", "learningOutcome", "status", "blocks"], "payload");
   if (!Array.isArray(body["blocks"])) throw new BadRequestError('"blocks" debe ser una lista.');
   const blocks = body["blocks"].map((rawBlock, index) => {
     const block = asObject(rawBlock, `blocks[${index}]`);
@@ -61,12 +62,17 @@ export function parsePathPayload(raw: unknown): PathPayload {
   if (!["beginner", "intermediate", "advanced"].includes(String(difficulty))) {
     throw new BadRequestError('"difficulty" no es valido.');
   }
+  const pathType = body["type"] ?? "main";
+  if (!LEARNING_PATH_TYPES.includes(pathType as LearningPathType)) {
+    throw new BadRequestError('"type" no es valido.');
+  }
   return {
     domain: requireString(body, "domain", { max: 40 }),
     slug: requireSlug(body, "slug"),
     title: requireString(body, "title", { max: 180 }),
     description: text(body, "description", 5000),
     difficulty: difficulty as LearningPathDifficulty,
+    type: pathType as LearningPathType,
     estimatedMinutes: Number(estimatedMinutes),
     prerequisites: prerequisites.map((item) => String(item).trim()),
     learningOutcome: body["learningOutcome"] === undefined ? "" : text(body, "learningOutcome", 800),

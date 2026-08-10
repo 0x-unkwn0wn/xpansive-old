@@ -21,6 +21,7 @@ import { RouteDerived } from "../components/RouteDerived.js";
 import { hrefFor } from "../router.js";
 import { useI18n } from "../i18n.js";
 import { learningStateStore, useLearningState } from "../learningStateStore.js";
+import { routeDifficultyLabel, routeTypeLabel } from "../routeMetadata.js";
 
 interface Props {
   domain: string;
@@ -29,8 +30,6 @@ interface Props {
   block?: number | undefined;
   canAdmin: boolean;
 }
-
-const DIFFICULTY = { beginner: "Inicial", intermediate: "Intermedio", advanced: "Avanzado" } as const;
 
 function duration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
@@ -199,7 +198,8 @@ export function LearningRouteView({ domain, slug, block, canAdmin }: Props) {
       <div className="article-meta">
         <span className="article-slug">/{domain}/rutas/{route.slug}</span>
         <span>{route.totalBlocks} {en ? "blocks" : "bloques"}</span>
-        <span>{en ? ({ beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" } as const)[route.difficulty] : DIFFICULTY[route.difficulty]}</span>
+        <span>{routeTypeLabel(route.type, locale)}</span>
+        <span>{routeDifficultyLabel(route.difficulty, locale)}</span>
         <span>{duration(route.estimatedMinutes)}</span>
       </div>
 

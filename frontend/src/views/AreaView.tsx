@@ -5,6 +5,7 @@ import { ErrorNotice } from "../components/ErrorNotice.js";
 import { hrefFor } from "../router.js";
 import { useI18n } from "../i18n.js";
 import { localizeDomain } from "../domainLocalization.js";
+import { routeDifficultyLabel, routeTypeLabel } from "../routeMetadata.js";
 
 interface Props { domain: string; domains: Domain[] }
 interface AreaData { routes: LearningPathSummary[]; concepts: ConceptSummary[] }
@@ -35,7 +36,7 @@ export function AreaView({ domain, domains }: Props) {
       <a className="button is-primary" href={hrefFor({ view: "routes", domain })}>{c.allPaths}</a>
     </header>
     <div className="stats area-stats"><div className="stat"><span className="stat-value">{data.routes.length}</span><span className="stat-label">{c.paths}</span></div><div className="stat"><span className="stat-value">{data.concepts.length}</span><span className="stat-label">{c.conceptsUsed}</span></div></div>
-    <section className="section"><h2 className="section-heading">{c.featured}</h2>{data.routes.length === 0 ? <p className="empty">{c.noPaths}</p> : <div className="route-cards">{data.routes.slice(0, 3).map((route) => <article className="route-card" key={route.id}><div><span className="eyebrow">{route.difficulty === "beginner" ? c.beginner : route.difficulty === "intermediate" ? c.intermediate : c.advanced} · {route.estimatedMinutes} min</span><h3>{route.title}</h3><p>{route.description}</p></div><a className="button" href={hrefFor({ view: "route", domain, slug: route.slug })}>{c.start}</a></article>)}</div>}</section>
+    <section className="section"><h2 className="section-heading">{c.featured}</h2>{data.routes.length === 0 ? <p className="empty">{c.noPaths}</p> : <div className="route-cards">{data.routes.slice(0, 3).map((route) => <article className="route-card" key={route.id}><div><span className="eyebrow">{routeTypeLabel(route.type, locale)} · {routeDifficultyLabel(route.difficulty, locale)} · {route.estimatedMinutes} min</span><h3>{route.title}</h3><p>{route.description}</p></div><a className="button" href={hrefFor({ view: "route", domain, slug: route.slug })}>{c.start}</a></article>)}</div>}</section>
     <section className="section"><div className="section-heading-row"><div><h2 className="section-heading">{c.concepts}</h2><p className="section-note">{c.conceptsNote}</p></div></div><div className="area-concepts">{data.concepts.slice(0, 18).map((concept) => <a href={hrefFor({ view: "article", slug: concept.slug })} key={concept.id}><strong>{concept.name}</strong><span>{concept.kind?.label ?? c.concept}</span></a>)}</div></section>
   </div>;
 }

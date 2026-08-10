@@ -6,6 +6,7 @@ import { isEntrypoint } from "../../lib/entrypoint.js";
 import { seedAuthorUsername } from "./csDomain.js";
 import * as databaseData from "./dbDomain.js";
 import type { SeedConcept, SeedLearningPath, SeedRelation, SeedSource } from "./csDomain.js";
+import { seedRouteMetadata } from "./routeMetadata.js";
 
 export interface AreaSeedData {
   domainCode: string;
@@ -136,8 +137,9 @@ export async function seedArea(data: AreaSeedData): Promise<AreaSeedResult> {
     let routesCreated = 0;
     for (const path of data.learningPaths) {
       if (existingPathSlugs.has(path.slug)) continue;
+      const metadata = seedRouteMetadata(path.slug);
       const route = await trx.insertInto("learning_path").values({ domain_id: domain.id, slug: path.slug }).returning("id").executeTakeFirstOrThrow();
-      const version = await trx.insertInto("learning_path_version").values({ path_id: route.id, version_num: 1, title: path.title, description: path.description, status: path.status, created_by: author.id }).returning("id").executeTakeFirstOrThrow();
+      const version = await trx.insertInto("learning_path_version").values({ path_id: route.id, version_num: 1, title: path.title, description: path.description, difficulty: metadata.difficulty, path_type: metadata.type, status: path.status, created_by: author.id }).returning("id").executeTakeFirstOrThrow();
       await trx.insertInto("learning_path_head").values({ path_id: route.id, current_version_id: version.id }).execute();
       for (const [blockIndex, block] of path.blocks.entries()) {
         const blockRow = await trx.insertInto("learning_path_block").values({ path_version_id: version.id, position: blockIndex + 1, title: block.title, intro: block.intro }).returning("id").executeTakeFirstOrThrow();

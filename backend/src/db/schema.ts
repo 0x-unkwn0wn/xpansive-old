@@ -24,6 +24,12 @@ export type UserRole = "contributor" | "reviewer" | "admin";
 
 export type LearningPathStatus = "draft" | "published";
 export type LearningPathDifficulty = "beginner" | "intermediate" | "advanced";
+export type LearningPathType =
+  | "fundamentals"
+  | "main"
+  | "specialized"
+  | "cross-cutting"
+  | "practical-architectural";
 export type LearningPathConceptRole = "primary" | "support";
 
 export type Cardinality = "one-to-one" | "one-to-many" | "many-to-many";
@@ -302,6 +308,7 @@ export interface LearningPathVersionTable {
   title: string;
   description: string;
   difficulty: Generated<LearningPathDifficulty>;
+  path_type: Generated<LearningPathType>;
   estimated_minutes: Generated<number>;
   prerequisites: Generated<string[]>;
   learning_outcome: Generated<string>;

@@ -82,6 +82,12 @@ export const expansionDomains: AreaSeedData[] = [
         { title: "Explorar por capas", intro: "BFS prioriza cercanía mediante una cola.", concepts: [{ slug: "breadth-first-search", role: "primary" }, { slug: "queue", role: "support" }] },
         { title: "Explorar por ramas", intro: "DFS profundiza y retrocede mediante una pila explícita o implícita.", concepts: [{ slug: "depth-first-search", role: "primary" }, { slug: "stack", role: "support" }] },
       ] },
+      { slug: "elegir-estructuras-por-sus-costes", title: "Elegir estructuras de datos por sus costes", description: "Comparar representaciones según las operaciones que un problema necesita sostener.", status: "published", blocks: [
+        { title: "Nombrar el coste relevante", intro: "La complejidad y Big O permiten comparar cómo crece el trabajo, pero la operación dominante del caso real decide qué merece optimizarse.", concepts: [{ slug: "computational-complexity", role: "primary" }, { slug: "big-o-notation", role: "primary" }] },
+        { title: "Comparar acceso y modificación", intro: "Arrays y listas enlazadas organizan la memoria de forma distinta; acceso por posición, inserción y recorrido no tienen el mismo coste.", concepts: [{ slug: "array", role: "primary" }, { slug: "linked-list", role: "primary" }] },
+        { title: "Elegir una disciplina de acceso", intro: "Pilas y colas restringen el orden de extracción y hacen explícito si el problema necesita retroceder o atender por llegada.", concepts: [{ slug: "stack", role: "primary" }, { slug: "queue", role: "primary" }] },
+        { title: "Resolver búsqueda y relaciones", intro: "Una tabla hash favorece acceso por clave; un árbol representa jerarquía y recorrido. La forma del dato, no su nombre, determina la elección.", concepts: [{ slug: "hash-table", role: "primary" }, { slug: "tree-data-structure", role: "primary" }, { slug: "breadth-first-search", role: "support" }, { slug: "depth-first-search", role: "support" }] },
+      ] },
     ],
   },
   {
@@ -210,6 +216,12 @@ export const expansionDomains: AreaSeedData[] = [
         { title: "Recuperar contexto", intro: "El índice vectorial aproxima vecinos y aplica filtros antes de generar.", concepts: [{ slug: "vector-database", role: "primary" }, { slug: "embedding", role: "support" }] },
         { title: "Generar con evidencia", intro: "RAG aporta documentos, pero aún exige evaluar recuperación, citas y abstención.", concepts: [{ slug: "retrieval-augmented-generation", role: "primary" }, { slug: "generative-ai", role: "support" }, { slug: "model-evaluation", role: "support" }] },
       ] },
+      { slug: "gobernar-datos-de-extremo-a-extremo", title: "Gobernar datos de extremo a extremo", description: "Calidad, linaje y privacidad desde la ingesta hasta un resultado analítico reproducible.", status: "published", blocks: [
+        { title: "Declarar el flujo", intro: "ETL convierte movimientos y transformaciones en un proceso identificable que puede repetirse, revisarse y fallar de forma visible.", concepts: [{ slug: "etl", role: "primary" }, { slug: "data-pipeline", role: "support" }] },
+        { title: "Verificar lo que entra y sale", intro: "Las reglas de calidad deben situarse en fronteras concretas y responder al uso esperado, no limitarse a comprobar que el pipeline terminó.", concepts: [{ slug: "data-quality", role: "primary" }, { slug: "etl", role: "support" }] },
+        { title: "Conservar procedencia", intro: "El linaje enlaza un resultado con fuentes y transformaciones, lo que permite investigar errores y estimar el impacto de un cambio.", concepts: [{ slug: "data-lineage", role: "primary" }, { slug: "data-analysis", role: "support" }] },
+        { title: "Limitar el dato gobernado", intro: "Gobernar también implica no acumular: minimización y retención reducen copias, exposición y obligaciones a lo largo del flujo.", concepts: [{ slug: "data-minimization", role: "primary" }, { slug: "data-retention", role: "primary" }, { slug: "privacy-by-design", role: "support" }] },
+      ] },
     ],
   },
   {
@@ -241,6 +253,12 @@ export const expansionDomains: AreaSeedData[] = [
         { title: "Examinar resultados", intro: "Sesgo y explicabilidad obligan a estudiar a quién sirve y perjudica el sistema.", concepts: [{ slug: "algorithmic-bias", role: "primary" }, { slug: "explainability", role: "primary" }, { slug: "model-evaluation", role: "support" }] },
         { title: "Respetar el ecosistema", intro: "Las dependencias tienen condiciones legales además de técnicas.", concepts: [{ slug: "open-source-license", role: "primary" }, { slug: "software-dependency", role: "support" }] },
         { title: "Medir impacto material", intro: "Rendimiento, capacidad y vida útil conectan decisiones de software con consumo físico.", concepts: [{ slug: "sustainable-software", role: "primary" }, { slug: "observability", role: "support" }] },
+      ] },
+      { slug: "software-abierto-y-sostenible", title: "Software abierto y sostenible", description: "Decisiones técnicas y de ciclo de vida para distribuir software con obligaciones claras y menor impacto material.", status: "published", blocks: [
+        { title: "Conocer lo que se incorpora", intro: "Cada dependencia trae código, mantenimiento y condiciones de distribución que forman parte del sistema entregado.", concepts: [{ slug: "software-dependency", role: "primary" }, { slug: "open-source-license", role: "primary" }] },
+        { title: "Hacer revisable la entrega", intro: "Git y el pipeline de despliegue dejan una historia de cambios y controles donde pueden comprobarse componentes, licencias y artefactos.", concepts: [{ slug: "git", role: "primary" }, { slug: "deployment-pipeline", role: "primary" }, { slug: "open-source-license", role: "support" }] },
+        { title: "Medir antes de optimizar", intro: "La sostenibilidad necesita observar utilización, transferencia y capacidad para evitar mejoras locales que desplazan el consumo a otra capa.", concepts: [{ slug: "observability", role: "primary" }, { slug: "metric", role: "support" }, { slug: "sustainable-software", role: "primary" }] },
+        { title: "Ajustar capacidad al trabajo", intro: "El autoescalado puede reducir capacidad ociosa si sus señales, límites y tiempos de estabilización responden a la demanda real.", concepts: [{ slug: "autoscaling", role: "primary" }, { slug: "sustainable-software", role: "support" }] },
       ] },
     ],
   },
