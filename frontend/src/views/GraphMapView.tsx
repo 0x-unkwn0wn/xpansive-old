@@ -390,7 +390,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
         {
           // La etiqueta bajo el cursor permanece legible incluso con mucho
           // zoom-out; su tamaño de modelo se compensa según el zoom actual.
-          selector: "node.label-hovered, node.related-label",
+          selector: "node.label-hovered, node.related-label, node.edge-endpoint-label",
           style: { label: "data(label)", "font-size": "data(hoverFontSize)" },
         },
         {
@@ -482,7 +482,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
     const interactionCopy = MAP_COPY[locale];
     const clearInspection = (): void => {
-      cy.nodes('[isCluster = "no"]').removeClass("dimmed related-label label-hovered");
+      cy.nodes('[isCluster = "no"]').removeClass("dimmed related-label label-hovered edge-endpoint-label");
       cy.edges().removeClass("dimmed highlighted relation-context");
     };
     const inspectNode = (node: NodeSingular): MapSelection => {
@@ -500,7 +500,8 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       clearInspection();
       cy.nodes('[isCluster = "no"]').addClass("dimmed"); cy.edges().addClass("dimmed");
       edge.removeClass("dimmed").addClass("highlighted relation-context");
-      edge.source().removeClass("dimmed"); edge.target().removeClass("dimmed");
+      edge.source().removeClass("dimmed").addClass("edge-endpoint-label");
+      edge.target().removeClass("dimmed").addClass("edge-endpoint-label");
       return { kind: "edge", title: edge.data("label") as string, detail: `${edge.source().data("label")} → ${edge.target().data("label")}`, color: edge.data("color") as string };
     };
 
