@@ -31,6 +31,8 @@ export type LearningPathType =
   | "cross-cutting"
   | "practical-architectural";
 export type LearningPathConceptRole = "primary" | "support";
+export type LearningPathProficiency = "awareness" | "understanding" | "application" | "mastery";
+export type LearningPathAlternativeRelationship = "substitutable" | "complementary";
 
 export type Cardinality = "one-to-one" | "one-to-many" | "many-to-many";
 
@@ -123,6 +125,18 @@ export interface UserSessionTable {
   created_at: Timestamp;
   last_seen_at: Timestamp;
   expires_at: Timestamp;
+}
+
+/** Token personal para clientes no-browser. Solo se persiste su SHA-256. */
+export interface PersonalApiTokenTable {
+  id: Generated<string>;
+  user_id: string;
+  name: string;
+  token_hash: string;
+  created_at: Generated<Timestamp>;
+  last_used_at: Timestamp | null;
+  expires_at: Timestamp | null;
+  revoked_at: Timestamp | null;
 }
 
 /**
@@ -312,6 +326,8 @@ export interface LearningPathVersionTable {
   estimated_minutes: Generated<number>;
   prerequisites: Generated<string[]>;
   learning_outcome: Generated<string>;
+  selection_priority: Generated<number>;
+  goal_codes: Generated<string[]>;
   status: LearningPathStatus | "superseded";
   created_by: string;
   created_at: Generated<Timestamp>;
@@ -321,6 +337,12 @@ export interface LearningPathHeadTable {
   path_id: string;
   current_version_id: string;
 }
+
+export interface LearningPathPrerequisiteTable { path_version_id: string; concept_id: string; required: Generated<boolean>; }
+export interface LearningPathObjectiveTable { id: Generated<string>; path_version_id: string; code: string; title: string; description: Generated<string>; position: number; }
+export interface LearningPathObjectiveConceptTable { objective_id: string; concept_id: string; }
+export interface LearningPathOutcomeTable { path_version_id: string; concept_id: string; proficiency: LearningPathProficiency; }
+export interface LearningPathAlternativeTable { path_version_id: string; alternative_path_id: string; relationship: LearningPathAlternativeRelationship; goal_codes: Generated<string[]>; rationale: Generated<string>; }
 
 export interface LearningPathBlockTable {
   id: Generated<string>;
@@ -472,6 +494,7 @@ export interface Database {
   domain: DomainTable;
   app_user: AppUserTable;
   user_session: UserSessionTable;
+  personal_api_token: PersonalApiTokenTable;
   relation_type: RelationTypeTable;
   concept_kind: ConceptKindTable;
   concept: ConceptTable;
@@ -488,6 +511,11 @@ export interface Database {
   learning_path: LearningPathTable;
   learning_path_version: LearningPathVersionTable;
   learning_path_head: LearningPathHeadTable;
+  learning_path_prerequisite: LearningPathPrerequisiteTable;
+  learning_path_objective: LearningPathObjectiveTable;
+  learning_path_objective_concept: LearningPathObjectiveConceptTable;
+  learning_path_outcome: LearningPathOutcomeTable;
+  learning_path_alternative: LearningPathAlternativeTable;
   learning_path_block: LearningPathBlockTable;
   learning_path_block_concept: LearningPathBlockConceptTable;
   learning_path_version_translation: LearningPathVersionTranslationTable;

@@ -17,6 +17,8 @@ import { systemRouter } from "./routes/system.js";
 import { LoginRateLimiter } from "./loginRateLimit.js";
 import { observeRequest } from "./observability.js";
 import { discoveryRouter } from "./routes/discovery.js";
+import { agentRouter } from "./routes/agent.js";
+import { apiTokensRouter } from "./routes/apiTokens.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -40,8 +42,8 @@ export function createApp(): express.Express {
   app.use((_req, res, next) => {
     res.header("Access-Control-Allow-Origin", config.frontendOrigin);
     res.header("Access-Control-Allow-Credentials", "true");
-    res.header("Access-Control-Allow-Headers", "Content-Type");
-    res.header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    res.header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
     res.header("Vary", "Origin");
     next();
   });
@@ -56,6 +58,8 @@ export function createApp(): express.Express {
     res.json(buildOpenApiDocument());
   });
   api.use(authRouter);
+  api.use(apiTokensRouter);
+  api.use("/v1/agent", agentRouter);
   api.use(catalogRouter);
   api.use(conceptsRouter);
   api.use(relationsRouter);
@@ -73,6 +77,16 @@ export function createApp(): express.Express {
       docs: "/api/openapi.json",
       health: "/api/health",
     });
+  });
+
+  app.get("/llms.txt", (_req, res) => {
+    res.type("text/plain").send([
+      "# Xpansive", "", "Xpansive is a structured, multilingual knowledge graph.",
+      "Spaces organize broad knowledge domains. Areas organize learning routes within spaces.",
+      "Concepts are global knowledge nodes. Relations are explicit semantic or technical edges.",
+      "Routes are ordered pedagogical sequences. Route adjacency does not imply a technical relation.", "",
+      "Prefer the structured API over scraping the frontend.", "OpenAPI: /api/openapi.json", "Agent REST API: /api/v1/agent", "MCP: available through the xpansive-mcp stdio server in this repository.",
+    ].join("\n"));
   });
 
   app.use(notFoundHandler);

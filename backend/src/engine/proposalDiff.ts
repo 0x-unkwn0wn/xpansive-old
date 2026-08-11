@@ -2,6 +2,7 @@ import type { Kysely } from "kysely";
 import type { Database, ProposalKind } from "../db/schema.js";
 import { parseCreateConceptPayload, parseEditConceptPayload } from "./conceptPayload.js";
 import { parsePathPayload } from "./pathPayload.js";
+import { loadPathPedagogy } from "./pathPedagogy.js";
 import { parseCreateRelationPayload, parseEditRelationPayload } from "./relationPayload.js";
 import type { EvidenceInput } from "./evidence.js";
 import { resolveBody } from "../content/contentStore.js";
@@ -107,14 +108,25 @@ async function routeDiff(db: Kysely<Database>, proposal: DiffProposal, changes: 
       if (row.slug) b.concepts.push(`${row.slug}${row.role === "support" ? " (apoyo)" : ""}${row.required === false ? " (opcional)" : ""}${row.context ? `: ${row.context}` : ""}`); blocks.set(row.position, b); }
     return [...blocks.entries()].map(([position, b]) => `${position}. ${b.title} — ${b.concepts.join(", ")}${b.intro ? `\n${b.intro}` : ""}`);
   };
-  const conceptIds = [...new Set(p.blocks.flatMap((b) => b.concepts.map((c) => c.conceptId)))];
+  const conceptIds = [...new Set([...p.blocks.flatMap((b) => b.concepts.map((c) => c.conceptId)), ...p.prerequisiteConcepts.map((item) => item.conceptId), ...p.outcomes.map((item) => item.conceptId), ...p.objectives.flatMap((item) => item.conceptIds)])];
   const concepts = conceptIds.length ? await db.selectFrom("concept").select(["id", "slug"]).where("id", "in", conceptIds).execute() : [];
   const slugById = new Map(concepts.map((c) => [c.id, c.slug]));
   const afterBlocks = p.blocks.map((b) => `${b.position}. ${b.title} — ${b.concepts.map((c) => `${slugById.get(c.conceptId) ?? c.conceptId}${c.role === "support" ? " (apoyo)" : ""}${c.required === false ? " (opcional)" : ""}${c.context ? `: ${c.context}` : ""}`).join(", ")}${b.intro ? `\n${b.intro}` : ""}`);
-  if (!proposal.baseVersionId) { change(changes, "title", "Titulo", null, p.title); change(changes, "description", "Descripcion", null, p.description); change(changes, "difficulty", "Nivel", null, p.difficulty); change(changes, "type", "Tipo editorial", null, p.type); change(changes, "estimatedMinutes", "Duracion estimada", null, `${p.estimatedMinutes} min`); change(changes, "prerequisites", "Requisitos", null, p.prerequisites); change(changes, "learningOutcome", "Resultado esperado", null, p.learningOutcome); change(changes, "status", "Estado", null, p.status); change(changes, "blocks", "Bloques", null, afterBlocks); return; }
+  const afterPrerequisites = p.prerequisiteConcepts.map((item) => `${slugById.get(item.conceptId) ?? item.conceptId} (${item.required ? "obligatorio" : "recomendado"})`);
+  const afterObjectives = p.objectives.map((item) => `${item.code}: ${item.title} — ${item.conceptIds.map((id) => slugById.get(id) ?? id).join(", ")}`);
+  const afterOutcomes = p.outcomes.map((item) => `${slugById.get(item.conceptId) ?? item.conceptId}: ${item.proficiency}`);
+  const afterSelection = [`prioridad ${p.selection.priority}`, `objetivos: ${p.selection.goalCodes.join(", ") || "general"}`];
+  const afterAlternatives = p.alternatives.map((item) => `${item.pathId}: ${item.relationship} [${item.goalCodes.join(", ") || "general"}] — ${item.rationale}`);
+  if (!proposal.baseVersionId) { change(changes, "title", "Titulo", null, p.title); change(changes, "description", "Descripcion", null, p.description); change(changes, "difficulty", "Nivel", null, p.difficulty); change(changes, "type", "Tipo editorial", null, p.type); change(changes, "estimatedMinutes", "Duracion estimada", null, `${p.estimatedMinutes} min`); change(changes, "prerequisites", "Requisitos", null, p.prerequisites); change(changes, "learningOutcome", "Resultado esperado", null, p.learningOutcome); change(changes, "prerequisiteConcepts", "Prerrequisitos estructurados", null, afterPrerequisites); change(changes, "objectives", "Objetivos estructurados", null, afterObjectives); change(changes, "outcomes", "Resultados por concepto", null, afterOutcomes); change(changes, "selection", "Criterios de selección", null, afterSelection); change(changes, "alternatives", "Alternativas", null, afterAlternatives); change(changes, "status", "Estado", null, p.status); change(changes, "blocks", "Bloques", null, afterBlocks); return; }
   const base = await db.selectFrom("learning_path_version").select(["title", "description", "difficulty", "path_type", "estimated_minutes", "prerequisites", "learning_outcome", "status"]).where("id", "=", proposal.baseVersionId).executeTakeFirstOrThrow();
   change(changes, "title", "Titulo", base.title, p.title); change(changes, "description", "Descripcion", base.description, p.description); change(changes, "status", "Estado", base.status, p.status);
   change(changes, "difficulty", "Nivel", base.difficulty, p.difficulty); change(changes, "type", "Tipo editorial", base.path_type, p.type); change(changes, "estimatedMinutes", "Duracion estimada", `${base.estimated_minutes} min`, `${p.estimatedMinutes} min`); change(changes, "prerequisites", "Requisitos", base.prerequisites, p.prerequisites); change(changes, "learningOutcome", "Resultado esperado", base.learning_outcome, p.learningOutcome);
+  const previous = await loadPathPedagogy(db, proposal.baseVersionId);
+  change(changes, "prerequisiteConcepts", "Prerrequisitos estructurados", previous.prerequisiteConcepts.map((item) => `${item.slug} (${item.required ? "obligatorio" : "recomendado"})`), afterPrerequisites);
+  change(changes, "objectives", "Objetivos estructurados", previous.objectives.map((item) => `${item.code}: ${item.title} — ${item.concepts.map((concept) => concept.slug).join(", ")}`), afterObjectives);
+  change(changes, "outcomes", "Resultados por concepto", previous.outcomes.map((item) => `${item.slug}: ${item.proficiency}`), afterOutcomes);
+  change(changes, "selection", "Criterios de selección", [`prioridad ${previous.selection.priority}`, `objetivos: ${previous.selection.goalCodes.join(", ") || "general"}`], afterSelection);
+  change(changes, "alternatives", "Alternativas", previous.alternatives.map((item) => `${item.slug}: ${item.relationship} [${item.goalCodes.join(", ") || "general"}] — ${item.rationale}`), afterAlternatives);
   change(changes, "blocks", "Bloques y conceptos", await describe(proposal.baseVersionId), afterBlocks);
 }
 

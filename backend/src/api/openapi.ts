@@ -160,10 +160,16 @@ const learningPathDetail = {
     { $ref: "#/components/schemas/LearningPathSummary" },
     {
       type: "object",
-      required: ["totalBlocks", "totalConcepts", "blocks"],
+      required: ["totalBlocks", "totalConcepts", "blocks", "prerequisiteConcepts", "objectives", "outcomes", "coverage", "selection", "alternatives"],
       properties: {
         totalBlocks: { type: "integer" },
         totalConcepts: { type: "integer" },
+        prerequisiteConcepts: { type: "array", items: { type: "object", required: ["id", "slug", "name", "required"], properties: { id: { type: "string", format: "uuid" }, slug: { type: "string" }, name: { type: "string" }, required: { type: "boolean" } } } },
+        objectives: { type: "array", items: { type: "object", required: ["id", "code", "title", "description", "position", "concepts"], properties: { id: { type: "string", format: "uuid" }, code: { type: "string" }, title: { type: "string" }, description: { type: "string" }, position: { type: "integer" }, concepts: { type: "array", items: { type: "object", required: ["id", "slug", "name"], properties: { id: { type: "string", format: "uuid" }, slug: { type: "string" }, name: { type: "string" } } } } } } },
+        outcomes: { type: "array", items: { type: "object", required: ["id", "slug", "name", "proficiency"], properties: { id: { type: "string", format: "uuid" }, slug: { type: "string" }, name: { type: "string" }, proficiency: { type: "string", enum: ["awareness", "understanding", "application", "mastery"] } } } },
+        coverage: { type: "object", required: ["routeConceptCount", "outcomeConceptCount", "complete"], properties: { routeConceptCount: { type: "integer" }, outcomeConceptCount: { type: "integer" }, complete: { type: "boolean" } } },
+        selection: { type: "object", required: ["priority", "goalCodes"], properties: { priority: { type: "integer", minimum: 0, maximum: 1000 }, goalCodes: { type: "array", items: { type: "string" } } } },
+        alternatives: { type: "array", items: { type: "object", required: ["pathId", "slug", "title", "relationship", "goalCodes", "rationale"], properties: { pathId: { type: "string", format: "uuid" }, slug: { type: "string" }, title: { type: "string" }, relationship: { type: "string", enum: ["substitutable", "complementary"] }, goalCodes: { type: "array", items: { type: "string" } }, rationale: { type: "string" } } } },
         blocks: {
           type: "array",
           items: {
@@ -689,7 +695,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     openapi: "3.1.0",
     info: {
       title: "Xpansive API",
-      version: "0.7.0",
+      version: "1.0.0",
       description:
         "Motor de conocimiento: conceptos con identidad estable, versionado " +
         "inmutable y flujo propuesta -> validacion -> revision -> merge.\n\n" +
@@ -754,9 +760,14 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       { name: "rutas", description: "Guia editorial de lectura sobre el grafo." },
       { name: "descubrimiento", description: "Búsqueda pública y rutas adaptativas efímeras." },
       { name: "propuestas", description: "Flujo de cambio y revision." },
+      { name: "agentes", description: "Contrato versionado y estructurado para clientes de software y agentes." },
     ],
     components: {
       securitySchemes: {
+        bearerToken: {
+          type: "http", scheme: "bearer", bearerFormat: "Xpansive personal API token",
+          description: "Token personal que representa a su propietario y conserva exactamente su RBAC.",
+        },
         session: {
           type: "apiKey",
           in: "cookie",
@@ -813,6 +824,19 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       },
     },
     paths: {
+      "/v1/agent/spaces": { get: { tags: ["agentes"], summary: "Lista espacios públicos.", responses: responses({ "200": jsonResponse("Espacios.", { type: "object" }) }) } },
+      "/v1/agent/spaces/{code}": { get: { tags: ["agentes"], summary: "Obtiene un espacio y sus áreas.", parameters: [domainParam], responses: responses({ "200": jsonResponse("Espacio.", { type: "object" }), "404": errorResponses["404"] }) } },
+      "/v1/agent/areas": { get: { tags: ["agentes"], summary: "Lista áreas públicas.", responses: responses({ "200": jsonResponse("Áreas.", { type: "object" }) }) } },
+      "/v1/agent/areas/{code}": { get: { tags: ["agentes"], summary: "Obtiene un área y sus rutas publicadas.", parameters: [domainParam], responses: responses({ "200": jsonResponse("Área.", { type: "object" }), "404": errorResponses["404"] }) } },
+      "/v1/agent/concepts/{id}": { get: { tags: ["agentes"], summary: "Obtiene un concepto publicado por UUID o slug estable.", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: responses({ "200": jsonResponse("Concepto.", { $ref: "#/components/schemas/ConceptSummary" }), "404": errorResponses["404"] }) } },
+      "/v1/agent/concepts/{id}/context": { get: { tags: ["agentes"], summary: "Contexto estructurado completo de un concepto.", description: "Separa relaciones explícitas, relaciones derivadas y posición pedagógica en rutas.", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: responses({ "200": jsonResponse("Contexto.", { type: "object" }), "404": errorResponses["404"] }) } },
+      "/v1/agent/routes/{slug}": { get: { tags: ["agentes"], summary: "Obtiene una ruta pedagógica publicada.", parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }], responses: responses({ "200": jsonResponse("Ruta.", { $ref: "#/components/schemas/LearningPathDetail" }), "404": errorResponses["404"] }) } },
+      "/v1/agent/search": { get: { tags: ["agentes"], summary: "Busca conceptos, rutas, áreas y espacios con tipo explícito.", parameters: [{ name: "q", in: "query", required: true, schema: { type: "string", minLength: 2, maxLength: 200 } }], responses: responses({ "200": jsonResponse("Resultados tipados.", { type: "object" }), "400": errorResponses["400"] }) } },
+      "/v1/agent/graph/explore": { post: { tags: ["agentes"], summary: "Explora un subgrafo público acotado.", requestBody: { required: true, content: { "application/json": { schema: { type: "object", additionalProperties: false, required: ["conceptIds"], properties: { conceptIds: { type: "array", minItems: 1, maxItems: 20, uniqueItems: true, items: { type: "string" } }, depth: { type: "integer", minimum: 0, maximum: 4 }, relationTypes: { type: "array", maxItems: 30, uniqueItems: true, items: { type: "string" } } } } } } }, responses: responses({ "200": jsonResponse("Nodos y aristas.", { type: "object" }), "400": errorResponses["400"], "404": errorResponses["404"] }) } },
+      "/v1/agent/learning-path": { post: { tags: ["agentes"], summary: "Selecciona determinísticamente una ruta aplicable.", description: "Sólo considera rutas cuyo resultado estructurado cubre el objetivo. No usa LLM ni infiere equivalencias.", requestBody: { required: true, content: { "application/json": { schema: { type: "object", additionalProperties: false, required: ["targetConceptId", "knownConceptIds"], properties: { targetConceptId: { type: "string" }, knownConceptIds: { type: "array", maxItems: 500, uniqueItems: true, items: { type: "string" } }, goal: { type: "string" } } } } } }, responses: responses({ "200": jsonResponse("Selección, candidatos y política auditable.", { type: "object" }), "400": errorResponses["400"], "404": errorResponses["404"] }) } },
+      "/routes/pedagogy/goals": { get: { tags: ["rutas"], summary: "Catálogo cerrado de objetivos de uso pedagógico.", responses: responses({ "200": jsonResponse("Objetivos disponibles.", { type: "object" }) }) } },
+      "/routes/pedagogy/suggestions": { post: { tags: ["rutas"], summary: "Calcula sugerencias pedagógicas justificadas.", description: "Usa exclusivamente relaciones explícitas, roles de ruta y resultados publicados. No persiste ni acepta sugerencias automáticamente.", security: [{ session: [] }, { bearerToken: [] }], responses: responses({ "200": jsonResponse("Sugerencias con procedencia.", { type: "object" }), "400": errorResponses["400"], "401": errorResponses["401"] }) } },
+      "/auth/api-tokens": { get: { tags: ["sesion"], summary: "Lista tokens personales sin sus secretos.", security: [{ session: [] }, { bearerToken: [] }], responses: responses({ "200": jsonResponse("Tokens.", { type: "object" }), "401": errorResponses["401"] }) }, post: { tags: ["sesion"], summary: "Crea un token personal; el secreto solo se devuelve una vez.", security: [{ session: [] }, { bearerToken: [] }], responses: responses({ "201": jsonResponse("Token creado.", { type: "object" }), "400": errorResponses["400"], "401": errorResponses["401"] }) } },
       "/search": {
         get: { tags: ["descubrimiento"], summary: "Busca conceptos publicados por texto y contexto.", parameters: [
           { name: "q", in: "query", required: true, schema: { type: "string", minLength: 2, maxLength: 200 } },

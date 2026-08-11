@@ -3641,6 +3641,17 @@ button {
   .topbar .domain-switch-eyebrow { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .topbar .domain-switch { flex-basis: 13rem; }
 }
+
+.pedagogy-editor h3 { margin: 2rem 0 0.75rem; }
+.pedagogy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; }
+.pedagogy-list, .pedagogy-objectives { list-style: none; margin: 0.75rem 0; padding: 0; display: grid; gap: 0.6rem; }
+.pedagogy-list li, .pedagogy-objectives > li, .suggestion-card { border: 1px solid var(--rule-bright); background: var(--panel); padding: 0.75rem; display: grid; gap: 0.65rem; }
+.pedagogy-list li { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.pedagogy-checks { display: flex; flex-wrap: wrap; gap: 0.65rem 1rem; margin: 0.5rem 0 1rem; }
+.pedagogy-checks label { font-family: var(--utility); font-size: 0.85rem; }
+.pedagogy-suggestions { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1.5rem 0; }
+.suggestion-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-bottom: 0.5rem; }
+.suggestion-card span { color: var(--ink-dim); font-size: 0.82rem; }
 .mobile-menu-toggle, .map-context-panel { display: none; }
 .map-controls-toggle, .map-legend-toggle { display: block; position: absolute; z-index: 10; top: 0.75rem; min-height: 2.35rem; padding: 0.45rem 0.7rem; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: color-mix(in srgb, var(--ground) 94%, transparent); color: var(--ink); font: 0.72rem var(--utility); cursor: pointer; }
 .map-controls-toggle { left: 0.75rem; }
@@ -3653,6 +3664,7 @@ input, select, textarea { max-width: 100%; }
 button, a, input, select, textarea { touch-action: manipulation; }
 
 @media (max-width: 900px) {
+  .pedagogy-list li, .suggestion-card { grid-template-columns: minmax(0, 1fr); }
   .map { position: relative; }
   .map.legend-open { grid-template-columns: minmax(0, 1fr); }
   .map-legend { display: none; position: absolute; z-index: 9; inset: 3.75rem 0.75rem auto auto; width: min(20rem, calc(100% - 1.5rem)); max-height: min(65dvh, 34rem); border: 1px solid var(--rule-bright); box-shadow: 0 8px 32px rgb(0 0 0 / 45%); }

@@ -14,6 +14,7 @@ export default defineConfig({
       "test/graphTraversal.test.ts",
       "test/graphMetrics.test.ts",
       "test/adaptivePath.test.ts",
+      "test/pathPedagogy.test.ts",
     ],
   },
 });

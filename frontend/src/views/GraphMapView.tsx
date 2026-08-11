@@ -181,8 +181,8 @@ interface MapSelection { kind: "node" | "edge"; title: string; detail: string; s
 
 function overlapGap(separation: number): number { return 10 + separation * 0.75; }
 const MAP_COPY = {
-  es: { perspective: "Perspectiva", controls: "Controles del mapa", showControls: "Mostrar controles", hideControls: "Ocultar controles", showLegend: "Mostrar leyenda", hideLegend: "Ocultar leyenda", openConcept: "Abrir concepto", selected: "Elemento seleccionado", view: "Vista", zoomOut: "Alejar", zoomIn: "Acercar", fit: "Encajar", fitTitle: "Mostrar y encajar todo el mapa", redistribute: "Redistribuir", redistributeTitle: "Recalcular la posición de los nodos", focus: "Foco", search: "Buscar concepto", searchPlaceholder: "Buscar concepto…", hops: "Saltos", clearFocus: "Quitar foco", filters: "Filtros", area: "Área", allCatalog: "Todo el catálogo", labels: "Etiquetas", smart: "Inteligentes", all: "Todas", none: "Ninguna", minimumConnections: "Conexiones mín.", distribution: "Distribución", separation: "Separación", compact: "Compacta", balanced: "Equilibrada", wide: "Amplia", loading: "Calculando disposición…", hint: "Arrastra para recorrer · rueda para acercar · pasa el cursor para ver detalles · clic para abrir", touchHint: "Arrastra para recorrer · pellizca para acercar · toca un elemento para inspeccionarlo", relationTypes: "Tipos de relación", nodes: "Nodos", nodeLegend: "El tamaño representa el grado: cuántas relaciones vigentes tocan el concepto. Borde rojo discontinuo = concepto deprecado.", concepts: "conceptos", edges: "relaciones", concept: "Concepto", noRelations: "sin relaciones visibles", relationType: "tipo de relación", relationTypesCount: "tipos de relación", identified: "identificados sobre cada línea", error: "No se pudo dibujar el mapa" },
-  en: { perspective: "Perspective", controls: "Map controls", showControls: "Show controls", hideControls: "Hide controls", showLegend: "Show legend", hideLegend: "Hide legend", openConcept: "Open concept", selected: "Selected item", view: "View", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", fitTitle: "Show and fit the entire map", redistribute: "Rearrange", redistributeTitle: "Recalculate node positions", focus: "Focus", search: "Search concept", searchPlaceholder: "Search concept…", hops: "Hops", clearFocus: "Clear focus", filters: "Filters", area: "Area", allCatalog: "Entire catalog", labels: "Labels", smart: "Smart", all: "All", none: "None", minimumConnections: "Min. connections", distribution: "Layout", separation: "Spacing", compact: "Compact", balanced: "Balanced", wide: "Wide", loading: "Calculating layout…", hint: "Drag to pan · scroll to zoom · hover for details · click to open", touchHint: "Drag to pan · pinch to zoom · tap an item to inspect it", relationTypes: "Relationship types", nodes: "Nodes", nodeLegend: "Size represents degree: the number of active relationships touching the concept. Dashed red border = deprecated concept.", concepts: "concepts", edges: "relationships", concept: "Concept", noRelations: "no visible relationships", relationType: "relationship type", relationTypesCount: "relationship types", identified: "identified on each line", error: "The map could not be drawn" },
+  es: { perspective: "Perspectiva", controls: "Controles del mapa", showControls: "Mostrar controles", hideControls: "Ocultar controles", showLegend: "Mostrar leyenda", hideLegend: "Ocultar leyenda", openConcept: "Abrir concepto", selected: "Elemento seleccionado", view: "Vista", zoomOut: "Alejar", zoomIn: "Acercar", fit: "Encajar", fitTitle: "Mostrar y encajar todo el mapa", redistribute: "Redistribuir", redistributeTitle: "Recalcular la posición de los nodos", focus: "Foco", search: "Buscar concepto", searchPlaceholder: "Buscar concepto…", hops: "Saltos", clearFocus: "Quitar foco", filters: "Filtros", area: "Área", allCatalog: "Todo el catálogo", labels: "Etiquetas", smart: "Inteligentes", all: "Todas", none: "Ninguna", minimumConnections: "Conexiones mín.", distribution: "Distribución", separation: "Separación", compact: "Compacta", balanced: "Equilibrada", wide: "Amplia", loading: "Calculando disposición…", hint: "Arrastra para recorrer · rueda para acercar · pasa el cursor para ver detalles · clic para abrir", touchHint: "Arrastra para recorrer · pellizca para acercar · gira con dos dedos para rotar 360° · toca para inspeccionar", relationTypes: "Tipos de relación", nodes: "Nodos", nodeLegend: "El tamaño representa el grado: cuántas relaciones vigentes tocan el concepto. Borde rojo discontinuo = concepto deprecado.", concepts: "conceptos", edges: "relaciones", concept: "Concepto", noRelations: "sin relaciones visibles", relationType: "tipo de relación", relationTypesCount: "tipos de relación", identified: "identificados sobre cada línea", error: "No se pudo dibujar el mapa" },
+  en: { perspective: "Perspective", controls: "Map controls", showControls: "Show controls", hideControls: "Hide controls", showLegend: "Show legend", hideLegend: "Hide legend", openConcept: "Open concept", selected: "Selected item", view: "View", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", fitTitle: "Show and fit the entire map", redistribute: "Rearrange", redistributeTitle: "Recalculate node positions", focus: "Focus", search: "Search concept", searchPlaceholder: "Search concept…", hops: "Hops", clearFocus: "Clear focus", filters: "Filters", area: "Area", allCatalog: "Entire catalog", labels: "Labels", smart: "Smart", all: "All", none: "None", minimumConnections: "Min. connections", distribution: "Layout", separation: "Spacing", compact: "Compact", balanced: "Balanced", wide: "Wide", loading: "Calculating layout…", hint: "Drag to pan · scroll to zoom · hover for details · click to open", touchHint: "Drag to pan · pinch to zoom · twist with two fingers to rotate 360° · tap to inspect", relationTypes: "Relationship types", nodes: "Nodes", nodeLegend: "Size represents degree: the number of active relationships touching the concept. Dashed red border = deprecated concept.", concepts: "concepts", edges: "relationships", concept: "Concept", noRelations: "no visible relationships", relationType: "relationship type", relationTypesCount: "relationship types", identified: "identified on each line", error: "The map could not be drawn" },
 } as const;
 
 const EN_RELATION_LABELS: Record<string, string> = {
@@ -509,7 +509,12 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       if (finePointer.matches) navigate({ view: "article", slug: node.data("slug") as string });
       else { setTooltip(null); setSelection(inspectNode(node)); }
     });
-    cy.on("tap", "edge", (event) => { if (!finePointer.matches) { setTooltip(null); setSelection(inspectEdge(event.target as EdgeSingular)); } });
+    // Un clic/tap fija la relación en el panel tanto con ratón como en táctil.
+    // El hover sigue siendo una previsualización efímera en escritorio.
+    cy.on("tap", "edge", (event) => {
+      setTooltip(null);
+      setSelection(inspectEdge(event.target as EdgeSingular));
+    });
     cy.on("tap", (event) => { if (!finePointer.matches && event.target === cy) { clearInspection(); setSelection(null); } });
 
     cy.on("mouseover", 'node[isCluster = "no"]', (event) => {
@@ -558,6 +563,41 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     cy.on("pan", () => setTooltip(null));
     cy.on("zoom", () => { updateSemanticZoom(); setTooltip(null); });
 
+    // Cytoscape ofrece pan y pinch-zoom, pero no rotación de viewport. El gesto
+    // de torsión rota las posiciones de los nodos alrededor del punto medio de
+    // los dedos. Las etiquetas siguen horizontales y el pinch nativo continúa
+    // funcionando a la vez. Se aplica el delta incremental, por lo que no hay
+    // topes: el usuario puede recorrer libremente los 360 grados.
+    let previousTouchAngle: number | null = null;
+    const touchAngle = (event: TouchEvent): number | null => event.touches.length === 2
+      ? Math.atan2(event.touches[1]!.clientY - event.touches[0]!.clientY, event.touches[1]!.clientX - event.touches[0]!.clientX)
+      : null;
+    const beginTouchRotation = (event: TouchEvent): void => { previousTouchAngle = touchAngle(event); };
+    const rotateWithTouches = (event: TouchEvent): void => {
+      const angle = touchAngle(event);
+      if (angle === null || previousTouchAngle === null) { previousTouchAngle = angle; return; }
+      let delta = angle - previousTouchAngle;
+      if (delta > Math.PI) delta -= Math.PI * 2;
+      if (delta < -Math.PI) delta += Math.PI * 2;
+      previousTouchAngle = angle;
+      if (Math.abs(delta) < 0.002) return;
+      const first = event.touches[0]!; const second = event.touches[1]!;
+      const rect = container.getBoundingClientRect();
+      const renderedCenter = { x: (first.clientX + second.clientX) / 2 - rect.left, y: (first.clientY + second.clientY) / 2 - rect.top };
+      const pan = cy.pan(); const zoom = cy.zoom();
+      const center = { x: (renderedCenter.x - pan.x) / zoom, y: (renderedCenter.y - pan.y) / zoom };
+      const cosine = Math.cos(delta); const sine = Math.sin(delta);
+      cy.batch(() => cy.nodes('[isCluster = "no"]').filter((node) => node.visible()).positions((node) => {
+        const position = node.position(); const x = position.x - center.x; const y = position.y - center.y;
+        return { x: center.x + x * cosine - y * sine, y: center.y + x * sine + y * cosine };
+      }));
+    };
+    const endTouchRotation = (event: TouchEvent): void => { previousTouchAngle = touchAngle(event); };
+    container.addEventListener("touchstart", beginTouchRotation, { passive: true });
+    container.addEventListener("touchmove", rotateWithTouches, { passive: true });
+    container.addEventListener("touchend", endTouchRotation, { passive: true });
+    container.addEventListener("touchcancel", endTouchRotation, { passive: true });
+
     // El contenedor no tiene su tamano definitivo dentro del grid cuando arranca
     // el layout, asi que hay que reencuadrar despues. Y el layout `cose` es
     // asincrono aunque no anime: reencuadrar antes de `layoutstop` ajusta a unas
@@ -582,6 +622,10 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     cyRef.current = cy;
     cy.layout(forceLayout(DEFAULT_SEPARATION)).run();
     return () => {
+      container.removeEventListener("touchstart", beginTouchRotation);
+      container.removeEventListener("touchmove", rotateWithTouches);
+      container.removeEventListener("touchend", endTouchRotation);
+      container.removeEventListener("touchcancel", endTouchRotation);
       observer.disconnect();
       cy.destroy();
       cyRef.current = null;

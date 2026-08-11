@@ -1,5 +1,8 @@
 # Xpansive
 
+Xpansive puede consumirse desde el frontend, mediante REST/OpenAPI y mediante MCP.
+Consulta [la guía para software y agentes](docs/agents.md).
+
 Xpansive permite buscar conocimiento publicado, seguir rutas editoriales y conservar localmente el estado `learning`/`understood` de sus conceptos sin abrir una cuenta. El progreso vive únicamente en el navegador; los análisis adaptativos del grafo son sugerencias complementarias y nunca sustituyen una ruta editorial.
 
 Plataforma colaborativa para construir, verificar y explorar conocimiento técnico como un grafo versionado y respaldado por evidencia.

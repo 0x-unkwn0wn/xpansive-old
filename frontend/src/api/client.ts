@@ -362,6 +362,8 @@ export const api = {
     get<{ items: LearningPathSummary[] }>(`/domains/${domain}/routes`).then((r) => r.items),
 
   route: (slug: string) => get<LearningPathDetail>(`/routes/${slug}`),
+  pedagogyGoals: () => get<{ items: Array<{ code: string; labelEs: string; labelEn: string }> }>("/routes/pedagogy/goals").then((result) => result.items),
+  pedagogySuggestions: (concepts: Array<{ conceptId: string; role: "primary" | "support"; required: boolean }>) => request<{ prerequisiteConcepts: Array<{ conceptId: string; slug: string; name: string; required: boolean; sources: string[] }>; outcomes: Array<{ conceptId: string; proficiency: "awareness" | "understanding"; source: string }>; alternativeCandidates: Array<{ pathId: string; slug: string; title: string; sharedOutcomes: number; source: string }> }>("POST", "/routes/pedagogy/suggestions", { concepts }),
 
   createRoute: (body: {
     domain: string;

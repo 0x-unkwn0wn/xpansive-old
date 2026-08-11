@@ -58,6 +58,9 @@ interface DraftBlock {
   concepts: DraftBlockConcept[];
   conceptToAdd: string;
 }
+type Proficiency = "awareness" | "understanding" | "application" | "mastery";
+interface DraftObjective { uid: string; code: string; title: string; description: string; conceptIds: string[] }
+interface DraftAlternative { pathId: string; relationship: "substitutable" | "complementary"; goalCodes: string[]; rationale: string }
 
 const MAX_INTRO_WORDS = 120;
 
@@ -112,6 +115,14 @@ export function RouteEditorView({ domain, slug }: Props) {
   const [error, setError] = useState<ApiError | null>(null);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [prerequisiteConcepts, setPrerequisiteConcepts] = useState<Array<{ conceptId: string; required: boolean }>>([]);
+  const [outcomes, setOutcomes] = useState<Array<{ conceptId: string; proficiency: Proficiency }>>([]);
+  const [objectives, setObjectives] = useState<DraftObjective[]>([]);
+  const [selection, setSelection] = useState({ priority: 100, goalCodes: [] as string[] });
+  const [alternatives, setAlternatives] = useState<DraftAlternative[]>([]);
+  const [goals, setGoals] = useState<Array<{ code: string; labelEs: string; labelEn: string }>>([]);
+  const [suggestions, setSuggestions] = useState<Awaited<ReturnType<typeof api.pedagogySuggestions>> | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,11 +139,13 @@ export function RouteEditorView({ domain, slug }: Props) {
         knowledgeSpace: items.find((item) => item.code === domain)?.knowledgeSpace.code,
       })),
       slug === null ? Promise.resolve(null) : api.route(slug),
+      api.pedagogyGoals(),
     ])
-      .then(([conceptPage, loadedRoute]) => {
+      .then(([conceptPage, loadedRoute, loadedGoals]) => {
         if (cancelled) return;
         setConcepts(conceptPage.items);
         setRoute(loadedRoute);
+        setGoals(loadedGoals);
         if (loadedRoute !== null) {
           setForm({
             title: loadedRoute.title,
@@ -159,6 +172,11 @@ export function RouteEditorView({ domain, slug }: Props) {
               conceptToAdd: "",
             })),
           );
+          setPrerequisiteConcepts(loadedRoute.prerequisiteConcepts.map((item) => ({ conceptId: item.id, required: item.required })));
+          setOutcomes(loadedRoute.outcomes.map((item) => ({ conceptId: item.id, proficiency: item.proficiency })));
+          setObjectives(loadedRoute.objectives.map((item) => ({ uid: item.id, code: item.code, title: item.title, description: item.description, conceptIds: item.concepts.map((concept) => concept.id) })));
+          setSelection(loadedRoute.selection);
+          setAlternatives(loadedRoute.alternatives.map((item) => ({ pathId: item.pathId, relationship: item.relationship, goalCodes: item.goalCodes, rationale: item.rationale })));
         } else {
           setBlocks([newBlock(1)]);
         }
@@ -205,6 +223,14 @@ export function RouteEditorView({ domain, slug }: Props) {
     });
   }
 
+  const routeConcepts = useMemo(() => [...new Set(blocks.flatMap((block) => block.concepts.map((item) => item.conceptId)))], [blocks]);
+  async function calculateSuggestions(): Promise<void> {
+    setSuggesting(true); setSaveError("");
+    try { setSuggestions(await api.pedagogySuggestions(blocks.flatMap((block) => block.concepts))); }
+    catch (cause) { setSaveError(describeError(cause)); }
+    finally { setSuggesting(false); }
+  }
+
   async function save(event: FormEvent): Promise<void> {
     event.preventDefault();
     setSaveError("");
@@ -242,6 +268,11 @@ export function RouteEditorView({ domain, slug }: Props) {
           estimatedMinutes: form.estimatedMinutes,
           prerequisites: form.prerequisites.split("\n").map((item) => item.trim()).filter(Boolean),
           learningOutcome: form.learningOutcome,
+          prerequisiteConcepts,
+          objectives: objectives.map(({ uid: _, ...item }) => item),
+          outcomes,
+          selection,
+          alternatives,
           status: form.status,
           blocks: blocks.map((block, index) => ({
           position: index + 1,
@@ -284,6 +315,29 @@ export function RouteEditorView({ domain, slug }: Props) {
           <p>{saveError}</p>
         </div>
       )}
+
+      <section className="section pedagogy-editor">
+        <div className="page-heading"><div><h2 className="section-heading">{en ? "Pedagogical design" : "Diseño pedagógico"}</h2><p className="field-hint">{en ? "Suggestions come only from explicit graph and route data. Accepting them edits this draft; it never publishes them." : "Las sugerencias proceden sólo del grafo y las rutas explícitas. Aceptarlas modifica este borrador; nunca las publica."}</p></div><button type="button" className="button" disabled={suggesting || routeConcepts.length === 0} onClick={() => void calculateSuggestions()}>{suggesting ? (en ? "Calculating…" : "Calculando…") : (en ? "Calculate suggestions" : "Calcular sugerencias")}</button></div>
+
+        <h3>{en ? "Structured prerequisites" : "Prerrequisitos estructurados"}</h3>
+        <div className="route-add-row"><select id="pedagogy-prerequisite"><option value="">{en ? "Select concept" : "Selecciona concepto"}</option>{concepts.filter((item) => !routeConcepts.includes(item.id) && !prerequisiteConcepts.some((p) => p.conceptId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" className="button" onClick={() => { const select = document.querySelector<HTMLSelectElement>("#pedagogy-prerequisite"); if (select?.value) { setPrerequisiteConcepts((current) => [...current, { conceptId: select.value, required: true }]); select.value = ""; } }}>{en ? "Add" : "Añadir"}</button></div>
+        <ul className="pedagogy-list">{prerequisiteConcepts.map((item) => <li key={item.conceptId}><strong>{byId.get(item.conceptId)?.name ?? item.conceptId}</strong><select value={item.required ? "required" : "recommended"} onChange={(event) => setPrerequisiteConcepts((current) => current.map((p) => p.conceptId === item.conceptId ? { ...p, required: event.target.value === "required" } : p))}><option value="required">{en ? "Required" : "Obligatorio"}</option><option value="recommended">{en ? "Recommended" : "Recomendado"}</option></select><button type="button" className="button is-danger" onClick={() => setPrerequisiteConcepts((current) => current.filter((p) => p.conceptId !== item.conceptId))}>{en ? "Remove" : "Quitar"}</button></li>)}</ul>
+
+        <h3>{en ? "Outcomes by concept" : "Resultados por concepto"}</h3>
+        <div className="pedagogy-grid">{routeConcepts.map((conceptId) => { const outcome = outcomes.find((item) => item.conceptId === conceptId); return <label className="field" key={conceptId}><span className="field-label">{byId.get(conceptId)?.name ?? conceptId}</span><select value={outcome?.proficiency ?? ""} onChange={(event) => setOutcomes((current) => { const rest = current.filter((item) => item.conceptId !== conceptId); return event.target.value === "" ? rest : [...rest, { conceptId, proficiency: event.target.value as Proficiency }]; })}><option value="">{en ? "Not declared" : "Sin declarar"}</option><option value="awareness">awareness</option><option value="understanding">understanding</option><option value="application">application</option><option value="mastery">mastery</option></select></label>; })}</div>
+
+        <div className="page-heading"><h3>{en ? "Learning objectives" : "Objetivos de aprendizaje"}</h3><button type="button" className="button" onClick={() => setObjectives((current) => [...current, { uid: crypto.randomUUID(), code: "", title: "", description: "", conceptIds: [] }])}>{en ? "Add objective" : "Añadir objetivo"}</button></div>
+        <ol className="pedagogy-objectives">{objectives.map((objective) => <li key={objective.uid}><div className="pedagogy-grid"><label className="field"><span className="field-label">Código</span><input value={objective.code} onChange={(event) => setObjectives((current) => current.map((item) => item.uid === objective.uid ? { ...item, code: slugify(event.target.value) } : item))} required /></label><label className="field"><span className="field-label">{en ? "Title" : "Título"}</span><input value={objective.title} onChange={(event) => setObjectives((current) => current.map((item) => item.uid === objective.uid ? { ...item, title: event.target.value } : item))} required /></label></div><label className="field"><span className="field-label">{en ? "Description" : "Descripción"}</span><textarea value={objective.description} onChange={(event) => setObjectives((current) => current.map((item) => item.uid === objective.uid ? { ...item, description: event.target.value } : item))} /></label><div className="pedagogy-checks">{routeConcepts.map((conceptId) => <label key={conceptId}><input type="checkbox" checked={objective.conceptIds.includes(conceptId)} onChange={(event) => setObjectives((current) => current.map((item) => item.uid === objective.uid ? { ...item, conceptIds: event.target.checked ? [...item.conceptIds, conceptId] : item.conceptIds.filter((id) => id !== conceptId) } : item))} /> {byId.get(conceptId)?.name}</label>)}</div><button type="button" className="button is-danger" onClick={() => setObjectives((current) => current.filter((item) => item.uid !== objective.uid))}>{en ? "Remove objective" : "Quitar objetivo"}</button></li>)}</ol>
+
+        <h3>{en ? "Selection criteria" : "Criterios de selección"}</h3>
+        <label className="field"><span className="field-label">{en ? "Editorial priority" : "Prioridad editorial"}</span><select value={selection.priority} onChange={(event) => setSelection((current) => ({ ...current, priority: Number(event.target.value) }))}><option value="25">{en ? "Preferred" : "Preferente"}</option><option value="100">{en ? "Normal" : "Normal"}</option><option value="200">{en ? "Secondary" : "Secundaria"}</option></select></label>
+        <div className="pedagogy-checks">{goals.map((goal) => <label key={goal.code}><input type="checkbox" checked={selection.goalCodes.includes(goal.code)} onChange={(event) => setSelection((current) => ({ ...current, goalCodes: event.target.checked ? [...current.goalCodes, goal.code] : current.goalCodes.filter((code) => code !== goal.code) }))} /> {en ? goal.labelEn : goal.labelEs}</label>)}</div>
+
+        {suggestions !== null && <div className="pedagogy-suggestions"><h3>{en ? "Justified suggestions" : "Sugerencias justificadas"}</h3>{suggestions.prerequisiteConcepts.map((item) => <div key={item.conceptId} className="suggestion-card"><strong>{item.name}</strong><span>{item.sources.join(" · ")}</span><button type="button" className="button" disabled={prerequisiteConcepts.some((p) => p.conceptId === item.conceptId)} onClick={() => setPrerequisiteConcepts((current) => [...current, { conceptId: item.conceptId, required: item.required }])}>{en ? "Accept" : "Aceptar"}</button></div>)}<button type="button" className="button" onClick={() => setOutcomes(suggestions.outcomes.map((item) => ({ conceptId: item.conceptId, proficiency: item.proficiency })))}>{en ? "Apply suggested outcome levels" : "Aplicar niveles sugeridos"}</button>{suggestions.alternativeCandidates.map((item) => <div key={item.pathId} className="suggestion-card"><strong>{item.title}</strong><span>{item.sharedOutcomes} {en ? "shared explicit outcomes" : "resultados explícitos compartidos"}. {en ? "This is a candidate, not inferred equivalence." : "Es candidata; no se infiere equivalencia."}</span><button type="button" className="button" disabled={alternatives.some((a) => a.pathId === item.pathId)} onClick={() => setAlternatives((current) => [...current, { pathId: item.pathId, relationship: "complementary", goalCodes: [], rationale: "" }])}>{en ? "Review as alternative" : "Revisar como alternativa"}</button></div>)}</div>}
+
+        <h3>{en ? "Declared alternatives" : "Alternativas declaradas"}</h3>
+        <ul className="pedagogy-list">{alternatives.map((item) => <li key={item.pathId}><strong>{suggestions?.alternativeCandidates.find((candidate) => candidate.pathId === item.pathId)?.title ?? route?.alternatives.find((candidate) => candidate.pathId === item.pathId)?.title ?? item.pathId}</strong><select value={item.relationship} onChange={(event) => setAlternatives((current) => current.map((alternative) => alternative.pathId === item.pathId ? { ...alternative, relationship: event.target.value as DraftAlternative["relationship"] } : alternative))}><option value="substitutable">{en ? "Substitutable" : "Sustituible"}</option><option value="complementary">{en ? "Complementary" : "Complementaria"}</option></select><textarea required placeholder={en ? "Editorial rationale" : "Justificación editorial"} value={item.rationale} onChange={(event) => setAlternatives((current) => current.map((alternative) => alternative.pathId === item.pathId ? { ...alternative, rationale: event.target.value } : alternative))} /><button type="button" className="button is-danger" onClick={() => setAlternatives((current) => current.filter((alternative) => alternative.pathId !== item.pathId))}>{en ? "Remove" : "Quitar"}</button></li>)}</ul>
+      </section>
 
       <section className="section">
         <h2 className="section-heading">{en ? "Metadata" : "Metadatos"}</h2>

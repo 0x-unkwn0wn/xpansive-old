@@ -19,12 +19,14 @@ import type {
   LearningPathType,
   LearningPathConceptRole,
   LearningPathStatus,
+  LearningPathProficiency,
 } from "../db/schema.js";
 import { BadRequestError, NotFoundError } from "../lib/errors.js";
 import { getDomainByCode } from "./domains.js";
 import type { CurrentUser } from "./users.js";
 import type { SupportedLocale } from "../translation/locale.js";
 import { READABLE_TRANSLATION_STATUSES } from "../translation/status.js";
+import { loadPathPedagogy, savePathPedagogy, type StructuredPathPedagogy } from "./pathPedagogy.js";
 
 export const LEARNING_PATH_STATUSES = ["draft", "published"] as const satisfies
   readonly LearningPathStatus[];
@@ -84,9 +86,15 @@ export interface LearningPathDetail extends LearningPathSummary {
   totalBlocks: number;
   totalConcepts: number;
   blocks: LearningPathBlock[];
+  prerequisiteConcepts: Array<{ id: string; slug: string; name: string; required: boolean }>;
+  objectives: Array<{ id: string; code: string; title: string; description: string; position: number; concepts: Array<{ id: string; slug: string; name: string }> }>;
+  outcomes: Array<{ id: string; slug: string; name: string; proficiency: LearningPathProficiency }>;
+  coverage: { routeConceptCount: number; outcomeConceptCount: number; complete: boolean };
+  selection: { priority: number; goalCodes: string[] };
+  alternatives: Array<{ pathId: string; slug: string; title: string; relationship: "substitutable" | "complementary"; goalCodes: string[]; rationale: string }>;
 }
 
-export interface NewLearningPath {
+export interface NewLearningPath extends Partial<StructuredPathPedagogy> {
   domainCode: string;
   title: string;
   slug: string;
@@ -108,6 +116,11 @@ export interface LearningPathPatch {
   prerequisites?: string[];
   learningOutcome?: string;
   status?: LearningPathStatus;
+  prerequisiteConcepts?: StructuredPathPedagogy["prerequisiteConcepts"];
+  objectives?: StructuredPathPedagogy["objectives"];
+  outcomes?: StructuredPathPedagogy["outcomes"];
+  selection?: StructuredPathPedagogy["selection"];
+  alternatives?: StructuredPathPedagogy["alternatives"];
 }
 
 export interface ReplacementBlockConcept {
@@ -418,6 +431,7 @@ export async function getLearningPathBySlug(
     intro: blockTranslationById.get(block.id)?.intro ?? block.intro,
     concepts: conceptsByBlock.get(block.id) ?? [],
   }));
+  const pedagogy = await loadPathPedagogy(db, row.versionId);
 
   return {
     id: row.id,
@@ -438,6 +452,8 @@ export async function getLearningPathBySlug(
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
     blocks,
+    ...pedagogy,
+    coverage: { routeConceptCount: new Set(conceptRows.map((item) => item.conceptId)).size, outcomeConceptCount: pedagogy.outcomes.length, complete: conceptRows.length > 0 && new Set(conceptRows.map((item) => item.conceptId)).size === pedagogy.outcomes.length },
     contentLocale: pathTranslation ? locale : "es",
     translationFallback: locale !== "es" && !pathTranslation,
   };
@@ -459,7 +475,9 @@ export async function createLearningPath(
       path_type: input.type,
       estimated_minutes: input.estimatedMinutes, prerequisites: input.prerequisites,
       learning_outcome: input.learningOutcome, status: input.status, created_by: actor.id,
+      selection_priority: input.selection?.priority ?? 100, goal_codes: input.selection?.goalCodes ?? [],
     }).returning("id").executeTakeFirstOrThrow();
+    await savePathPedagogy(trx, version.id, { prerequisiteConcepts: input.prerequisiteConcepts ?? [], objectives: input.objectives ?? [], outcomes: input.outcomes ?? [], selection: input.selection ?? { priority: 100, goalCodes: [] }, alternatives: input.alternatives ?? [] });
     await trx.insertInto("learning_path_head").values({
       path_id: path.id, current_version_id: version.id,
     }).execute();
@@ -492,6 +510,7 @@ export async function updateLearningPath(
     patch.prerequisites === undefined &&
     patch.learningOutcome === undefined &&
     patch.status === undefined
+    && patch.prerequisiteConcepts === undefined && patch.objectives === undefined && patch.outcomes === undefined
   ) {
     throw new BadRequestError("PATCH /routes/:id necesita al menos un campo editable.");
   }
@@ -506,6 +525,11 @@ export async function updateLearningPath(
     prerequisites: patch.prerequisites ?? current.prerequisites,
     learningOutcome: patch.learningOutcome ?? current.learningOutcome,
     status: patch.status ?? current.status,
+    prerequisiteConcepts: patch.prerequisiteConcepts ?? current.prerequisiteConcepts.map((item) => ({ conceptId: item.id, required: item.required })),
+    objectives: patch.objectives ?? current.objectives.map((item) => ({ code: item.code, title: item.title, description: item.description, conceptIds: item.concepts.map((concept) => concept.id) })),
+    outcomes: patch.outcomes ?? current.outcomes.map((item) => ({ conceptId: item.id, proficiency: item.proficiency })),
+    selection: patch.selection ?? current.selection,
+    alternatives: patch.alternatives ?? current.alternatives.map((item) => ({ pathId: item.pathId, relationship: item.relationship, goalCodes: item.goalCodes, rationale: item.rationale })),
     blocks: current.blocks.map((block) => ({
       position: block.position, title: block.title, intro: block.intro,
       concepts: block.concepts.map((item) => ({ conceptId: item.concept.id, role: item.role,
@@ -596,12 +620,17 @@ export async function replaceLearningPathBlocks(
     type: current.type,
     estimatedMinutes: current.estimatedMinutes, prerequisites: current.prerequisites,
     learningOutcome: current.learningOutcome, status: current.status, blocks,
+    prerequisiteConcepts: current.prerequisiteConcepts.map((item) => ({ conceptId: item.id, required: item.required })),
+    objectives: current.objectives.map((item) => ({ code: item.code, title: item.title, description: item.description, conceptIds: item.concepts.map((concept) => concept.id) })),
+    outcomes: current.outcomes.map((item) => ({ conceptId: item.id, proficiency: item.proficiency })),
+    selection: current.selection,
+    alternatives: current.alternatives.map((item) => ({ pathId: item.pathId, relationship: item.relationship, goalCodes: item.goalCodes, rationale: item.rationale })),
   }, current.createdBy.id);
 
   return getLearningPathBySlug(db, path.slug);
 }
 
-export interface LearningPathVersionInput {
+export interface LearningPathVersionInput extends Partial<StructuredPathPedagogy> {
   title: string;
   description: string;
   difficulty: LearningPathDifficulty;
@@ -633,7 +662,11 @@ export async function createLearningPathVersion(
       path_type: input.type,
       estimated_minutes: input.estimatedMinutes, prerequisites: input.prerequisites,
       learning_outcome: input.learningOutcome, status: input.status, created_by: actorId,
+      selection_priority: input.selection?.priority ?? 100, goal_codes: input.selection?.goalCodes ?? [],
     }).returning("id").executeTakeFirstOrThrow();
+    await savePathPedagogy(trx, version.id, {
+      prerequisiteConcepts: input.prerequisiteConcepts ?? [], objectives: input.objectives ?? [], outcomes: input.outcomes ?? [], selection: input.selection ?? { priority: 100, goalCodes: [] }, alternatives: input.alternatives ?? [],
+    });
     for (const block of input.blocks) {
       const inserted = await trx.insertInto("learning_path_block").values({
         path_version_id: version.id, position: block.position, title: block.title, intro: block.intro,

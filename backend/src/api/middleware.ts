@@ -3,6 +3,8 @@
  */
 import type { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from "express";
 import { resolveSession } from "../engine/sessions.js";
+import { resolvePersonalApiToken } from "../engine/apiTokens.js";
+import { db } from "../db/client.js";
 import type { CurrentUser } from "../engine/users.js";
 import {
   AppError,
@@ -37,6 +39,16 @@ declare global {
  * haber tenido cuenta.
  */
 export const resolveCurrentUser: RequestHandler = (req, res, next) => {
+  const authorization = req.header("authorization");
+  if (authorization !== undefined) {
+    const match = /^Bearer ([^\s]+)$/.exec(authorization);
+    if (match === null) { next(new UnauthorizedError("La cabecera Authorization debe usar Bearer.")); return; }
+    resolvePersonalApiToken(db, match[1]!).then((user) => {
+      if (user === undefined) { next(new UnauthorizedError("El token no es valido, ha expirado o fue revocado.")); return; }
+      req.currentUser = user; next();
+    }).catch(next);
+    return;
+  }
   const token = readSessionCookie(req);
   if (token === null) {
     next();

@@ -3,6 +3,7 @@ import type { Database } from "../db/schema.js";
 import { ConflictError } from "../lib/errors.js";
 import { parsePathPayload } from "./pathPayload.js";
 import { enqueueTranslation } from "../translation/jobs.js";
+import { savePathPedagogy } from "./pathPedagogy.js";
 
 export interface PathProposalForMerge {
   kind: "create_path" | "edit_path";
@@ -31,8 +32,9 @@ export async function mergePath(trx: Transaction<Database>, proposal: PathPropos
     title: payload.title, description: payload.description, difficulty: payload.difficulty,
     path_type: payload.type,
     estimated_minutes: payload.estimatedMinutes, prerequisites: payload.prerequisites,
-    learning_outcome: payload.learningOutcome, status: payload.status, created_by: proposal.author_id })
+    learning_outcome: payload.learningOutcome, selection_priority: payload.selection.priority, goal_codes: payload.selection.goalCodes, status: payload.status, created_by: proposal.author_id })
     .returning("id").executeTakeFirstOrThrow();
+  await savePathPedagogy(trx, version.id, payload);
   for (const block of payload.blocks) {
     const savedBlock = await trx.insertInto("learning_path_block").values({ path_version_id: version.id,
       position: block.position, title: block.title, intro: block.intro }).returning("id").executeTakeFirstOrThrow();
