@@ -103,12 +103,10 @@ catalogRouter.get(
         )`.as("lastUpdatedAt"),
       ])
       .$if(spaceCode !== undefined, (qb) => qb.where("ks.code", "=", spaceCode!))
-      // `cs` queda como identidad de compatibilidad del seed original. Tras
-      // redistribuir sus rutas no representa un área editorial navegable.
-      .where((eb) => eb.or([
-        eb("d.code", "!=", "cs"),
-        eb.exists(eb.selectFrom("learning_path as visible_lp").select("visible_lp.id").whereRef("visible_lp.domain_id", "=", "d.id")),
-      ]))
+      // `cs` es únicamente identidad histórica de compatibilidad. Incluso si
+      // conserva rutas antiguas o borradores residuales, nunca vuelve a ser un
+      // área editorial navegable.
+      .where("d.code", "!=", "cs")
       .orderBy("d.code", "asc")
       .execute();
     res.json({ items: items.map(({ knowledgeSpaceCode, knowledgeSpaceName, ...item }) => ({

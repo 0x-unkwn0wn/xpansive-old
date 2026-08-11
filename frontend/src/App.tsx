@@ -4,7 +4,7 @@ import type { Domain, KnowledgeSpace, RelationType, User } from "./api/types.js"
 import { AppContent } from "./components/AppContent.js";
 import { AppHeader } from "./components/AppHeader.js";
 import { buildRelationStyles } from "./relationStyle.js";
-import { DEFAULT_DOMAIN, useRoute, type Route } from "./router.js";
+import { DEFAULT_DOMAIN, navigate, useRoute, type Route } from "./router.js";
 
 const LAST_DOMAIN_KEY = "phoenix.last-domain";
 const LAST_SPACE_KEY = "xpansive.knowledge-space";
@@ -41,6 +41,17 @@ export function App() {
     setRoutesDomain(fromUrl);
     window.localStorage.setItem(LAST_DOMAIN_KEY, fromUrl);
   }, [route]);
+
+  // El almacenamiento local y URLs antiguas pueden conservar `cs`, que ya no
+  // es un área navegable. Cuando llega el catálogo real, se sustituye por la
+  // primera área válida en vez de fabricar una opción huérfana en el selector.
+  useEffect(() => {
+    if (domains.length === 0 || domains.some((item) => item.code === routesDomain)) return;
+    const fallback = domains[0]!.code;
+    setRoutesDomain(fallback);
+    window.localStorage.setItem(LAST_DOMAIN_KEY, fallback);
+    if (route.view === "routes") navigate({ view: "routes", domain: fallback });
+  }, [domains, route, routesDomain]);
 
   const loadDomains = useCallback(() => {
     api.domains(knowledgeSpace).then(setDomains).catch(() => setDomains([]));
