@@ -15,6 +15,7 @@ describe("recursos públicos para clientes no visuales", () => {
     expect(nginx).toContain("location = /llms.txt");
     expect(nginx).toContain("location = /robots.txt");
     expect(nginx).toContain("location /api/");
+    expect(nginx).toContain("location = /mcp");
     expect(nginx.indexOf("location = /llms.txt")).toBeLessThan(nginx.lastIndexOf("try_files $uri $uri/ /index.html"));
   });
 });

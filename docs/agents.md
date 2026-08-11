@@ -23,12 +23,12 @@ Consulta `GET /api/relation-types` para el vocabulario semántico vivo y su sign
 ## Ejemplos REST
 
 ```sh
-curl 'https://xpansive.org/api/v1/agent/search?q=DNS&locale=es'
-curl 'https://xpansive.org/api/v1/agent/concepts/dns/context?locale=es'
-curl -X POST 'https://xpansive.org/api/v1/agent/graph/explore?locale=es' \
+curl 'https://api.xpansive.org/api/v1/agent/search?q=DNS&locale=es'
+curl 'https://api.xpansive.org/api/v1/agent/concepts/dns/context?locale=es'
+curl -X POST 'https://api.xpansive.org/api/v1/agent/graph/explore?locale=es' \
   -H 'Content-Type: application/json' \
   -d '{"conceptIds":["dns"],"depth":2}'
-curl 'https://xpansive.org/api/v1/agent/routes/fundamentos-redes?locale=es'
+curl 'https://api.xpansive.org/api/v1/agent/routes/fundamentos-redes?locale=es'
 ```
 
 Los endpoints públicos devuelven exclusivamente estado publicado. Se puede solicitar
@@ -41,7 +41,7 @@ Una sesión web autenticada puede crear un token personal con
 solo guarda SHA-256. Los tokens pueden listarse y revocarse y pueden expirar.
 
 ```sh
-curl -X POST 'https://xpansive.org/api/proposals' \
+curl -X POST 'https://api.xpansive.org/api/proposals' \
   -H 'Authorization: Bearer xp_pat_REDACTED' \
   -H 'Content-Type: application/json' \
   -d '{"kind":"edit_concept","targetSlug":"dns","payload":{"locale":"es","summary":"..."}}'
@@ -53,6 +53,20 @@ incluida la prohibición de autorrevisión.
 
 ## MCP
 
+El endpoint remoto público usa MCP Streamable HTTP:
+
+```text
+https://api.xpansive.org/mcp
+```
+
+Las tools de lectura funcionan sin credenciales. Para `xpansive.create_proposal`,
+el cliente debe enviar `Authorization: Bearer xp_pat_...`; se aplican el mismo
+workflow, RBAC y auditoría que en REST. El transporte es stateless y responde en
+JSON, por lo que funciona detrás de Cloudflare y con varias réplicas sin compartir
+sesiones en memoria.
+
+El modo local `stdio` sigue disponible. Ejecuta `npm run mcp --workspace backend` con:
+
 Ejecuta `npm run mcp --workspace backend` con:
 
 - `XPANSIVE_API_URL` (por defecto `http://localhost:3000/api`).
@@ -62,9 +76,8 @@ Tools: `xpansive.search`, `xpansive.get_space`, `xpansive.get_area`,
 `xpansive.get_concept`, `xpansive.get_concept_context`, `xpansive.get_route`,
 `xpansive.explore_graph` y `xpansive.create_proposal`.
 
-Este MCP es exclusivamente local por `stdio`: no existe una ruta HTTP `/mcp` ni
-un servicio SSE/Streamable HTTP publicado. Las URLs REST públicas y los pasos de
-Cloudflare están inventariados en [external-agent-access.md](external-agent-access.md).
+Las URLs REST/MCP públicas y los pasos de Cloudflare están inventariados en
+[external-agent-access.md](external-agent-access.md).
 
 ## Metadatos pedagógicos estructurados
 

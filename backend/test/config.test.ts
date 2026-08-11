@@ -27,6 +27,8 @@ describe("configuracion", () => {
       .toThrow(/LOGIN_RATE_LIMIT_IP_MAX/);
     expect(() => parseConfig({ AGENT_RATE_LIMIT_MAX: "0" }))
       .toThrow(/AGENT_RATE_LIMIT_MAX/);
+    expect(() => parseConfig({ MCP_ALLOWED_HOSTS: "," }))
+      .toThrow(/MCP_ALLOWED_HOSTS/);
   });
 
   it("acepta credenciales PostgreSQL separadas sin interpolarlas en una URL", () => {

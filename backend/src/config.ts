@@ -135,6 +135,13 @@ function boolean(env: NodeJS.ProcessEnv, name: string, fallback: boolean): boole
   throw new Error(`${name} debe ser "true" o "false".`);
 }
 
+function list(env: NodeJS.ProcessEnv, name: string, fallback: string[]): string[] {
+  const raw = env[name];
+  const values = raw === undefined || raw === "" ? fallback : raw.split(",").map((item) => item.trim()).filter(Boolean);
+  if (values.length === 0) throw new Error(`${name} debe contener al menos un valor.`);
+  return [...new Set(values)];
+}
+
 /**
  * Construye y valida la configuracion en un unico sitio. Se exporta para poder
  * comprobar entradas invalidas sin mutar el entorno global del proceso.
@@ -186,6 +193,11 @@ export function parseConfig(env: NodeJS.ProcessEnv) {
     agentRateLimit: {
       windowMs: positiveInteger(env, "AGENT_RATE_LIMIT_WINDOW_MS", 60 * 1000),
       maxRequests: positiveInteger(env, "AGENT_RATE_LIMIT_MAX", 300),
+    },
+    mcp: {
+      apiBaseUrl: url(env, "MCP_API_BASE_URL", `http://127.0.0.1:${port}/api`).replace(/\/$/, ""),
+      allowedHosts: list(env, "MCP_ALLOWED_HOSTS", nodeEnv === "production" ? ["api.xpansive.org", "xpansive.org"] : ["127.0.0.1", "localhost"]),
+      allowedOrigins: list(env, "MCP_ALLOWED_ORIGINS", [origin(env, "FRONTEND_ORIGIN", "http://localhost:5173")]),
     },
   } as const;
 }

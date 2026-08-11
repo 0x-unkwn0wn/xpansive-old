@@ -20,6 +20,7 @@ import { discoveryRouter } from "./routes/discovery.js";
 import { agentRouter } from "./routes/agent.js";
 import { apiTokensRouter } from "./routes/apiTokens.js";
 import { agentRateLimit } from "./agentRateLimit.js";
+import { mcpRouter } from "./routes/mcp.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -57,6 +58,8 @@ export function createApp(): express.Express {
 
   app.use(resolveCurrentUser);
 
+  app.use("/mcp", mcpRouter);
+
   const api = express.Router();
   api.get("/openapi.json", (_req, res) => {
     res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
@@ -66,7 +69,7 @@ export function createApp(): express.Express {
   api.use(apiTokensRouter);
   api.get("/", (_req, res) => {
     res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
-    res.json({ name: "Xpansive API", version: "v1", openapi: "/api/openapi.json", llms: "/llms.txt", agentApi: "/api/v1/agent" });
+    res.json({ name: "Xpansive API", version: "v1", openapi: "/api/openapi.json", llms: "/llms.txt", agentApi: "/api/v1/agent", mcp: "/mcp" });
   });
   api.use("/v1/agent", agentRateLimit(config.agentRateLimit), agentRouter);
   api.use(catalogRouter);
@@ -86,6 +89,7 @@ export function createApp(): express.Express {
       name: "Xpansive API",
       docs: "/api/openapi.json",
       health: "/api/health",
+      mcp: "/mcp",
     });
   });
 
@@ -96,7 +100,7 @@ export function createApp(): express.Express {
       "Spaces organize broad knowledge domains. Areas organize learning routes within spaces.",
       "Concepts are global knowledge nodes. Relations are explicit semantic or technical edges.",
       "Routes are ordered pedagogical sequences. Route adjacency does not imply a technical relation.", "",
-      "Prefer the structured API over scraping the frontend.", "OpenAPI: /api/openapi.json", "Agent REST API: /api/v1/agent", "MCP: available through the xpansive-mcp stdio server in this repository.",
+      "Prefer the structured API over scraping the frontend.", "OpenAPI: /api/openapi.json", "Agent REST API: /api/v1/agent", "Remote MCP (Streamable HTTP): /mcp", "Local MCP: xpansive-mcp stdio server in this repository.",
     ].join("\n"));
   });
 

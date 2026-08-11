@@ -8,6 +8,7 @@ export default defineConfig({
       "test/loginRateLimit.test.ts",
       "test/agentRateLimit.test.ts",
       "test/publicDiscovery.test.ts",
+      "test/mcpHttp.test.ts",
       "test/observability.test.ts",
       "test/translation.test.ts",
       // El analisis del grafo opera sobre un snapshot en memoria, asi que sus

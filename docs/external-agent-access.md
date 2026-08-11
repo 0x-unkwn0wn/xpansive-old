@@ -1,61 +1,61 @@
 # Acceso externo para agentes
 
-## Arquitectura canónica
+## Arquitectura pública
 
-La arquitectura soportada es un único origen público:
+El frontend y las interfaces estructuradas se publican en hosts separados:
 
 ```text
-Internet -> Cloudflare -> Tunnel -> 127.0.0.1:18080 (Nginx)
-                                      |- SPA y archivos públicos
-                                      `- /api y /api/* -> backend:3001
+Internet -> Cloudflare Pages -> xpansive.org (SPA, llms.txt, robots.txt)
+         `-> Cloudflare Tunnel -> api.xpansive.org -> 127.0.0.1:18080 (Nginx)
+                                                     |- /api/* -> backend:3001
+                                                     `- /mcp -> backend:3001
 ```
 
-El puerto de Express no se publica. Nginx decide antes del fallback SPA qué
-peticiones son archivos públicos o API. `www.xpansive.org` redirige con 308 a
-`https://xpansive.org$request_uri`, conservando ruta y query.
+El puerto de Express no se publica. `www.xpansive.org` redirige al apex
+conservando ruta y query. La API y MCP no dependen del fallback de Pages.
 
 ## URLs públicas
 
 - `https://xpansive.org/llms.txt`
 - `https://xpansive.org/robots.txt`
-- `https://xpansive.org/api`
-- `https://xpansive.org/api/openapi.json`
-- `https://xpansive.org/api/v1/agent`
-- `https://xpansive.org/api/v1/agent/spaces`
-- `https://xpansive.org/api/v1/agent/spaces/:code`
-- `https://xpansive.org/api/v1/agent/areas`
-- `https://xpansive.org/api/v1/agent/areas/:code`
-- `https://xpansive.org/api/v1/agent/concepts/:id`
-- `https://xpansive.org/api/v1/agent/concepts/:id/context`
-- `https://xpansive.org/api/v1/agent/concepts/:id/relations`
-- `https://xpansive.org/api/v1/agent/concepts/:id/routes`
-- `https://xpansive.org/api/v1/agent/routes?area=:code`
-- `https://xpansive.org/api/v1/agent/routes/:slug`
-- `https://xpansive.org/api/v1/agent/search?q=:query`
-- `POST https://xpansive.org/api/v1/agent/graph/explore`
-- `POST https://xpansive.org/api/v1/agent/learning-path`
+- `https://api.xpansive.org/api`
+- `https://api.xpansive.org/api/openapi.json`
+- `https://api.xpansive.org/api/v1/agent`
+- `https://api.xpansive.org/api/v1/agent/spaces`
+- `https://api.xpansive.org/api/v1/agent/spaces/:code`
+- `https://api.xpansive.org/api/v1/agent/areas`
+- `https://api.xpansive.org/api/v1/agent/areas/:code`
+- `https://api.xpansive.org/api/v1/agent/concepts/:id`
+- `https://api.xpansive.org/api/v1/agent/concepts/:id/context`
+- `https://api.xpansive.org/api/v1/agent/concepts/:id/relations`
+- `https://api.xpansive.org/api/v1/agent/concepts/:id/routes`
+- `https://api.xpansive.org/api/v1/agent/routes?area=:code`
+- `https://api.xpansive.org/api/v1/agent/routes/:slug`
+- `https://api.xpansive.org/api/v1/agent/search?q=:query`
+- `POST https://api.xpansive.org/api/v1/agent/graph/explore`
+- `POST https://api.xpansive.org/api/v1/agent/learning-path`
+- `POST https://api.xpansive.org/mcp` (MCP Streamable HTTP)
 
-MCP no tiene URL pública: `backend/src/mcp/server.ts` implementa transporte
-local `stdio`. Convertirlo en HTTP remoto requiere un diseño separado de
-sesiones, autenticación, límites y aislamiento; no forma parte de este gateway.
+MCP remoto usa Streamable HTTP stateless en `api.xpansive.org`: las consultas son
+públicas y las tools de colaboración reenvían un token personal al workflow REST.
+También se conserva el transporte local `stdio` en `backend/src/mcp/server.ts`.
+Nginx publica `/mcp` explícitamente, sin pasarlo por el fallback SPA.
 
 ## Configuración externa de Cloudflare
 
 DNS, Tunnel, Pages, WAF y AI Crawl Control no están versionados. En producción
-debe existir una ruta publicada del Tunnel para `xpansive.org` hacia
-`http://127.0.0.1:18080`. No se debe mantener el apex conectado a Pages y sólo
-`api.xpansive.org` al Tunnel: esa división hace que `/api/*` caiga en el HTML de
-la SPA. Los `_redirects` de Pages no pueden hacer proxy transparente hacia un
-dominio externo.
+debe existir una ruta publicada del Tunnel para `api.xpansive.org` hacia el
+servicio Nginx. Pages sirve sólo frontend y archivos estáticos; sus `_redirects`
+no pueden hacer proxy transparente hacia un dominio externo.
 
 Comprobar en Cloudflare:
 
-1. `xpansive.org` y `api.xpansive.org` llegan al mismo servicio del Tunnel. El
-   apex es canónico; el subdominio API queda como compatibilidad.
+1. `xpansive.org` permanece asociado al proyecto Pages y `api.xpansive.org`
+   llega al servicio del Tunnel. No borrar ni intercambiar sus registros.
 2. `www` usa un Redirect Rule 308 a `https://xpansive.org${uri}` conservando la
    query, o llega a Nginx para aplicar su regla equivalente.
 3. WAF/Bot: no aplicar Managed Challenge a `/llms.txt`, `/robots.txt`,
-   `/api/openapi.json` ni `/api/v1/agent/*`. Mantener reglas administradas y
+   `/api/openapi.json`, `/api/v1/agent/*` ni `/mcp`. Mantener reglas administradas y
    protección DDoS; usar bloqueo o `429`, no challenges HTML, para abuso de API.
 4. Rate limiting: complementar el límite de aplicación con una regla por IP
    sobre `/api/v1/agent/*`. No cachear respuestas con cookie o Authorization.
@@ -75,8 +75,9 @@ los recursos de texto/JSON no contengan `<!doctype html>`:
 ```bash
 curl -i https://xpansive.org/llms.txt
 curl -i https://xpansive.org/robots.txt
-curl -i https://xpansive.org/api
-curl -i https://xpansive.org/api/openapi.json
-curl -i 'https://xpansive.org/api/v1/agent/search?q=DNS'
+curl -i https://api.xpansive.org/api
+curl -i https://api.xpansive.org/api/openapi.json
+curl -i 'https://api.xpansive.org/api/v1/agent/search?q=DNS'
+curl -i https://api.xpansive.org/mcp
 curl -i https://www.xpansive.org/llms.txt
 ```
