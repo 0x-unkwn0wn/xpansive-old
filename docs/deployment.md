@@ -63,6 +63,9 @@ El checkout usa internamente el nombre histórico `phoenix-knowledge`; cambiarlo
 
 Nginx publica por defecto `127.0.0.1:18080`, sirve el fallback de History API y reenvía `/api` al backend. El repositorio presupone TLS delante de Nginx y contiene configuración de cabeceras y confianza de IP para un entorno compatible con Cloudflare, pero no versiona el túnel, DNS ni certificados. No debe afirmarse que esos recursos existen solo por la configuración de Nginx.
 
+La configuración externa requerida para no separar accidentalmente SPA y API se
+detalla en [external-agent-access.md](external-agent-access.md).
+
 ## Persistencia
 
 - `postgres_data`: esquema, usuarios, sesiones, propuestas, versiones, heads, eventos, traducciones y metadatos.

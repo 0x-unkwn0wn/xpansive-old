@@ -6,6 +6,8 @@ export default defineConfig({
     include: [
       "test/config.test.ts",
       "test/loginRateLimit.test.ts",
+      "test/agentRateLimit.test.ts",
+      "test/publicDiscovery.test.ts",
       "test/observability.test.ts",
       "test/translation.test.ts",
       // El analisis del grafo opera sobre un snapshot en memoria, asi que sus

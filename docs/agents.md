@@ -28,7 +28,7 @@ curl 'https://xpansive.org/api/v1/agent/concepts/dns/context?locale=es'
 curl -X POST 'https://xpansive.org/api/v1/agent/graph/explore?locale=es' \
   -H 'Content-Type: application/json' \
   -d '{"conceptIds":["dns"],"depth":2}'
-curl 'https://xpansive.org/api/v1/agent/routes/fundamentos-de-redes?locale=es'
+curl 'https://xpansive.org/api/v1/agent/routes/fundamentos-redes?locale=es'
 ```
 
 Los endpoints públicos devuelven exclusivamente estado publicado. Se puede solicitar
@@ -61,6 +61,10 @@ Ejecuta `npm run mcp --workspace backend` con:
 Tools: `xpansive.search`, `xpansive.get_space`, `xpansive.get_area`,
 `xpansive.get_concept`, `xpansive.get_concept_context`, `xpansive.get_route`,
 `xpansive.explore_graph` y `xpansive.create_proposal`.
+
+Este MCP es exclusivamente local por `stdio`: no existe una ruta HTTP `/mcp` ni
+un servicio SSE/Streamable HTTP publicado. Las URLs REST públicas y los pasos de
+Cloudflare están inventariados en [external-agent-access.md](external-agent-access.md).
 
 ## Metadatos pedagógicos estructurados
 

@@ -25,6 +25,8 @@ describe("configuracion", () => {
     expect(() => parseConfig({ TRUST_PROXY_HOPS: "-1" })).toThrow(/TRUST_PROXY_HOPS/);
     expect(() => parseConfig({ LOGIN_RATE_LIMIT_IP_MAX: "0" }))
       .toThrow(/LOGIN_RATE_LIMIT_IP_MAX/);
+    expect(() => parseConfig({ AGENT_RATE_LIMIT_MAX: "0" }))
+      .toThrow(/AGENT_RATE_LIMIT_MAX/);
   });
 
   it("acepta credenciales PostgreSQL separadas sin interpolarlas en una URL", () => {

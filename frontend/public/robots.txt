@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /llms.txt
+Allow: /api/openapi.json
+Allow: /api/v1/agent/
 
 Sitemap: https://xpansive.org/sitemap.xml

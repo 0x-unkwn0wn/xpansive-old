@@ -19,6 +19,7 @@ import { observeRequest } from "./observability.js";
 import { discoveryRouter } from "./routes/discovery.js";
 import { agentRouter } from "./routes/agent.js";
 import { apiTokensRouter } from "./routes/apiTokens.js";
+import { agentRateLimit } from "./agentRateLimit.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -39,9 +40,12 @@ export function createApp(): express.Express {
    * `Vary: Origin` porque la respuesta depende de quien pregunte: sin el, una
    * cache podria servirle a un origen la cabecera calculada para otro.
    */
-  app.use((_req, res, next) => {
-    res.header("Access-Control-Allow-Origin", config.frontendOrigin);
-    res.header("Access-Control-Allow-Credentials", "true");
+  app.use((req, res, next) => {
+    const publicMachineRoute = req.path === "/" || req.path === "/llms.txt" ||
+      req.path === "/api" || req.path === "/api/" || req.path === "/api/openapi.json" ||
+      req.path === "/api/v1/agent" || req.path.startsWith("/api/v1/agent/");
+    res.header("Access-Control-Allow-Origin", publicMachineRoute ? "*" : config.frontendOrigin);
+    if (!publicMachineRoute) res.header("Access-Control-Allow-Credentials", "true");
     res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
     res.header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
     res.header("Vary", "Origin");
@@ -55,11 +59,16 @@ export function createApp(): express.Express {
 
   const api = express.Router();
   api.get("/openapi.json", (_req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
     res.json(buildOpenApiDocument());
   });
   api.use(authRouter);
   api.use(apiTokensRouter);
-  api.use("/v1/agent", agentRouter);
+  api.get("/", (_req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
+    res.json({ name: "Xpansive API", version: "v1", openapi: "/api/openapi.json", llms: "/llms.txt", agentApi: "/api/v1/agent" });
+  });
+  api.use("/v1/agent", agentRateLimit(config.agentRateLimit), agentRouter);
   api.use(catalogRouter);
   api.use(conceptsRouter);
   api.use(relationsRouter);
@@ -72,6 +81,7 @@ export function createApp(): express.Express {
   app.use("/api", api);
 
   app.get("/", (_req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
     res.json({
       name: "Xpansive API",
       docs: "/api/openapi.json",
@@ -80,6 +90,7 @@ export function createApp(): express.Express {
   });
 
   app.get("/llms.txt", (_req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
     res.type("text/plain").send([
       "# Xpansive", "", "Xpansive is a structured, multilingual knowledge graph.",
       "Spaces organize broad knowledge domains. Areas organize learning routes within spaces.",

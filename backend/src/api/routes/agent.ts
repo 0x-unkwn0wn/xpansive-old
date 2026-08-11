@@ -12,6 +12,12 @@ import { selectLearningPath } from "../../engine/learningPathSelection.js";
 export const agentRouter = Router();
 
 agentRouter.use((_req, res, next) => { res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=60"); next(); });
+agentRouter.get("/", (_req, res) => { res.json({
+  name: "Xpansive Agent API",
+  version: "v1",
+  openapi: "/api/openapi.json",
+  resources: ["spaces", "areas", "concepts", "routes", "search", "graph/explore", "learning-path"],
+}); });
 agentRouter.get("/spaces", handler(async (_req, res) => { res.json(await listAgentSpaces(db)); }));
 agentRouter.get("/spaces/:code", handler(async (req, res) => { res.json(await getAgentSpace(db, pathParam(req, "code"))); }));
 agentRouter.get("/areas", handler(async (req, res) => { res.json(await listAgentAreas(db, typeof req.query["space"] === "string" ? req.query["space"] : undefined)); }));

@@ -1,0 +1,11 @@
+# Xpansive
+
+Xpansive is a structured, multilingual knowledge graph.
+Spaces organize broad knowledge domains. Areas organize learning routes within spaces.
+Concepts are global knowledge nodes. Relations are explicit semantic or technical edges.
+Routes are ordered pedagogical sequences; adjacency does not imply a technical relation.
+
+Prefer the structured API over scraping the frontend.
+OpenAPI: https://xpansive.org/api/openapi.json
+Agent REST API: https://xpansive.org/api/v1/agent
+MCP: local stdio server documented in the repository; no remote MCP endpoint is published.

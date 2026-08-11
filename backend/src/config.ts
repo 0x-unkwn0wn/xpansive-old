@@ -183,6 +183,10 @@ export function parseConfig(env: NodeJS.ProcessEnv) {
       ),
       maxFailuresPerIp: positiveInteger(env, "LOGIN_RATE_LIMIT_IP_MAX", 50),
     },
+    agentRateLimit: {
+      windowMs: positiveInteger(env, "AGENT_RATE_LIMIT_WINDOW_MS", 60 * 1000),
+      maxRequests: positiveInteger(env, "AGENT_RATE_LIMIT_MAX", 300),
+    },
   } as const;
 }
 
