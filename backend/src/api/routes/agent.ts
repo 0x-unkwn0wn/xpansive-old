@@ -8,6 +8,7 @@ import { listPublishedLearningPaths } from "../../engine/learningPaths.js";
 import { listRelations } from "../../engine/relations.js";
 import { handler, pathParam } from "../middleware.js";
 import { selectLearningPath } from "../../engine/learningPathSelection.js";
+import { analyzeAgentRoute, compareAgentConcepts, getAgentAreaOverview, getAgentConcepts, getConceptLearningContext, getLearningPlan, resolveAgentConcepts } from "../../engine/agentComposite.js";
 
 export const agentRouter = Router();
 
@@ -16,7 +17,7 @@ agentRouter.get("/", (_req, res) => { res.json({
   name: "Xpansive Agent API",
   version: "v1",
   openapi: "/api/openapi.json",
-  resources: ["spaces", "areas", "concepts", "routes", "search", "graph/explore", "learning-path"],
+  resources: ["spaces", "areas", "concepts", "routes", "search", "graph/explore", "learning-path", "learning-plan", "resolve-concepts", "compare-concepts", "route-analysis", "area-overview"],
 }); });
 agentRouter.get("/spaces", handler(async (_req, res) => { res.json(await listAgentSpaces(db)); }));
 agentRouter.get("/spaces/:code", handler(async (req, res) => { res.json(await getAgentSpace(db, pathParam(req, "code"))); }));
@@ -24,10 +25,12 @@ agentRouter.get("/areas", handler(async (req, res) => { res.json(await listAgent
 agentRouter.get("/areas/:code", handler(async (req, res) => { res.json(await getAgentArea(db, pathParam(req, "code"), localeFromRequest(req))); }));
 agentRouter.get("/concepts/:id", handler(async (req, res) => { const context = await getAgentConceptContext(db, pathParam(req, "id"), localeFromRequest(req)); res.json(context.concept); }));
 agentRouter.get("/concepts/:id/context", handler(async (req, res) => { res.json(await getAgentConceptContext(db, pathParam(req, "id"), localeFromRequest(req))); }));
+agentRouter.get("/concepts/:id/learning-context", handler(async (req, res) => { res.json(await getConceptLearningContext(db, pathParam(req, "id"), localeFromRequest(req))); }));
 agentRouter.get("/concepts/:id/relations", handler(async (req, res) => { res.json(await listRelations(db, { concept: pathParam(req, "id"), status: "published", limit: 500, offset: 0 })); }));
 agentRouter.get("/concepts/:id/routes", handler(async (req, res) => { const context = await getAgentConceptContext(db, pathParam(req, "id"), localeFromRequest(req)); res.json({ items: context.routes, total: context.routes.length, contentLocale: context.contentLocale }); }));
 agentRouter.get("/routes", handler(async (req, res) => { const area = typeof req.query["area"] === "string" ? req.query["area"] : ""; if (!area) throw new BadRequestError('El parametro "area" es obligatorio.'); res.json({ items: await listPublishedLearningPaths(db, area, localeFromRequest(req)) }); }));
 agentRouter.get("/routes/:slug", handler(async (req, res) => { res.json(await getAgentRoute(db, pathParam(req, "slug"), localeFromRequest(req))); }));
+agentRouter.get("/routes/:slug/analysis", handler(async (req, res) => { res.json(await analyzeAgentRoute(db, pathParam(req, "slug"), localeFromRequest(req))); }));
 agentRouter.get("/search", handler(async (req, res) => { const q = typeof req.query["q"] === "string" ? req.query["q"].trim() : ""; if (q.length < 2 || q.length > 200) throw new BadRequestError('"q" debe tener entre 2 y 200 caracteres.'); const limit = parsePositiveInt(req.query["limit"], 20, { max: 50, path: "limit" }); res.json(await agentSearch(db, q, localeFromRequest(req), limit)); }));
 agentRouter.post("/graph/explore", handler(async (req, res) => {
   res.setHeader("Cache-Control", "public, max-age=30, s-maxage=120");
@@ -49,3 +52,15 @@ agentRouter.post("/learning-path", handler(async (req, res) => {
   if (goal !== undefined && (typeof goal !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(goal))) throw new BadRequestError('"goal" debe ser un código slug.');
   res.json(await selectLearningPath(db, { targetConceptId, knownConceptIds: known as string[], ...(typeof goal === "string" ? { goal } : {}) }, localeFromRequest(req)));
 }));
+
+function stringList(body: Record<string, unknown>, key: string, max: number, min = 0): string[] {
+  const value = body[key] ?? [];
+  if (!Array.isArray(value) || value.length < min || value.length > max || value.some((item) => typeof item !== "string" || item.length < 1 || item.length > 120)) throw new BadRequestError(`"${key}" debe contener entre ${min} y ${max} términos.`);
+  return value as string[];
+}
+
+agentRouter.post("/resolve-concepts", handler(async (req, res) => { const body = asObject(req.body, "body"); rejectUnknownKeys(body, ["terms"], "body"); res.json(await resolveAgentConcepts(db, stringList(body, "terms", 50, 1), localeFromRequest(req))); }));
+agentRouter.post("/concepts/batch", handler(async (req, res) => { const body = asObject(req.body, "body"); rejectUnknownKeys(body, ["ids"], "body"); res.json(await getAgentConcepts(db, stringList(body, "ids", 50, 1), localeFromRequest(req))); }));
+agentRouter.post("/learning-plan", handler(async (req, res) => { const body = asObject(req.body, "body"); rejectUnknownKeys(body, ["target", "known", "goal"], "body"); if (typeof body["target"] !== "string" || body["target"].length < 1 || body["target"].length > 120) throw new BadRequestError('"target" debe ser un término.'); const known = stringList(body, "known", 50); const goal = body["goal"]; if (goal !== undefined && (typeof goal !== "string" || goal.length > 120)) throw new BadRequestError('"goal" no es válido.'); res.json(await getLearningPlan(db, { target: body["target"], known, ...(typeof goal === "string" ? { goal } : {}) }, localeFromRequest(req))); }));
+agentRouter.post("/compare-concepts", handler(async (req, res) => { const body = asObject(req.body, "body"); rejectUnknownKeys(body, ["concepts"], "body"); res.json(await compareAgentConcepts(db, stringList(body, "concepts", 10, 2), localeFromRequest(req))); }));
+agentRouter.get("/areas/:code/overview", handler(async (req, res) => { res.json(await getAgentAreaOverview(db, pathParam(req, "code"), localeFromRequest(req))); }));

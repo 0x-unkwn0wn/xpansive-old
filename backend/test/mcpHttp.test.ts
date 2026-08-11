@@ -28,8 +28,19 @@ describe("MCP remoto Streamable HTTP", () => {
       "xpansive.search",
       "xpansive.get_concept_context",
       "xpansive.find_learning_path",
+      "xpansive.get_learning_plan",
+      "xpansive.resolve_concepts",
+      "xpansive.get_concepts",
+      "xpansive.compare_concepts",
+      "xpansive.analyze_route",
+      "xpansive.get_area_overview",
+      "xpansive.get_concept_learning_context",
       "xpansive.create_proposal",
     ]));
+    const learningPlan = listed.tools.find((tool) => tool.name === "xpansive.get_learning_plan");
+    expect(learningPlan?.description).toContain("Prefer this over search");
+    expect(learningPlan?.inputSchema).toMatchObject({ properties: { target: {}, known: {}, language: {} }, required: ["target"] });
+    expect(listed.tools.find((tool) => tool.name === "xpansive.compare_concepts")?.description).toContain("one call");
 
     const protectedCall = await client.callTool({ name: "xpansive.create_proposal", arguments: { kind: "create_concept", payload: {} } });
     expect(protectedCall.isError).toBe(true);
