@@ -515,7 +515,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       setTooltip(null);
       setSelection(inspectEdge(event.target as EdgeSingular));
     });
-    cy.on("tap", (event) => { if (!finePointer.matches && event.target === cy) { clearInspection(); setSelection(null); } });
+    cy.on("tap", (event) => { if (event.target === cy) { clearInspection(); setSelection(null); } });
 
     cy.on("mouseover", 'node[isCluster = "no"]', (event) => {
       if (!finePointer.matches) return;

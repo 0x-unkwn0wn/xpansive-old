@@ -419,11 +419,20 @@ export function ArticleView({ slug, from, styles, canEdit, canCorrectTranslation
 
       <section className="section personal-learning" aria-labelledby="personal-learning-title">
         <h2 className="section-heading" id="personal-learning-title">{locale === "en" ? "My status for this concept" : "Mi estado en este concepto"}</h2>
-        <p className="section-note">{locale === "en" ? "Private to this browser. It does not edit the published concept or require an account." : "Privado en este navegador. No edita el concepto publicado ni requiere cuenta."}</p>
-        <div className="action-row">
-          <button className={`button${learningStateStore.getConceptState(concept.id) === "learning" ? " is-primary" : ""}`} type="button" onClick={() => learningStateStore.setConceptState(concept.id, "learning")}>{locale === "en" ? "Status: learning" : "Estado: en aprendizaje"}</button>
-          <button className={`button${learningStateStore.getConceptState(concept.id) === "understood" ? " is-primary" : ""}`} type="button" onClick={() => learningStateStore.setConceptState(concept.id, "understood")}>{locale === "en" ? "Status: understood" : "Estado: entendido"}</button>
-          <button className="button is-quiet" type="button" onClick={() => learningStateStore.clearConceptState(concept.id)}>{locale === "en" ? "Reset" : "Restablecer"}</button>
+        <div className="personal-learning-control">
+          <label htmlFor="concept-learning-state">{locale === "en" ? "Progress" : "Progreso"}</label>
+          <select
+            id="concept-learning-state"
+            value={learningStateStore.getConceptState(concept.id)}
+            onChange={(event) => event.target.value === "unknown"
+              ? learningStateStore.clearConceptState(concept.id)
+              : learningStateStore.setConceptState(concept.id, event.target.value as "learning" | "understood")}
+          >
+            <option value="unknown">{locale === "en" ? "Not set" : "Sin estado"}</option>
+            <option value="learning">{locale === "en" ? "Learning" : "En aprendizaje"}</option>
+            <option value="understood">{locale === "en" ? "Understood" : "Entendido"}</option>
+          </select>
+          <span>{locale === "en" ? "Saved only in this browser" : "Solo se guarda en este navegador"}</span>
         </div>
       </section>
 
