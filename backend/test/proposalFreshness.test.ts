@@ -3,7 +3,7 @@ import { closeDb } from "../src/db/client.js";
 import { mergeProposal } from "../src/engine/merge.js";
 import { createProposal, getProposalDetail, rebaseProposal } from "../src/engine/proposals.js";
 import { submitReview } from "../src/engine/reviews.js";
-import { publishConcept, setupFixtures, type Fixtures } from "./helpers/fixtures.js";
+import { publishConcept, publishRelation, setupFixtures, type Fixtures } from "./helpers/fixtures.js";
 
 let fx: Fixtures;
 beforeEach(async () => { fx = await setupFixtures(); });
@@ -18,6 +18,7 @@ describe("diff y obsolescencia", () => {
     } });
     expect(relation.diff.changes).toContainEqual(expect.objectContaining({
       label: "Relacion", after: "origen-diff —depends_on→ destino-diff",
+      relation: { sourceSlug: "origen-diff", targetSlug: "destino-diff", beforeTypeCode: null, afterTypeCode: "depends_on" },
     }));
 
     const route = await createProposal(fx.users.author, { kind: "create_path", payload: {
@@ -28,6 +29,35 @@ describe("diff y obsolescencia", () => {
     } });
     const blocks = route.diff.changes.find((entry) => entry.field === "blocks")?.after;
     expect(blocks).toEqual([expect.stringContaining("Primer bloque — origen-diff, destino-diff (apoyo) (opcional)")]);
+  });
+
+  it("adjunta el trazo estructurado de la relacion al reclasificarla o retirarla", async () => {
+    await publishConcept(fx, { slug: "origen-tipo", name: "Origen" });
+    await publishConcept(fx, { slug: "destino-tipo", name: "Destino" });
+    const { relationId } = await publishRelation(fx, {
+      sourceSlug: "origen-tipo", targetSlug: "destino-tipo", typeCode: "depends_on",
+    });
+
+    // Cambiar el tipo trae el codigo de cada lado: el cliente dibuja el cable
+    // de antes y el de despues sin tener que interpretar el texto.
+    const edited = await createProposal(fx.users.author, {
+      kind: "edit_relation", targetRelationId: relationId, payload: { relationType: "relates_to" },
+    });
+    expect(edited.diff.changes).toContainEqual(expect.objectContaining({
+      field: "relationType", before: "depends_on", after: "relates_to",
+      relation: { sourceSlug: "origen-tipo", targetSlug: "destino-tipo", beforeTypeCode: "depends_on", afterTypeCode: "relates_to" },
+    }));
+
+    // Retirarla no cambia el tipo: los dos lados del trazo son el mismo, y es
+    // el estado el que pasa a "deprecated".
+    const deprecated = await createProposal(fx.users.author, {
+      kind: "deprecate_relation", targetRelationId: relationId,
+      payload: { reason: "Motivo suficientemente largo para el parseo." },
+    });
+    expect(deprecated.diff.changes).toContainEqual(expect.objectContaining({
+      field: "status", before: "published", after: "deprecated",
+      relation: { sourceSlug: "origen-tipo", targetSlug: "destino-tipo", beforeTypeCode: "depends_on", afterTypeCode: "depends_on" },
+    }));
   });
 
   it("presenta el antes/despues y bloquea una propuesta cuyo head avanzo", async () => {

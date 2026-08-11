@@ -1,6 +1,10 @@
 import { useRef, type ReactNode, type UIEvent } from "react";
 import type { Proposal } from "../api/types.js";
+import { RelationWire } from "./RelationWire.js";
+import { styleFor, type RelationStyleMap } from "../relationStyle.js";
 import { useI18n } from "../i18n.js";
+
+type DiffRelation = NonNullable<Proposal["diff"]["changes"][number]["relation"]>;
 
 type Value = Proposal["diff"]["changes"][number]["before"];
 
@@ -154,7 +158,55 @@ function DiffPair({ before, after, en }: { before: Value; after: Value; en: bool
   </div>;
 }
 
-export function ProposalDiff({ proposal }: { proposal: Proposal }) {
+/**
+ * Resumen visual de una relacion propuesta: el mismo cable que dibuja la
+ * ficha y el mapa, no el texto "origen —tipo→ destino" que antes era la unica
+ * forma de leerla aqui. `before`/`after` en `DiffPair` siguen debajo, para
+ * quien quiera el detalle en texto; esto es lo primero que se lee.
+ *
+ * Reclasificar (el tipo cambia) pinta un cable por estado, porque el color y
+ * el trazo SI cambian. Retirar (el estado cambia, no el tipo) pinta uno solo,
+ * apagado: es la misma arista, y decirlo dos veces con el mismo dibujo no
+ * añadiria nada que el aviso de "se retira" no diga ya.
+ */
+function RelationDiffSummary({ relation, styles, en }: { relation: DiffRelation; styles: RelationStyleMap; en: boolean }) {
+  const { sourceSlug, targetSlug, beforeTypeCode, afterTypeCode } = relation;
+  const retiring = beforeTypeCode !== null && beforeTypeCode === afterTypeCode;
+  const path = <span className="proposal-diff-relation-path"><strong>{sourceSlug}</strong> → <strong>{targetSlug}</strong></span>;
+
+  if (retiring) {
+    return (
+      <div className="proposal-diff-relation is-retiring">
+        <span className="proposal-diff-relation-row">
+          <RelationWire style={styleFor(styles, beforeTypeCode)} />
+          {path}
+          <span className="proposal-diff-relation-flag">{en ? "retired" : "se retira"}</span>
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="proposal-diff-relation">
+      {beforeTypeCode !== null && (
+        <span className="proposal-diff-relation-row">
+          <span className="proposal-diff-relation-tag">{en ? "Before" : "Antes"}</span>
+          <RelationWire style={styleFor(styles, beforeTypeCode)} />
+          {path}
+        </span>
+      )}
+      {afterTypeCode !== null && (
+        <span className="proposal-diff-relation-row">
+          <span className="proposal-diff-relation-tag">{en ? "After" : "Después"}</span>
+          <RelationWire style={styleFor(styles, afterTypeCode)} />
+          {path}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function ProposalDiff({ proposal, styles = new Map() }: { proposal: Proposal; styles?: RelationStyleMap }) {
   const { locale } = useI18n(); const en = locale === "en";
   return (
     <section className="section proposal-diff">
@@ -167,6 +219,7 @@ export function ProposalDiff({ proposal }: { proposal: Proposal }) {
           {proposal.diff.changes.map((entry) => (
             <article className="proposal-diff-change" key={entry.field}>
               <h3><span className="proposal-diff-file-icon" aria-hidden="true">▤</span>{entry.label}</h3>
+              {entry.relation !== undefined && <RelationDiffSummary relation={entry.relation} styles={styles} en={en} />}
               <DiffPair before={entry.before} after={entry.after} en={en} />
             </article>
           ))}

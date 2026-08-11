@@ -15,6 +15,7 @@ import type { AdjacentRelation } from "../api/types.js";
 import { hrefFor } from "../router.js";
 import { relationVerb } from "../relationSemantics.js";
 import { styleFor, type RelationStyleMap } from "../relationStyle.js";
+import { RelationWire } from "./RelationWire.js";
 import { useI18n } from "../i18n.js";
 
 interface Props {
@@ -36,8 +37,6 @@ export function Connection({ relation, styles }: Props) {
   // necesita exactamente el mismo verbo, y dos copias acabarian discrepando.
   const verb = relationVerb(style, outgoing, locale);
 
-  const markerId = `arrow-${style.code}-${outgoing ? "out" : "in"}`;
-
   return (
     <a
       className={
@@ -51,38 +50,7 @@ export function Connection({ relation, styles }: Props) {
         {verb}
       </span>
 
-      <svg
-        className="connection-wire"
-        width="40"
-        height="12"
-        viewBox="0 0 40 12"
-        aria-hidden="true"
-      >
-        {style.directed && (
-          <defs>
-            <marker
-              id={markerId}
-              markerWidth="6"
-              markerHeight="6"
-              refX="5"
-              refY="3"
-              orient="auto"
-            >
-              <path d="M0,0 L6,3 L0,6 z" fill={style.color} />
-            </marker>
-          </defs>
-        )}
-        <line
-          x1={outgoing ? 0 : 40}
-          y1="6"
-          x2={outgoing ? 34 : 6}
-          y2="6"
-          stroke={style.color}
-          strokeWidth={style.width}
-          strokeDasharray={style.dashed ? "4 3" : undefined}
-          markerEnd={style.directed ? `url(#${markerId})` : undefined}
-        />
-      </svg>
+      <RelationWire style={style} outgoing={outgoing} />
 
       <span className="connection-target">
         {relation.other.name}

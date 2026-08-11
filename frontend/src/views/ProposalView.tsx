@@ -23,11 +23,13 @@ import { ValidationReportPanel } from "../components/ValidationReportPanel.js";
 import { ProposalDiff } from "../components/ProposalDiff.js";
 import { hrefFor, navigate } from "../router.js";
 import { KIND_LABEL, KIND_LABEL_EN, STATUS_LABEL, STATUS_LABEL_EN, describeTarget } from "../proposalLabels.js";
+import type { RelationStyleMap } from "../relationStyle.js";
 import { useI18n } from "../i18n.js";
 
 interface Props {
   id: string;
   actingUser: User | null;
+  styles: RelationStyleMap;
 }
 
 const DECISION_LABEL: Record<ReviewDecision, string> = {
@@ -37,7 +39,7 @@ const DECISION_LABEL: Record<ReviewDecision, string> = {
 };
 const DECISION_LABEL_EN: Record<ReviewDecision, string> = { approve: "Approved", request_changes: "Changes requested", reject: "Rejected" };
 
-export function ProposalView({ id, actingUser }: Props) {
+export function ProposalView({ id, actingUser, styles }: Props) {
   const { locale } = useI18n(); const en = locale === "en";
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -171,7 +173,7 @@ export function ProposalView({ id, actingUser }: Props) {
         </div>
       )}
 
-      <ProposalDiff proposal={proposal} />
+      <ProposalDiff proposal={proposal} styles={styles} />
 
       <section className="section">
         <h2 className="section-heading">{en ? "Automatic validation" : "Validación automática"}</h2>

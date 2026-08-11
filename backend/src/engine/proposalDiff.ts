@@ -8,11 +8,28 @@ import type { EvidenceInput } from "./evidence.js";
 import { resolveBody } from "../content/contentStore.js";
 import { ConflictError } from "../lib/errors.js";
 
+/**
+ * Presente solo en el cambio que describe una relacion (crearla, cambiar su
+ * tipo o retirarla). El texto de `before`/`after` ya cuenta la historia para
+ * quien lee, pero esta pensado para leerse, no para interpretarse: un cliente
+ * que quiera dibujar el trazo real del tipo -el mismo cable de la ficha y el
+ * mapa- necesitaria adivinarlo de una cadena formateada. Aqui va ya resuelto.
+ */
+export interface ProposalDiffRelation {
+  sourceSlug: string;
+  targetSlug: string;
+  /** null cuando la relacion todavia no existe (creacion). */
+  beforeTypeCode: string | null;
+  /** null cuando la relacion deja de existir; no ocurre hoy (retirar es un
+      cambio de estado, no de tipo) pero el contrato no lo descarta. */
+  afterTypeCode: string | null;
+}
 export interface ProposalDiffChange {
   field: string;
   label: string;
   before: string | string[] | null;
   after: string | string[] | null;
+  relation?: ProposalDiffRelation;
 }
 export interface ProposalDiff {
   summary: string;
@@ -32,8 +49,8 @@ interface DiffProposal {
   contentLocale: "es" | "en";
 }
 
-function change(changes: ProposalDiffChange[], field: string, label: string, before: ProposalDiffChange["before"], after: ProposalDiffChange["after"]): void {
-  if (JSON.stringify(before) !== JSON.stringify(after)) changes.push({ field, label, before, after });
+function change(changes: ProposalDiffChange[], field: string, label: string, before: ProposalDiffChange["before"], after: ProposalDiffChange["after"], relation?: ProposalDiffRelation): void {
+  if (JSON.stringify(before) !== JSON.stringify(after)) changes.push({ field, label, before, after, relation });
 }
 function evidenceLabel(item: EvidenceInput): string { return item.kind === "new" ? item.source.title : `Fuente existente ${item.sourceId}`; }
 
@@ -88,12 +105,25 @@ async function conceptDiff(db: Kysely<Database>, proposal: DiffProposal, changes
 
 async function relationDiff(db: Kysely<Database>, proposal: DiffProposal, changes: ProposalDiffChange[]): Promise<void> {
   if (proposal.kind === "create_relation") { const p = parseCreateRelationPayload(proposal.payload);
-    change(changes, "relation", "Relacion", null, `${p.sourceSlug} —${p.relationType}→ ${p.targetSlug}`);
+    change(changes, "relation", "Relacion", null, `${p.sourceSlug} —${p.relationType}→ ${p.targetSlug}`,
+      { sourceSlug: p.sourceSlug, targetSlug: p.targetSlug, beforeTypeCode: null, afterTypeCode: p.relationType });
     if (p.evidence.length) change(changes, "evidence", "Fuentes", null, p.evidence.map(evidenceLabel)); return; }
-  const base = await db.selectFrom("relation_version as v").innerJoin("relation_type as t", "t.id", "v.relation_type_id")
-    .select(["t.code as type", "v.status"]).where("v.id", "=", proposal.baseVersionId!).executeTakeFirstOrThrow();
-  if (proposal.kind === "deprecate_relation") { change(changes, "status", "Estado", base.status, "deprecated"); return; }
-  const p = parseEditRelationPayload(proposal.payload); change(changes, "relationType", "Tipo de relacion", base.type, p.relationType ?? base.type);
+  // Los extremos no se editan (relationPayload.ts), asi que un slug de origen y
+  // destino describe la relacion entera sin importar que campo cambie despues.
+  const base = await db.selectFrom("relation_version as v")
+    .innerJoin("relation_type as t", "t.id", "v.relation_type_id")
+    .innerJoin("concept as sc", "sc.id", "v.source_concept_id")
+    .innerJoin("concept as tc", "tc.id", "v.target_concept_id")
+    .select(["t.code as type", "v.status", "sc.slug as sourceSlug", "tc.slug as targetSlug"])
+    .where("v.id", "=", proposal.baseVersionId!).executeTakeFirstOrThrow();
+  if (proposal.kind === "deprecate_relation") {
+    change(changes, "status", "Estado", base.status, "deprecated",
+      { sourceSlug: base.sourceSlug, targetSlug: base.targetSlug, beforeTypeCode: base.type, afterTypeCode: base.type });
+    return;
+  }
+  const p = parseEditRelationPayload(proposal.payload);
+  change(changes, "relationType", "Tipo de relacion", base.type, p.relationType ?? base.type,
+    { sourceSlug: base.sourceSlug, targetSlug: base.targetSlug, beforeTypeCode: base.type, afterTypeCode: p.relationType ?? base.type });
   if (p.evidence.length) change(changes, "evidence", "Fuentes añadidas", null, p.evidence.map(evidenceLabel));
 }
 

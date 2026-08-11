@@ -295,6 +295,21 @@ const proposal = {
             field: { type: "string" }, label: { type: "string" },
             before: { oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], nullable: true },
             after: { oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], nullable: true },
+            // Presente solo cuando el campo describe una relacion: crearla,
+            // cambiar su tipo o retirarla. Da lo que el texto de before/after no
+            // puede -el codigo del tipo a cada lado- para que el cliente dibuje
+            // el mismo trazo que usa en la ficha y el mapa, sin adivinarlo de una
+            // cadena pensada para lectura humana.
+            relation: {
+              type: "object",
+              required: ["sourceSlug", "targetSlug", "beforeTypeCode", "afterTypeCode"],
+              properties: {
+                sourceSlug: { type: "string" },
+                targetSlug: { type: "string" },
+                beforeTypeCode: { type: "string", nullable: true },
+                afterTypeCode: { type: "string", nullable: true },
+              },
+            },
           },
         } },
       },
@@ -839,6 +854,13 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       "/v1/agent/search": { get: { tags: ["agentes"], summary: "Busca conceptos, rutas, áreas y espacios con tipo explícito.", parameters: [{ name: "q", in: "query", required: true, schema: { type: "string", minLength: 2, maxLength: 200 } }], responses: responses({ "200": jsonResponse("Resultados tipados.", { type: "object" }), "400": errorResponses["400"] }) } },
       "/v1/agent/graph/explore": { post: { tags: ["agentes"], summary: "Explora un subgrafo público acotado.", requestBody: { required: true, content: { "application/json": { schema: { type: "object", additionalProperties: false, required: ["conceptIds"], properties: { conceptIds: { type: "array", minItems: 1, maxItems: 20, uniqueItems: true, items: { type: "string" } }, depth: { type: "integer", minimum: 0, maximum: 4 }, relationTypes: { type: "array", maxItems: 30, uniqueItems: true, items: { type: "string" } } } } } } }, responses: responses({ "200": jsonResponse("Nodos y aristas.", { type: "object" }), "400": errorResponses["400"], "404": errorResponses["404"] }) } },
       "/v1/agent/learning-path": { post: { tags: ["agentes"], summary: "Selecciona determinísticamente una ruta aplicable.", description: "Sólo considera rutas cuyo resultado estructurado cubre el objetivo. No usa LLM ni infiere equivalencias.", requestBody: { required: true, content: { "application/json": { schema: { type: "object", additionalProperties: false, required: ["targetConceptId", "knownConceptIds"], properties: { targetConceptId: { type: "string" }, knownConceptIds: { type: "array", maxItems: 500, uniqueItems: true, items: { type: "string" } }, goal: { type: "string" } } } } } }, responses: responses({ "200": jsonResponse("Selección, candidatos y política auditable.", { type: "object" }), "400": errorResponses["400"], "404": errorResponses["404"] }) } },
+      "/v1/agent/resolve-concepts": { post: { tags: ["agentes"], summary: "Resuelve hasta 50 términos en lote.", description: "Usa IDs, slugs, títulos localizados y aliases editoriales; devuelve ambigüedad y términos desconocidos sin inferencias de IA.", responses: responses({ "200": jsonResponse("Resoluciones tipadas.", { type: "object" }), "400": errorResponses["400"] }) } },
+      "/v1/agent/concepts/batch": { post: { tags: ["agentes"], summary: "Obtiene hasta 50 conceptos compactos en lote.", responses: responses({ "200": jsonResponse("Conceptos y términos no resueltos.", { type: "object" }), "400": errorResponses["400"] }) } },
+      "/v1/agent/learning-plan": { post: { tags: ["agentes"], summary: "Crea un plan de aprendizaje determinista desde términos humanos.", description: "Agrega resolución, prerrequisitos, dependencias, orden de rutas, faltantes y evidencia; reutiliza la selección de learning-path.", responses: responses({ "200": jsonResponse("Plan autocontenido.", { type: "object" }), "400": errorResponses["400"] }) } },
+      "/v1/agent/compare-concepts": { post: { tags: ["agentes"], summary: "Compara estructuralmente entre 2 y 10 conceptos.", responses: responses({ "200": jsonResponse("Hechos, posiciones y evidencia comparables.", { type: "object" }), "400": errorResponses["400"] }) } },
+      "/v1/agent/routes/{slug}/analysis": { get: { tags: ["agentes"], summary: "Analiza una ruta completa sin N+1.", parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }], responses: responses({ "200": jsonResponse("Secuencia, roles y discontinuidades.", { type: "object" }), "404": errorResponses["404"] }) } },
+      "/v1/agent/areas/{code}/overview": { get: { tags: ["agentes"], summary: "Resume rutas, roles y subgrafo acotado de un área.", parameters: [domainParam], responses: responses({ "200": jsonResponse("Vista agregada del área.", { type: "object" }), "404": errorResponses["404"] }) } },
+      "/v1/agent/concepts/{id}/learning-context": { get: { tags: ["agentes"], summary: "Obtiene el contexto de aprendizaje autocontenido de un concepto.", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: responses({ "200": jsonResponse("Contexto con referencias compactas.", { type: "object" }), "404": errorResponses["404"] }) } },
       "/routes/pedagogy/goals": { get: { tags: ["rutas"], summary: "Catálogo cerrado de objetivos de uso pedagógico.", responses: responses({ "200": jsonResponse("Objetivos disponibles.", { type: "object" }) }) } },
       "/routes/pedagogy/suggestions": { post: { tags: ["rutas"], summary: "Calcula sugerencias pedagógicas justificadas.", description: "Usa exclusivamente relaciones explícitas, roles de ruta y resultados publicados. No persiste ni acepta sugerencias automáticamente.", security: [{ session: [] }, { bearerToken: [] }], responses: responses({ "200": jsonResponse("Sugerencias con procedencia.", { type: "object" }), "400": errorResponses["400"], "401": errorResponses["401"] }) } },
       "/auth/api-tokens": { get: { tags: ["sesion"], summary: "Lista tokens personales sin sus secretos.", security: [{ session: [] }, { bearerToken: [] }], responses: responses({ "200": jsonResponse("Tokens.", { type: "object" }), "401": errorResponses["401"] }) }, post: { tags: ["sesion"], summary: "Crea un token personal; el secreto solo se devuelve una vez.", security: [{ session: [] }, { bearerToken: [] }], responses: responses({ "201": jsonResponse("Token creado.", { type: "object" }), "400": errorResponses["400"], "401": errorResponses["401"] }) } },

@@ -86,7 +86,7 @@ function RouteView(props: Props & { canEdit: boolean; canAdmin: boolean }) {
     case "article": return <ArticleView slug={route.slug} from={route.from} styles={styles} canEdit={canEdit} canCorrectTranslation={user?.role === "reviewer" || user?.role === "admin"} />;
     case "area": return <AreaView domain={route.domain} domains={props.domains} />;
     case "proposals": return <ProposalsView canEdit={canEdit} />;
-    case "proposal": return <ProposalView id={route.id} actingUser={user ?? null} />;
+    case "proposal": return <ProposalView id={route.id} actingUser={user ?? null} styles={styles} />;
     case "routes": return <RoutesView domain={route.domain} domains={props.domains} canAdmin={canAdmin} />;
     case "route": return <LearningRouteView domain={route.domain} slug={route.slug} block={route.block} canAdmin={canAdmin} />;
     case "route-editor": return <RouteEditorView domain={route.domain} slug={route.slug} />;

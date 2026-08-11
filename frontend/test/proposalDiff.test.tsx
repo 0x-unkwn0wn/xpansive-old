@@ -1,8 +1,26 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ProposalDiff } from "../src/components/ProposalDiff.js";
-import type { Proposal } from "../src/api/types.js";
+import type { Proposal, RelationType } from "../src/api/types.js";
+import { buildRelationStyles } from "../src/relationStyle.js";
 import { I18nProvider } from "../src/i18n.js";
+
+function type(overrides: Partial<RelationType> & { code: string }): RelationType {
+  return {
+    label: overrides.code,
+    inverseCode: null,
+    cardinality: "many-to-many",
+    isSymmetric: false,
+    isTransitive: false,
+    allowCycles: false,
+    ...overrides,
+  } as RelationType;
+}
+
+const styles = buildRelationStyles([
+  type({ code: "depends_on", allowCycles: false }),
+  type({ code: "relates_to", isSymmetric: true, allowCycles: true }),
+]);
 
 describe("ProposalDiff", () => {
   it("renders interface chrome in English when English is selected", () => {
@@ -92,5 +110,51 @@ describe("ProposalDiff", () => {
     fireEvent.scroll(before);
 
     expect(after.scrollLeft).toBe(400);
+  });
+
+  it("dibuja el cable real de una relacion propuesta, no solo el texto", () => {
+    const proposal = { diff: { summary: "Un cambio propuesto.", changes: [{
+      field: "relation", label: "Relacion", before: null, after: "origen —depends_on→ destino",
+      relation: { sourceSlug: "origen", targetSlug: "destino", beforeTypeCode: null, afterTypeCode: "depends_on" },
+    }] } } as unknown as Proposal;
+
+    const { container } = render(<ProposalDiff proposal={proposal} styles={styles} />);
+
+    const summary = container.querySelector(".proposal-diff-relation");
+    expect(summary).not.toBeNull();
+    expect(summary!.querySelectorAll(".connection-wire")).toHaveLength(1);
+    expect(summary).toHaveTextContent("origen");
+    expect(summary).toHaveTextContent("destino");
+    // El texto en crudo se queda debajo, para quien quiera el detalle.
+    expect(container.querySelector(".proposal-diff-after .proposal-diff-document")).toHaveTextContent("origen —depends_on→ destino");
+  });
+
+  it("pinta un cable por estado cuando una relacion cambia de tipo", () => {
+    const proposal = { diff: { summary: "Un cambio propuesto.", changes: [{
+      field: "relationType", label: "Tipo de relacion", before: "depends_on", after: "relates_to",
+      relation: { sourceSlug: "origen", targetSlug: "destino", beforeTypeCode: "depends_on", afterTypeCode: "relates_to" },
+    }] } } as unknown as Proposal;
+
+    const { container } = render(<ProposalDiff proposal={proposal} styles={styles} />);
+
+    const rows = container.querySelectorAll(".proposal-diff-relation-row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Antes");
+    expect(rows[1]).toHaveTextContent("Después");
+    expect(container.querySelectorAll(".proposal-diff-relation .connection-wire")).toHaveLength(2);
+  });
+
+  it("pinta un solo cable apagado cuando una relacion se retira, sin duplicarlo", () => {
+    const proposal = { diff: { summary: "Un cambio propuesto.", changes: [{
+      field: "status", label: "Estado", before: "published", after: "deprecated",
+      relation: { sourceSlug: "origen", targetSlug: "destino", beforeTypeCode: "depends_on", afterTypeCode: "depends_on" },
+    }] } } as unknown as Proposal;
+
+    const { container } = render(<ProposalDiff proposal={proposal} styles={styles} />);
+
+    const summary = container.querySelector(".proposal-diff-relation");
+    expect(summary).toHaveClass("is-retiring");
+    expect(summary!.querySelectorAll(".connection-wire")).toHaveLength(1);
+    expect(summary).toHaveTextContent("se retira");
   });
 });
