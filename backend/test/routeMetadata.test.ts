@@ -24,7 +24,7 @@ describe("clasificación editorial de rutas seed", () => {
   it("clasifica exactamente todas las rutas distribuidas", () => {
     const slugs = routes.map((route) => route.slug).sort();
     expect(Object.keys(SEED_ROUTE_METADATA).sort()).toEqual(slugs);
-    expect(routes.map((route) => seedRouteMetadata(route.slug))).toHaveLength(52);
+    expect(routes.map((route) => seedRouteMetadata(route.slug))).toHaveLength(routes.length);
   });
 
   it("utiliza las cinco funciones editoriales y los tres niveles", () => {

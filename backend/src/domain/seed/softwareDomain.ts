@@ -15,6 +15,10 @@ export const sources: SeedSource[] = [
 
 export const concepts: SeedConcept[] = [
   { slug: "software-architecture", name: "Arquitectura de software", kind: "abstract_concept", summary: "Estructura fundamental de un sistema, sus componentes y las decisiones que condicionan su evolución.", body: "La arquitectura de software describe componentes, responsabilidades, relaciones y restricciones que resultan costosas de cambiar. Sirve para razonar sobre atributos como disponibilidad, seguridad y mantenibilidad. No es solo un diagrama: incluye decisiones y consecuencias verificables en el sistema construido.", sources: ["sweng-swebok"] },
+  { slug: "architectural-decision", name: "Decisión arquitectónica", kind: "abstract_concept", aliases: ["ADR"], summary: "Elección de diseño significativa junto con su contexto, alternativas y consecuencias esperadas.", body: "Una decisión arquitectónica registra qué problema condiciona la estructura del sistema, qué opciones se consideraron y qué compromisos se aceptaron. Documentar el razonamiento permite revisar la decisión cuando cambian las fuerzas originales, en lugar de conservarla como una regla sin contexto.", sources: ["sweng-swebok"] },
+  { slug: "quality-attribute", name: "Atributo de calidad", kind: "abstract_concept", summary: "Propiedad evaluable del comportamiento de un sistema, como disponibilidad, seguridad o mantenibilidad.", body: "Un atributo de calidad expresa cómo debe responder el sistema ante un estímulo dentro de un contexto y con una medida observable. Convertir palabras generales como rápido o escalable en escenarios verificables permite comparar alternativas arquitectónicas y reconocer sus compromisos.", sources: ["sweng-swebok"] },
+  { slug: "coupling", name: "Acoplamiento", kind: "abstract_concept", summary: "Grado en que un componente depende del conocimiento o comportamiento interno de otros componentes.", body: "El acoplamiento aumenta cuando un módulo conoce detalles, tiempos o cambios de otro que no forman parte de un contrato estable. Reducirlo facilita evolución y pruebas independientes, aunque toda colaboración útil conserva alguna dependencia que debe hacerse explícita.", sources: ["sweng-swebok"] },
+  { slug: "cohesion", name: "Cohesión", kind: "abstract_concept", summary: "Grado en que las responsabilidades de un módulo contribuyen a un propósito claro y relacionado.", body: "Un módulo cohesivo agrupa decisiones que cambian por razones relacionadas y evita reunir capacidades solo por conveniencia técnica. La cohesión ayuda a localizar comportamiento y suele reducir la superficie de su interfaz, pero no impone que cada módulo sea pequeño.", sources: ["sweng-swebok"] },
   { slug: "software-module", name: "Módulo de software", kind: "abstract_concept", aliases: ["Módulo"], summary: "Unidad de software con una responsabilidad y una interfaz delimitadas.", body: "Un módulo encapsula una parte del comportamiento y expone una interfaz a sus consumidores. Una frontera útil reduce el conocimiento compartido y permite cambiar la implementación sin propagar detalles. El lenguaje o la plataforma pueden materializarlo como paquete, biblioteca o componente.", sources: ["sweng-swebok"] },
   { slug: "api", name: "API", kind: "abstract_concept", aliases: ["Application Programming Interface"], summary: "Contrato mediante el que un componente ofrece capacidades a otros programas.", body: "Una API define operaciones, datos, errores y reglas de interacción observables por sus consumidores. Puede ser local o remota y adoptar distintos estilos. Tratarla como contrato obliga a gestionar compatibilidad y evolución de forma separada de su implementación interna.", sources: ["openapi-spec"] },
   { slug: "rest", name: "REST", kind: "abstract_concept", aliases: ["Representational State Transfer"], summary: "Estilo arquitectónico para sistemas distribuidos basado en recursos y una interfaz uniforme.", body: "REST combina restricciones como cliente-servidor, ausencia de estado de sesión en el servidor, caché e interfaz uniforme. HTTP facilita implementarlo, pero una API HTTP no es automáticamente REST. El estilo busca que los componentes evolucionen de manera independiente mediante representaciones y semántica compartida.", sources: ["rest-fielding"] },
@@ -28,6 +32,13 @@ export const concepts: SeedConcept[] = [
 
 export const relations: SeedRelation[] = [
   { source: "software-architecture", type: "uses", target: "software-module" },
+  { source: "architectural-decision", type: "part_of", target: "software-architecture" },
+  { source: "quality-attribute", type: "part_of", target: "software-architecture" },
+  { source: "coupling", type: "part_of", target: "software-architecture" },
+  { source: "cohesion", type: "part_of", target: "software-architecture" },
+  { source: "architectural-decision", type: "uses", target: "quality-attribute" },
+  { source: "software-module", type: "uses", target: "cohesion" },
+  { source: "software-dependency", type: "uses", target: "coupling" },
   { source: "software-module", type: "exposes", target: "api" },
   { source: "rest", type: "uses", target: "http" },
   { source: "rest", type: "implements", target: "api" },
@@ -40,6 +51,12 @@ export const relations: SeedRelation[] = [
 ];
 
 export const learningPaths: SeedLearningPath[] = [
+  { slug: "decisiones-y-modulos-de-software", title: "Decisiones y módulos de software", description: "Cómo convertir atributos de calidad en fronteras y decisiones arquitectónicas explícitas.", status: "published", blocks: [
+    { title: "Nombrar lo que debe conservarse", intro: "Los atributos de calidad convierten expectativas generales en escenarios que permiten evaluar una arquitectura.", concepts: [{ slug: "software-architecture", role: "primary" }, { slug: "quality-attribute", role: "primary" }] },
+    { title: "Registrar decisiones y consecuencias", intro: "Una decisión arquitectónica conserva el contexto y los compromisos que explican por qué se eligió una estructura.", concepts: [{ slug: "architectural-decision", role: "primary" }, { slug: "quality-attribute", role: "support" }] },
+    { title: "Trazar fronteras útiles", intro: "Los módulos cohesionan responsabilidades y exponen contratos sin filtrar innecesariamente sus detalles internos.", concepts: [{ slug: "software-module", role: "primary" }, { slug: "cohesion", role: "primary" }, { slug: "encapsulation", role: "support" }] },
+    { title: "Controlar dependencias", intro: "El acoplamiento permite reconocer qué conocimiento compartido dificulta cambiar módulos por separado.", concepts: [{ slug: "coupling", role: "primary" }, { slug: "software-dependency", role: "primary" }, { slug: "api", role: "support" }] },
+  ] },
   { slug: "disenar-una-api-mantenible", title: "Diseñar una API mantenible", description: "De las fronteras internas a un contrato HTTP que pueda evolucionar.", status: "published", blocks: [
     { title: "Separar responsabilidades", intro: "Antes de publicar operaciones conviene identificar componentes con responsabilidades claras. La arquitectura y los módulos hacen visible dónde debe vivir cada decisión.", concepts: [{ slug: "software-architecture", role: "primary" }, { slug: "software-module", role: "primary" }] },
     { title: "Convertir una frontera en contrato", intro: "Una API expone solo la parte que otros componentes necesitan y permite mantener privada la implementación del módulo.", concepts: [{ slug: "api", role: "primary" }, { slug: "software-module", role: "support" }] },

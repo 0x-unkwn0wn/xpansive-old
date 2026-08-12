@@ -15,6 +15,10 @@ export const sources: SeedSource[] = [
 
 export const concepts: SeedConcept[] = [
   { slug: "cloud-computing", name: "Computación en la nube", kind: "abstract_concept", aliases: ["Cloud computing"], summary: "Modelo de acceso bajo demanda a recursos configurables que pueden aprovisionarse rápidamente.", body: "La computación en la nube ofrece recursos compartidos mediante interfaces de autoservicio, elasticidad y medición de uso. Describe un modelo operativo, no una ubicación física ni un producto concreto. Los servicios abstraen partes distintas de la infraestructura y reparten responsabilidades entre proveedor y consumidor.", sources: ["nist-cloud"] },
+  { slug: "on-demand-self-service", name: "Autoservicio bajo demanda", kind: "abstract_concept", summary: "Capacidad de aprovisionar recursos automáticamente cuando se necesitan, sin intervención manual del proveedor.", body: "El autoservicio bajo demanda permite solicitar cómputo, red o almacenamiento mediante una interfaz y obtenerlo de forma automática. Para que sea seguro necesita identidad, cuotas, políticas y trazabilidad; automatizar la petición no elimina la responsabilidad sobre el recurso creado.", sources: ["nist-cloud"] },
+  { slug: "resource-pooling", name: "Agrupación de recursos", kind: "abstract_concept", summary: "Asignación dinámica de una capacidad compartida entre múltiples consumidores según la demanda.", body: "La agrupación de recursos combina infraestructura física y virtual para servir a varios consumidores con aislamiento lógico. El proveedor reasigna capacidad sin que cada cliente controle la ubicación exacta, aunque región, residencia y clases de servicio siguen siendo restricciones observables.", sources: ["nist-cloud"] },
+  { slug: "cloud-elasticity", name: "Elasticidad cloud", kind: "abstract_concept", summary: "Capacidad de aumentar o reducir recursos rápidamente para aproximarlos a la demanda actual.", body: "La elasticidad hace que la capacidad pueda parecer amplia y disponible cuando se necesita, pero depende de límites, cuotas y tiempos de aprovisionamiento reales. Una aplicación elástica debe tolerar recursos efímeros y separar el estado duradero de las instancias sustituibles.", sources: ["nist-cloud"] },
+  { slug: "measured-service", name: "Servicio medido", kind: "abstract_concept", summary: "Medición del consumo de recursos para aportar control, transparencia y asignación de costes.", body: "Un servicio medido registra unidades como almacenamiento, transferencia o tiempo de cómputo para consumidores y proveedor. La medición permite presupuestos y optimización, pero una métrica de facturación no equivale por sí sola a una señal de rendimiento o de valor para el usuario.", sources: ["nist-cloud"] },
   { slug: "virtual-machine", name: "Máquina virtual", kind: "abstract_concept", aliases: ["VM"], summary: "Entorno de cómputo aislado que presenta hardware virtual a un sistema operativo invitado.", body: "Una máquina virtual ejecuta un sistema operativo sobre recursos virtualizados de CPU, memoria, red y almacenamiento. Proporciona una frontera diferente a la del contenedor porque incluye un kernel invitado. Su ciclo de vida puede automatizarse como cualquier otro recurso de infraestructura.", sources: ["nist-cloud"] },
   { slug: "hypervisor", name: "Hipervisor", kind: "abstract_concept", summary: "Capa que crea y administra máquinas virtuales sobre recursos físicos.", body: "El hipervisor reparte hardware entre máquinas virtuales y controla su ejecución aislada. Puede ejecutarse directamente sobre el equipo o sobre un sistema anfitrión. La virtualización permite consolidar cargas, pero no elimina límites físicos ni la necesidad de gestionar capacidad.", sources: ["nist-cloud"] },
   { slug: "cloud-region", name: "Región cloud", kind: "abstract_concept", aliases: ["Región"], summary: "Área geográfica independiente en la que un proveedor agrupa infraestructura cloud.", body: "Una región contiene varias ubicaciones de infraestructura separadas y permite decidir proximidad, residencia de datos y alcance de fallos. Replicar entre regiones aumenta la tolerancia a desastres, pero añade latencia, coste y problemas de consistencia que la aplicación debe asumir.", sources: ["aws-regions"] },
@@ -28,6 +32,15 @@ export const concepts: SeedConcept[] = [
 
 export const relations: SeedRelation[] = [
   { source: "cloud-computing", type: "uses", target: "virtual-machine" },
+  { source: "on-demand-self-service", type: "part_of", target: "cloud-computing" },
+  { source: "on-demand-self-service", type: "uses", target: "api" },
+  { source: "resource-pooling", type: "part_of", target: "cloud-computing" },
+  { source: "cloud-elasticity", type: "part_of", target: "cloud-computing" },
+  { source: "measured-service", type: "part_of", target: "cloud-computing" },
+  { source: "autoscaling", type: "implements", target: "cloud-elasticity" },
+  { source: "measured-service", type: "uses", target: "metric" },
+  { source: "cloud-region", type: "part_of", target: "cloud-computing" },
+  { source: "object-storage", type: "part_of", target: "resource-pooling" },
   { source: "virtual-machine", type: "runs_on", target: "hypervisor" },
   { source: "availability-zone", type: "part_of", target: "cloud-region" },
   { source: "load-balancer", type: "uses", target: "tcp" },
@@ -40,6 +53,12 @@ export const relations: SeedRelation[] = [
 ];
 
 export const learningPaths: SeedLearningPath[] = [
+  { slug: "principios-del-modelo-cloud", title: "Principios del modelo cloud", description: "Qué propiedades distinguen la nube de una infraestructura simplemente remota o virtualizada.", status: "published", blocks: [
+    { title: "Solicitar capacidad mediante interfaces", intro: "El autoservicio convierte el aprovisionamiento en una operación automatizada y gobernada mediante API.", concepts: [{ slug: "cloud-computing", role: "primary" }, { slug: "on-demand-self-service", role: "primary" }, { slug: "api", role: "support" }] },
+    { title: "Compartir capacidad con aislamiento", intro: "La agrupación permite reasignar recursos entre consumidores sin borrar fronteras de seguridad y ubicación.", concepts: [{ slug: "resource-pooling", role: "primary" }, { slug: "virtual-machine", role: "support" }, { slug: "object-storage", role: "support" }] },
+    { title: "Adaptarse a la demanda", intro: "Elasticidad describe la propiedad del modelo; el autoescalado es uno de los mecanismos que puede implementarla.", concepts: [{ slug: "cloud-elasticity", role: "primary" }, { slug: "autoscaling", role: "primary" }] },
+    { title: "Medir uso y consecuencias", intro: "La medición aporta control y transparencia, pero debe distinguir consumo facturable de salud técnica.", concepts: [{ slug: "measured-service", role: "primary" }, { slug: "metric", role: "support" }, { slug: "observability", role: "support" }] },
+  ] },
   { slug: "fundamentos-de-infraestructura-cloud", title: "Fundamentos de infraestructura cloud", description: "De la virtualización a una aplicación distribuida entre zonas y servida con una dirección estable.", status: "published", blocks: [
     { title: "Entender el modelo cloud", intro: "La nube combina autoservicio, recursos compartidos y elasticidad. La máquina virtual permite ver una de las unidades de cómputo que ese modelo expone.", concepts: [{ slug: "cloud-computing", role: "primary" }, { slug: "virtual-machine", role: "primary" }] },
     { title: "Separar invitados del hardware", intro: "El hipervisor presenta recursos virtuales y mantiene kernels invitados separados, una frontera distinta de la que ofrecen los contenedores.", concepts: [{ slug: "hypervisor", role: "primary" }, { slug: "virtual-machine", role: "primary" }, { slug: "container", role: "support" }] },

@@ -40,6 +40,12 @@ export const concepts: SeedConcept[] = [
     sources: ["postgres-ddl"],
   },
   {
+    slug: "foreign-key", name: "Clave foránea", kind: "abstract_concept",
+    aliases: ["FK", "Llave foránea"], summary: "Restricción que vincula una o varias columnas de una tabla con la clave de otra tabla para preservar la integridad referencial entre ellas.",
+    body: "Una clave foránea vincula una o varias columnas de una tabla con la clave primaria o una restricción única de otra tabla, que puede ser la misma. El sistema impide insertar un valor que no exista ya en la tabla referenciada, y aplica una acción definida -restringir, propagar o anular- cuando esa fila referenciada se actualiza o se elimina. La restricción hace verificable una relación entre tablas que, sin ella, dependería solo de la disciplina de quien escribe.",
+    sources: ["postgres-ddl"],
+  },
+  {
     slug: "database-index", name: "Índice de base de datos", kind: "abstract_concept", aliases: ["Índice"],
     summary: "Estructura auxiliar que acelera determinados accesos a costa de espacio y trabajo de mantenimiento.",
     body: "Un índice conserva una organización adicional derivada de una o más columnas. El optimizador puede usarla para evitar examinar todas las filas, pero cada escritura debe mantenerla y no toda consulta se beneficia de ella. Su utilidad depende del operador, la distribución de datos y el coste estimado.",
@@ -70,6 +76,8 @@ export const relations: SeedRelation[] = [
   { source: "sql", type: "uses", target: "relational-database" },
   { source: "relational-database", type: "uses", target: "database-table" },
   { source: "database-table", type: "uses", target: "primary-key" },
+  { source: "database-table", type: "uses", target: "foreign-key" },
+  { source: "foreign-key", type: "requires", target: "primary-key" },
   { source: "database-index", type: "uses", target: "database-table" },
   { source: "database-transaction", type: "implements", target: "acid" },
   { source: "postgresql", type: "implements", target: "sql" },
@@ -83,7 +91,7 @@ export const learningPaths: SeedLearningPath[] = [
     description: "Del modelo relacional a tablas, claves, consultas e índices.", status: "published",
     blocks: [
       { title: "Pensar en relaciones", intro: "Antes de elegir un producto conviene separar el modelo lógico de su implementación. La base relacional presenta los datos como relaciones y la tabla les da una forma operativa reconocible.", concepts: [{ slug: "relational-database", role: "primary" }, { slug: "database-table", role: "primary" }] },
-      { title: "Dar identidad a las filas", intro: "Una colección de filas necesita una identidad estable para poder ser referenciada y protegida contra duplicados. La clave primaria introduce esa restricción dentro del esquema.", concepts: [{ slug: "primary-key", role: "primary" }, { slug: "database-table", role: "support" }] },
+      { title: "Dar identidad a las filas", intro: "Una colección de filas necesita una identidad estable para poder ser referenciada y protegida contra duplicados. La clave primaria introduce esa restricción dentro del esquema.", concepts: [{ slug: "primary-key", role: "primary" }, { slug: "foreign-key", role: "support" }, { slug: "database-table", role: "support" }] },
       { title: "Expresar consultas", intro: "Con la estructura definida, SQL permite describir qué datos se quieren obtener o modificar sin fijar el recorrido físico que debe seguir el motor.", concepts: [{ slug: "sql", role: "primary" }, { slug: "relational-database", role: "support" }] },
       { title: "Acelerar accesos", intro: "El índice conecta la consulta lógica con una decisión física: puede reducir el trabajo de lectura, pero añade espacio y coste a cada escritura.", concepts: [{ slug: "database-index", role: "primary" }, { slug: "database-table", role: "support" }, { slug: "sql", role: "support" }] },
     ],

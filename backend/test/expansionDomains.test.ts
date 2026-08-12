@@ -53,4 +53,18 @@ describe("ampliación curricular", () => {
       }
     }
   });
+
+  it("integra la orientación a objetos en el grafo en vez de dejarla aislada", () => {
+    const programming = expansionDomains.find((domain) => domain.domainCode === "programming-languages")!;
+    const fundamental = new Set(["object", "class", "encapsulation", "object-composition", "polymorphism", "interface"]);
+    expect(programming.concepts.filter((concept) => fundamental.has(concept.slug))).toHaveLength(fundamental.size);
+
+    const oopRelations = programming.relations.filter((relation) =>
+      relation.source === "object-oriented-programming" || relation.target === "object-oriented-programming");
+    expect(oopRelations.length).toBeGreaterThanOrEqual(7);
+    expect(oopRelations).toContainEqual({
+      source: "object-oriented-programming", type: "compares_with", target: "functional-programming",
+    });
+    expect(programming.relations).toContainEqual({ source: "software-module", type: "uses", target: "encapsulation" });
+  });
 });
