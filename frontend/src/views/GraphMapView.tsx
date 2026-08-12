@@ -28,6 +28,7 @@ import { useI18n, type Locale } from "../i18n.js";
 import { navigate } from "../router.js";
 import { perspectiveLabel, typesInPerspective } from "../relationSemantics.js";
 import { describePolicy, styleFor, type RelationStyleMap } from "../relationStyle.js";
+import { getGraphLayoutProfile, graphLayoutOptions, type GraphLayoutScope } from "../graphLayout.js";
 
 interface Props {
   styles: RelationStyleMap;
@@ -50,54 +51,8 @@ const NODE_TEXT = "#d7e0e3";
 const DEFAULT_SEPARATION = 45;
 cytoscape.use(fcose);
 
-function forceLayout(separation: number) {
-  return {
-    name: "fcose" as const,
-    quality: "proof" as const,
-    animate: false,
-    fit: false,
-    nodeDimensionsIncludeLabels: true,
-    nodeSeparation: 24 + separation * 1.4,
-    nodeRepulsion: 5000 + separation * 260,
-    idealEdgeLength: 55 + separation * 2.4,
-    edgeElasticity: 0.35,
-    gravity: 0.16,
-    gravityCompound: 0.7,
-    gravityRange: 4.5,
-    numIter: 3500,
-    tile: true,
-    tilingPaddingHorizontal: 18 + separation * 0.9,
-    tilingPaddingVertical: 18 + separation * 0.9,
-    // Un filtro de área suele producir varios componentes desconectados. Si no
-    // se empaquetan, fCoSE puede dejar un nodo aislado a enorme distancia del
-    // componente principal aunque el layout se haya recalculado correctamente.
-    packComponents: true,
-    padding: 56,
-    randomize: true,
-  };
-}
-
-/** Detecta comunidades por conectividad y las convierte en nodos compuestos. */
-function applyTopologyClusters(cy: Core): void {
-  const communities = cy.elements().markovClustering({
-    inflateFactor: 2.1,
-    expandFactor: 2,
-    maxIterations: 40,
-  }).filter((community) => community.length >= 3);
-
-  communities.forEach((community, index) => {
-    const parentId = `community-${index + 1}`;
-    const names = community
-      .sort((a, b) => Number(b.data("degree")) - Number(a.data("degree")))
-      .slice(0, 2)
-      .map((node) => node.data("label") as string);
-    const parent = cy.add({
-      group: "nodes",
-      data: { id: parentId, label: names.join(" · "), isCluster: "yes" },
-    });
-    parent.unselectify();
-    community.forEach((node) => { node.move({ parent: parentId }); });
-  });
+function forceLayout(nodeCount: number, edgeCount: number, scope: GraphLayoutScope, separation: number) {
+  return graphLayoutOptions(getGraphLayoutProfile(nodeCount, edgeCount, scope, separation));
 }
 
 /**
@@ -176,10 +131,8 @@ function fitFocus(cy: Core, slugs: ReadonlySet<string>): void {
 }
 
 type LabelMode = "smart" | "all" | "none";
-interface MapTooltip { x: number; y: number; title: string; detail: string; color?: string }
 interface MapSelection { kind: "node" | "edge"; title: string; detail: string; slug?: string; color?: string }
 
-function overlapGap(separation: number): number { return 10 + separation * 0.75; }
 const MAP_COPY = {
   es: { perspective: "Perspectiva", controls: "Controles del mapa", showControls: "Mostrar controles", hideControls: "Ocultar controles", showLegend: "Mostrar leyenda", hideLegend: "Ocultar leyenda", openConcept: "Abrir concepto", selected: "Elemento seleccionado", view: "Vista", zoomOut: "Alejar", zoomIn: "Acercar", fit: "Encajar", fitTitle: "Mostrar y encajar todo el mapa", redistribute: "Redistribuir", redistributeTitle: "Recalcular la posición de los nodos", focus: "Foco", search: "Buscar concepto", searchPlaceholder: "Buscar concepto…", hops: "Saltos", clearFocus: "Quitar foco", filters: "Filtros", area: "Área", allCatalog: "Todo el catálogo", labels: "Etiquetas", smart: "Inteligentes", all: "Todas", none: "Ninguna", minimumConnections: "Conexiones mín.", distribution: "Distribución", separation: "Separación", compact: "Compacta", balanced: "Equilibrada", wide: "Amplia", loading: "Calculando disposición…", hint: "Arrastra para recorrer · rueda para acercar · pasa el cursor para ver detalles · clic para abrir", touchHint: "Arrastra para recorrer · pellizca para acercar · gira con dos dedos para rotar 360° · toca para inspeccionar", relationTypes: "Tipos de relación", nodes: "Nodos", nodeLegend: "El tamaño representa el grado: cuántas relaciones vigentes tocan el concepto. Borde rojo discontinuo = concepto deprecado.", concepts: "conceptos", edges: "relaciones", concept: "Concepto", noRelations: "sin relaciones visibles", relationType: "tipo de relación", relationTypesCount: "tipos de relación", identified: "identificados sobre cada línea", error: "No se pudo dibujar el mapa" },
   en: { perspective: "Perspective", controls: "Map controls", showControls: "Show controls", hideControls: "Hide controls", showLegend: "Show legend", hideLegend: "Hide legend", openConcept: "Open concept", selected: "Selected item", view: "View", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", fitTitle: "Show and fit the entire map", redistribute: "Rearrange", redistributeTitle: "Recalculate node positions", focus: "Focus", search: "Search concept", searchPlaceholder: "Search concept…", hops: "Hops", clearFocus: "Clear focus", filters: "Filters", area: "Area", allCatalog: "Entire catalog", labels: "Labels", smart: "Smart", all: "All", none: "None", minimumConnections: "Min. connections", distribution: "Layout", separation: "Spacing", compact: "Compact", balanced: "Balanced", wide: "Wide", loading: "Calculating layout…", hint: "Drag to pan · scroll to zoom · hover for details · click to open", touchHint: "Drag to pan · pinch to zoom · twist with two fingers to rotate 360° · tap to inspect", relationTypes: "Relationship types", nodes: "Nodes", nodeLegend: "Size represents degree: the number of active relationships touching the concept. Dashed red border = deprecated concept.", concepts: "concepts", edges: "relationships", concept: "Concept", noRelations: "no visible relationships", relationType: "relationship type", relationTypesCount: "relationship types", identified: "identified on each line", error: "The map could not be drawn" },
@@ -251,7 +204,6 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
   const [perspective, setPerspective] = useState<GraphPerspective>(
     isPerspective(initialPerspective) ? initialPerspective : "all",
   );
-  const [tooltip, setTooltip] = useState<MapTooltip | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   // Los paneles arrancan visibles para que sus herramientas sigan siendo
   // descubribles; "plegable" significa que el usuario puede ganar espacio,
@@ -465,8 +417,6 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       wheelSensitivity: 0.2,
     });
 
-    applyTopologyClusters(cy);
-
     const updateSemanticZoom = (): void => {
       const zoom = cy.zoom();
       const readable = zoom >= 0.72;
@@ -508,12 +458,11 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     cy.on("tap", 'node[isCluster = "no"]', (event) => {
       const node = event.target as NodeSingular;
       if (finePointer.matches) navigate({ view: "article", slug: node.data("slug") as string });
-      else { setTooltip(null); setSelection(inspectNode(node)); }
+      else setSelection(inspectNode(node));
     });
     // Un clic/tap fija la relación en el panel tanto con ratón como en táctil.
     // El hover sigue siendo una previsualización efímera en escritorio.
     cy.on("tap", "edge", (event) => {
-      setTooltip(null);
       setSelection(inspectEdge(event.target as EdgeSingular));
     });
     cy.on("tap", (event) => { if (event.target === cy) { clearInspection(); setSelection(null); } });
@@ -521,16 +470,10 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     cy.on("mouseover", 'node[isCluster = "no"]', (event) => {
       if (!finePointer.matches) return;
       const node = event.target as NodeSingular;
-      const inspected = inspectNode(node);
+      inspectNode(node);
       // Los padres compuestos solo agrupan el layout. Atenuar uno atenua por
       // herencia visual a todos sus hijos, incluso al foco y sus vecinos.
       // Por eso el estado hover se aplica exclusivamente a entidades reales.
-      setTooltip({
-        x: event.renderedPosition.x,
-        y: event.renderedPosition.y,
-        title: inspected.title,
-        detail: inspected.detail,
-      });
     });
 
     cy.on("mouseout", 'node[isCluster = "no"]', (event) => {
@@ -540,29 +483,19 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       cy.nodes('[isCluster = "no"]').removeClass("related-label");
       const node = event.target as NodeSingular;
       node.removeClass("label-hovered");
-      setTooltip(null);
     });
 
     cy.on("mouseover", "edge", (event) => {
       if (!finePointer.matches) return;
       const edge = event.target as EdgeSingular;
-      const inspected = inspectEdge(edge);
-      setTooltip({
-        x: event.renderedPosition.x,
-        y: event.renderedPosition.y,
-        title: inspected.title,
-        detail: inspected.detail,
-        color: edge.data("color") as string,
-      });
+      inspectEdge(edge);
     });
     cy.on("mouseout", "edge", () => {
       if (!finePointer.matches) return;
       cy.nodes('[isCluster = "no"]').removeClass("dimmed");
       cy.edges().removeClass("dimmed highlighted relation-context");
-      setTooltip(null);
     });
-    cy.on("pan", () => setTooltip(null));
-    cy.on("zoom", () => { updateSemanticZoom(); setTooltip(null); });
+    cy.on("zoom", updateSemanticZoom);
 
     // Cytoscape ofrece pan y pinch-zoom, pero no rotación de viewport. El gesto
     // de torsión rota las posiciones de los nodos alrededor del punto medio de
@@ -612,7 +545,8 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
 
     cy.one("layoutstop", () => {
       laidOut = true;
-      separateOverlaps(cy, overlapGap(DEFAULT_SEPARATION));
+      const profile = getGraphLayoutProfile(graph.nodes.length, graph.edges.length, "global", DEFAULT_SEPARATION);
+      separateOverlaps(cy, profile.overlapGap);
       if (focus !== undefined) fitFocus(cy, new Set([focus]));
       else fitAll(cy);
     });
@@ -621,7 +555,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     observer.observe(container);
 
     cyRef.current = cy;
-    cy.layout(forceLayout(DEFAULT_SEPARATION)).run();
+    cy.layout(forceLayout(graph.nodes.length, graph.edges.length, "global", DEFAULT_SEPARATION)).run();
     return () => {
       container.removeEventListener("touchstart", beginTouchRotation);
       container.removeEventListener("touchmove", rotateWithTouches);
@@ -653,9 +587,15 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       const visible = labelMode === "all" || (labelMode === "smart" && Number(node.data("degree")) >= 4);
       node.toggleClass("label-visible", visible);
     });
-    separateOverlaps(cy, overlapGap(separationRef.current));
+    const profile = getGraphLayoutProfile(
+      cy.nodes('[isCluster = "no"]').filter((node) => node.visible()).length,
+      cy.edges().filter((edge) => edge.visible()).length,
+      areaSlugs === null ? "global" : "filtered",
+      separationRef.current,
+    );
+    separateOverlaps(cy, profile.overlapGap);
     fitAll(cy);
-  }, [labelMode, graph]);
+  }, [labelMode, graph, areaSlugs]);
 
   function redistribute(nextSeparation = separation): void {
     const cy = cyRef.current;
@@ -664,9 +604,11 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     const visibleNodes = cy.nodes('[isCluster = "no"]').filter((node) => node.visible());
     const visibleEdges = cy.edges().filter((edge) => edge.visible() && edge.source().visible() && edge.target().visible());
     const elements = visibleNodes.union(visibleEdges).union(visibleNodes.parents());
-    const layout = elements.layout(forceLayout(nextSeparation));
+    const scope = areaSlugs === null && focusSlugs === null ? "global" : "filtered";
+    const profile = getGraphLayoutProfile(visibleNodes.length, visibleEdges.length, scope, nextSeparation);
+    const layout = elements.layout(graphLayoutOptions(profile));
     layout.one("layoutstop", () => {
-      separateOverlaps(cy, overlapGap(nextSeparation));
+      separateOverlaps(cy, profile.overlapGap);
       requestAnimationFrame(() => fitAll(cy));
     });
     layout.run();
@@ -754,7 +696,10 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     if (cy === null) return;
     const visible = cy.nodes('[isCluster = "no"]').filter((node) => node.visible());
     if (visible.length === 0) return;
-    separateOverlaps(cy, overlapGap(separationRef.current));
+    const visibleEdges = cy.edges().filter((edge) => edge.visible() && edge.source().visible() && edge.target().visible());
+    const scope = areaSlugs === null ? "global" : "filtered";
+    const profile = getGraphLayoutProfile(visible.length, visibleEdges.length, scope, separationRef.current);
+    separateOverlaps(cy, profile.overlapGap);
     if (focusSlugs !== null) fitFocus(cy, focusSlugs);
     // Un área es también un conjunto de resultados: se centra completo con la
     // misma vista global que "Todo", sin imponer el zoom mínimo de legibilidad.
@@ -781,9 +726,11 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       edge.visible() && edge.source().visible() && edge.target().visible(),
     );
     const elements = nodes.union(edges).union(nodes.parents());
-    const layout = elements.layout(forceLayout(separationRef.current));
+    const scope = areaSlugs === null ? "global" : "filtered";
+    const profile = getGraphLayoutProfile(nodes.length, edges.length, scope, separationRef.current);
+    const layout = elements.layout(graphLayoutOptions(profile));
     layout.one("layoutstop", () => {
-      separateOverlaps(cy, overlapGap(separationRef.current));
+      separateOverlaps(cy, profile.overlapGap);
       fitAll(cy);
     });
     layout.run();
@@ -828,108 +775,116 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     <div className={`map${legendOpen ? " legend-open" : ""}`}>
       <div className="map-canvas">
         <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
-        {graph !== null && !controlsOpen && <button type="button" className="map-controls-toggle" aria-expanded="false" aria-controls="map-controls" onClick={() => setControlsOpen(true)}>{copy.showControls}</button>}
+        {graph !== null && !controlsOpen && <button type="button" className="map-controls-toggle map-panel-icon-button" aria-label={copy.showControls} title={copy.showControls} aria-expanded="false" aria-controls="map-controls" onClick={() => setControlsOpen(true)}><MapPanelIcon kind="controls" /></button>}
         {graph !== null && (
           <div className={`map-controls${controlsOpen ? " is-open" : ""}`} id="map-controls" aria-label={copy.controls}>
-            <button type="button" className="map-panel-collapse" aria-expanded="true" aria-controls="map-controls" onClick={() => setControlsOpen(false)}>{copy.hideControls}</button>
-            <div className="map-control-group map-view-controls" role="group" aria-label={copy.view}>
-              <span className="map-control-title">{copy.view}</span>
-              <div className="map-control-buttons">
-                <button type="button" className="map-icon-button" onClick={() => zoomBy(0.8)} title={copy.zoomOut} aria-label={copy.zoomOut}>−</button>
-                <button type="button" className="map-icon-button" onClick={() => zoomBy(1.25)} title={copy.zoomIn} aria-label={copy.zoomIn}>+</button>
-                <button type="button" onClick={showAll} title={copy.fitTitle}>{copy.fit}</button>
-                <button type="button" onClick={() => redistribute(separation)} title={copy.redistributeTitle}>{copy.redistribute}</button>
-              </div>
-            </div>
-            <div className="map-control-group map-focus-control" role="group" aria-label={copy.focus}>
-              <span className="map-control-title">{copy.focus}</span>
-              <label><span className="sr-only">{copy.search}</span><input list="map-concepts" value={search} onChange={(event) => chooseFocus(event.target.value)} placeholder={copy.searchPlaceholder} /></label>
-              <datalist id="map-concepts">{graph.nodes.map((node) => <option key={node.slug} value={node.name}>{node.slug}</option>)}</datalist>
-              <label><span>{copy.hops}</span><select value={focusDepth} onChange={(event) => setFocusDepth(Number(event.target.value))}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
-              {focusSlug !== null && <button type="button" onClick={clearFocus}>{copy.clearFocus}</button>}
-            </div>
             {/*
-              La perspectiva va con los filtros y antes que ellos porque es el
-              filtro mas grueso: elige QUE PREGUNTA se le hace al mapa, y las demas
-              opciones acotan la respuesta.
+              Dos filas EXPLICITAS y no un `flex-wrap` libre en todo el panel:
+              con seis grupos envolviendo donde el ancho disponible los pillara,
+              el ancho de la caja exterior -calculado por contenido- se media
+              como si nada envolviera nunca, y se quedaba fijo en `max-width`
+              aunque el contenido real ocupara mucho menos. Una fila que no
+              envuelve DENTRO de si misma no tiene esa ambiguedad: mide lo que
+              de verdad ocupa, y la fila mas ancha de las dos es la que fija el
+              ancho del panel. La corta se centra dentro de ese ancho real, no
+              de uno inflado.
             */}
-            <div className="map-control-group map-perspective-control" role="group" aria-label={copy.perspective}>
-              <span className="map-control-title">{copy.perspective}</span>
-              <div className="map-control-buttons">
-                {GRAPH_PERSPECTIVES.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={option === perspective}
-                    className={option === perspective ? "is-active" : undefined}
-                    onClick={() => choosePerspective(option)}
-                  >
-                    {perspectiveLabel(option, locale)}
-                  </button>
-                ))}
+            {/*
+              El reparto entre filas no es solo cuestion de espacio: separa "como
+              se mira el lienzo" (vista, distribucion) de "que entra en el
+              lienzo" (foco, filtros). De paso, es tambien el reparto que mas
+              equilibra el ancho de las dos filas -colapsar+vista+distribucion
+              ronda las mismas letras que foco+filtros-, asi que centrarlas dentro
+              del panel no deja huecos grandes a los lados de la fila corta.
+            */}
+            <div className="map-controls-row">
+              <button type="button" className="map-panel-collapse map-panel-icon-button" aria-label={copy.hideControls} title={copy.hideControls} aria-expanded="true" aria-controls="map-controls" onClick={() => setControlsOpen(false)}><MapPanelIcon kind="collapse-up" /></button>
+              <div className="map-control-group map-view-controls" role="group" aria-label={copy.view}>
+                <span className="map-control-title">{copy.view}</span>
+                <div className="map-control-buttons">
+                  <button type="button" className="map-icon-button" onClick={() => zoomBy(0.8)} title={copy.zoomOut} aria-label={copy.zoomOut}>−</button>
+                  <button type="button" className="map-icon-button" onClick={() => zoomBy(1.25)} title={copy.zoomIn} aria-label={copy.zoomIn}>+</button>
+                  <button type="button" onClick={showAll} title={copy.fitTitle}>{copy.fit}</button>
+                  <button type="button" onClick={() => redistribute(separation)} title={copy.redistributeTitle}>{copy.redistribute}</button>
+                </div>
+              </div>
+              <div className="map-control-group map-spacing-controls" role="group" aria-label={copy.distribution}>
+                <span className="map-control-title">{copy.distribution}</span>
+                <label className="map-separation">
+                  <span>{copy.separation}</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={separation}
+                    aria-valuetext={`${separationName(separation, locale)}, ${separation}`}
+                    onChange={(event) => setSeparation(Number(event.target.value))}
+                    onPointerUp={(event) => redistribute(Number(event.currentTarget.value))}
+                    onKeyUp={(event) => {
+                      if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") {
+                        redistribute(Number(event.currentTarget.value));
+                      }
+                    }}
+                  />
+                  <output>{separationName(separation, locale)} · {separation}</output>
+                </label>
               </div>
             </div>
-            <div className="map-control-group map-filter-controls" role="group" aria-label={copy.filters}>
-              <span className="map-control-title">{copy.filters}</span>
-              <label className="map-area-filter">
-                <span>{copy.area}</span>
-                <select value={area} onChange={(event) => setArea(event.target.value)}>
-                  <option value="">{copy.allCatalog}</option>
-                  {domains.map((domain) => <option key={domain.id} value={domain.code}>{domain.name}</option>)}
-                </select>
-              </label>
-              <label className="map-label-mode">
-                <span>{copy.labels}</span>
-                <select value={labelMode} onChange={(event) => setLabelMode(event.target.value as LabelMode)}>
-                  <option value="smart">{copy.smart}</option>
-                  <option value="all">{copy.all}</option>
-                  <option value="none">{copy.none}</option>
-                </select>
-              </label>
-              <label className="map-minimum-degree">
-                <span>{copy.minimumConnections}</span>
-                <select value={minimumDegree} onChange={(event) => setMinimumDegree(Number(event.target.value))}>
-                  <option value="0">{copy.all}</option>
-                  <option value="1">1+</option>
-                  <option value="2">2+</option>
-                  <option value="3">3+</option>
-                  <option value="4">4+</option>
-                  <option value="5">5+</option>
-                </select>
-              </label>
+            <div className="map-controls-row">
+              <div className="map-control-group map-focus-control" role="group" aria-label={copy.focus}>
+                <span className="map-control-title">{copy.focus}</span>
+                <label><span className="sr-only">{copy.search}</span><input list="map-concepts" value={search} onChange={(event) => chooseFocus(event.target.value)} placeholder={copy.searchPlaceholder} /></label>
+                <datalist id="map-concepts">{graph.nodes.map((node) => <option key={node.slug} value={node.name}>{node.slug}</option>)}</datalist>
+                <label><span>{copy.hops}</span><select value={focusDepth} onChange={(event) => setFocusDepth(Number(event.target.value))}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+                {focusSlug !== null && <button type="button" onClick={clearFocus}>{copy.clearFocus}</button>}
+              </div>
+              <div className="map-control-group map-filter-controls" role="group" aria-label={copy.filters}>
+                <span className="map-control-title">{copy.filters}</span>
+                {/*
+                  La perspectiva va primero porque es el filtro mas grueso: elige
+                  QUE PREGUNTA se le hace al mapa, y las demas opciones acotan la
+                  respuesta. Iba en botones propios, pero un boton por opcion crece
+                  con el catalogo -"Comparaciones" fue la quinta- y un grupo que
+                  puede seguir creciendo no tiene ancho estable; un desplegable,
+                  como el resto de filtros de al lado, si lo tiene.
+                */}
+                <label className="map-perspective-filter">
+                  <span>{copy.perspective}</span>
+                  <select value={perspective} onChange={(event) => choosePerspective(event.target.value as GraphPerspective)}>
+                    {GRAPH_PERSPECTIVES.map((option) => (
+                      <option key={option} value={option}>{perspectiveLabel(option, locale)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="map-area-filter">
+                  <span>{copy.area}</span>
+                  <select value={area} onChange={(event) => setArea(event.target.value)}>
+                    <option value="">{copy.allCatalog}</option>
+                    {domains.map((domain) => <option key={domain.id} value={domain.code}>{domain.name}</option>)}
+                  </select>
+                </label>
+                <label className="map-label-mode">
+                  <span>{copy.labels}</span>
+                  <select value={labelMode} onChange={(event) => setLabelMode(event.target.value as LabelMode)}>
+                    <option value="smart">{copy.smart}</option>
+                    <option value="all">{copy.all}</option>
+                    <option value="none">{copy.none}</option>
+                  </select>
+                </label>
+                <label className="map-minimum-degree">
+                  <span>{copy.minimumConnections}</span>
+                  <select value={minimumDegree} onChange={(event) => setMinimumDegree(Number(event.target.value))}>
+                    <option value="0">{copy.all}</option>
+                    <option value="1">1+</option>
+                    <option value="2">2+</option>
+                    <option value="3">3+</option>
+                    <option value="4">4+</option>
+                    <option value="5">5+</option>
+                  </select>
+                </label>
+              </div>
             </div>
-            <div className="map-control-group map-spacing-controls" role="group" aria-label={copy.distribution}>
-              <span className="map-control-title">{copy.distribution}</span>
-              <label className="map-separation">
-                <span>{copy.separation}</span>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="5"
-                  value={separation}
-                  aria-valuetext={`${separationName(separation, locale)}, ${separation}`}
-                  onChange={(event) => setSeparation(Number(event.target.value))}
-                  onPointerUp={(event) => redistribute(Number(event.currentTarget.value))}
-                  onKeyUp={(event) => {
-                    if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") {
-                      redistribute(Number(event.currentTarget.value));
-                    }
-                  }}
-                />
-                <output>{separationName(separation, locale)} · {separation}</output>
-              </label>
-            </div>
-          </div>
-        )}
-        {tooltip !== null && (
-          <div
-            className="map-tooltip"
-            style={{ left: tooltip.x, top: tooltip.y, borderLeftColor: tooltip.color }}
-            role="status"
-          >
-            <strong>{tooltip.title}</strong>
-            <span>{tooltip.detail}</span>
           </div>
         )}
         {selection !== null && <section className="map-context-panel" aria-labelledby="map-selection-title" style={{ borderTopColor: selection.color }}><span className="map-context-eyebrow">{copy.selected}</span><strong id="map-selection-title">{selection.title}</strong><p>{selection.detail}</p>{selection.slug !== undefined && <button type="button" onClick={() => navigate({ view: "article", slug: selection.slug! })}>{copy.openConcept}</button>}</section>}
@@ -942,9 +897,9 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
         )}
       </div>
 
-      {!legendOpen && <button type="button" className="map-legend-toggle" aria-expanded="false" aria-controls="map-legend" onClick={() => setLegendOpen(true)}>{copy.showLegend}</button>}
+      {!legendOpen && <button type="button" className="map-legend-toggle map-panel-icon-button" aria-label={copy.showLegend} title={copy.showLegend} aria-expanded="false" aria-controls="map-legend" onClick={() => setLegendOpen(true)}><MapPanelIcon kind="legend" /></button>}
       <aside className={`map-legend${legendOpen ? " is-open" : ""}`} id="map-legend">
-        <button type="button" className="map-panel-collapse map-legend-collapse" aria-expanded="true" aria-controls="map-legend" onClick={() => setLegendOpen(false)}>{copy.hideLegend}</button>
+        <button type="button" className="map-panel-collapse map-legend-collapse map-panel-icon-button" aria-label={copy.hideLegend} title={copy.hideLegend} aria-expanded="true" aria-controls="map-legend" onClick={() => setLegendOpen(false)}><MapPanelIcon kind="collapse-right" /></button>
         <div className="legend-group">
           <h2 className="legend-title">{copy.relationTypes}</h2>
           {typesInGraph.map(({ style, count }) => (
@@ -1008,4 +963,11 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       </aside>
     </div>
   );
+}
+
+function MapPanelIcon({ kind }: { kind: "controls" | "legend" | "collapse-up" | "collapse-right" }) {
+  if (kind === "controls") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4m4 0h8M4 17h8m4 0h4M8 4v6m8 4v6" /></svg>;
+  if (kind === "legend") return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="1.5" /><circle cx="6" cy="12" r="1.5" /><circle cx="6" cy="18" r="1.5" /><path d="M10 6h10M10 12h10M10 18h10" /></svg>;
+  if (kind === "collapse-up") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>;
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>;
 }

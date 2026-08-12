@@ -269,6 +269,59 @@ button {
   border-bottom-color: var(--focus);
 }
 
+/* La busqueda es una herramienta global, no una vista primaria. El panel vive
+   anclado a la lupa y conserva la pagina de resultados solo para Enter/URLs. */
+.header-search { position: relative; flex: 0 0 auto; }
+.header-search-toggle {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: 1.45rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.header-search-toggle:hover,
+.header-search.is-open .header-search-toggle { border-color: var(--rule-bright); background: var(--panel-raised); color: var(--focus); }
+.header-search-panel {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 0.65rem);
+  right: 0;
+  width: min(30rem, calc(100vw - 2rem));
+  overflow: hidden;
+  border: 1px solid var(--rule-bright);
+  border-top: 2px solid var(--focus);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  box-shadow: 0 16px 42px rgb(0 0 0 / 58%);
+}
+.header-search-panel form { padding: 0.65rem; border-bottom: 1px solid var(--rule); }
+.header-search-panel input { width: 100%; min-width: 0; height: 2.6rem; padding: 0 0.75rem; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: var(--ground); color: var(--ink); font: 0.9rem var(--sans); }
+.header-search-status:empty { display: none; }
+.header-search-status,
+.header-search-empty,
+.header-search-hint { margin: 0; color: var(--ink-faint); font-size: 0.72rem; }
+.header-search-status,
+.header-search-empty { padding: 0.7rem 0.85rem; }
+.header-search-results { max-height: min(60vh, 25rem); overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.header-search-results li + li { border-top: 1px solid var(--rule); }
+.header-search-results a { display: grid; gap: 0.15rem; padding: 0.65rem 0.85rem; color: inherit; text-decoration: none; }
+.header-search-results a:hover,
+.header-search-results a:focus-visible { background: var(--panel); }
+.header-search-results a:hover strong,
+.header-search-results a:focus-visible strong { color: var(--focus); }
+.header-search-results strong { font-size: 0.86rem; font-weight: 600; }
+.header-search-results a span { overflow: hidden; color: var(--ink-dim); font-size: 0.75rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.header-search-all button { width: 100%; padding: 0.7rem 0.85rem; border: 0; background: var(--panel); color: var(--focus); text-align: left; cursor: pointer; }
+.header-search-hint { padding: 0.5rem 0.85rem; border-top: 1px solid var(--rule); text-align: right; }
+.header-search-hint kbd { padding: 0.05rem 0.3rem; border: 1px solid var(--rule-bright); border-radius: var(--radius); color: var(--ink-dim); font: inherit; }
+
 /* ============================================================
    Sesion
    ============================================================ */
@@ -878,16 +931,41 @@ button {
   position: relative;
 }
 
+/*
+ * Grid con `grid-template-areas` fijas se probo primero y se retiro: con
+ * cinco botones de perspectiva una columna `auto` no cabia en una linea, y
+ * `align-items: stretch` estiraba toda la fila a la altura del que envolvia.
+ * Un `flex-wrap` libre sobre los seis grupos, con `width: max-content`, fue
+ * el segundo intento -y tampoco vale, por una razon mas de fondo-:
+ *
+ * El ancho de contenido de una caja que envuelve (`max-content`) se define
+ * como el que tendria SIN envolver nunca, todo en una sola linea. Es asi para
+ * cualquier caja que pueda envolver, sea `flex-wrap` o texto normal - no es
+ * un detalle de flexbox. Con seis grupos, ese ancho "sin envolver" es enorme,
+ * mucho mayor que `max-width`; el navegador lo recorta a `max-width` y el
+ * panel se queda siempre así de ancho, ENVUELVA LO QUE ENVUELVA de verdad.
+ * Por eso `justify-content: center` no arreglaba nada: centraba una linea
+ * corta dentro de una caja calculada para una anchura que nunca se llega a
+ * usar, y el hueco sobrante seguia ahi, solo que repartido a los dos lados.
+ *
+ * La unica caja cuyo ancho de contenido SI es fiable es una que no necesita
+ * envolver dentro de si misma. De ahi la estructura: dos filas EXPLICITAS en
+ * el marcado (`.map-controls-row`), cada una sin ambiguedad sobre su propio
+ * ancho, y el panel exterior en columna, centrando cada fila segun el ancho
+ * real de la mas ancha de las dos - no segun uno inflado.
+ */
 .map-controls {
   position: absolute;
   z-index: 4;
   top: 0.75rem;
-  left: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
   display: none;
-  flex-wrap: wrap;
-  align-items: stretch;
+  flex-direction: column;
+  align-items: center;
   gap: 0.45rem;
-  max-width: calc(100% - 1.5rem);
+  width: max-content;
+  max-width: calc(100% - 7rem);
   padding: 0.45rem;
   background: color-mix(in srgb, var(--ground) 92%, transparent);
   border: 1px solid var(--rule-bright);
@@ -899,6 +977,17 @@ button {
 }
 
 .map-controls.is-open { display: flex; }
+
+/* Cada fila es su propio contenedor flex: el `flex-wrap` que queda aqui es
+   una red de seguridad para un panel realmente estrecho, no el mecanismo
+   principal de colocacion (ese lo da la fila explicita del marcado). */
+.map-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.45rem;
+}
 
 .map-controls .map-panel-collapse {
   border-color: var(--focus);
@@ -955,6 +1044,7 @@ button {
 }
 
 .map-separation,
+.map-perspective-filter,
 .map-label-mode,
 .map-area-filter,
 .map-minimum-degree,
@@ -982,6 +1072,7 @@ button {
   text-align: right;
 }
 
+.map-perspective-filter select,
 .map-label-mode select,
 .map-area-filter select,
 .map-minimum-degree select,
@@ -997,31 +1088,6 @@ button {
 
 .map-focus-control input { width: 10rem; padding: 0.25rem 0.45rem; }
 
-.map-tooltip {
-  position: absolute;
-  z-index: 6;
-  display: grid;
-  gap: 0.22rem;
-  max-width: min(22rem, calc(100% - 2rem));
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--rule-bright);
-  border-left: 3px solid var(--focus);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--ground) 96%, transparent);
-  box-shadow: 0 7px 28px rgba(0, 0, 0, 0.38);
-  color: var(--ink);
-  font-family: var(--utility);
-  font-size: 0.72rem;
-  line-height: 1.35;
-  pointer-events: none;
-  transform: translate(0.85rem, 0.85rem);
-}
-
-/* Este acento se queda: lo que va en negrita aqui es el nombre de un nodo del
-   grafo bajo el cursor, que es exactamente lo que `--focus` marca. */
-.map-tooltip strong { color: var(--focus); font-weight: 700; }
-.map-tooltip span { color: var(--ink-dim); }
-
 @media (max-width: 1100px) {
   .map-control-title { display: none; }
   .map-control-group { padding: 0.3rem; }
@@ -1031,10 +1097,16 @@ button {
   .map-controls {
     right: 0.5rem;
     left: 0.5rem;
+    transform: none;
+    width: auto;
     max-width: none;
     max-height: 42%;
     overflow: auto;
   }
+  /* En movil `.map-controls` se estira entre `left`/`right` en vez de medir su
+     contenido; cada fila necesita heredar ese ancho real para que sus grupos
+     tengan algo que repartirse con `flex: 1 1 auto`. */
+  .map-controls-row { width: 100%; }
   .map-control-group { flex: 1 1 auto; }
   .map-focus-control { order: 3; }
   .map-filter-controls { order: 4; }
@@ -3780,10 +3852,15 @@ button {
 .map-context-eyebrow { color: var(--ink-faint); font: 0.62rem var(--utility); letter-spacing: 0.12em; text-transform: uppercase; }
 .map-context-panel p { margin: 0; color: var(--ink-dim); font-size: 0.82rem; }
 .map-context-panel button { justify-self: start; min-height: 2.75rem; padding: 0.5rem 0.85rem; border: 1px solid var(--focus); border-radius: var(--radius); background: var(--panel); color: var(--focus); }
-.map-controls-toggle, .map-legend-toggle { display: block; position: absolute; z-index: 10; top: 0.75rem; min-height: 2.35rem; padding: 0.45rem 0.7rem; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: color-mix(in srgb, var(--ground) 94%, transparent); color: var(--ink); font: 0.72rem var(--utility); cursor: pointer; }
+.map-controls-toggle, .map-legend-toggle { display: grid; position: absolute; z-index: 10; top: 0.75rem; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; place-items: center; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: color-mix(in srgb, var(--ground) 94%, transparent); color: var(--ink-dim); cursor: pointer; box-shadow: 0 4px 16px rgb(0 0 0 / 28%); }
 .map-controls-toggle { left: 0.75rem; }
 .map-legend-toggle { right: 0.75rem; }
 .map.legend-open .map-legend-toggle { right: calc(264px + 0.75rem); }
+.map-panel-icon-button svg { width: 1.25rem; height: 1.25rem; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.map-panel-icon-button:hover { border-color: var(--focus); background: var(--panel-raised); color: var(--focus); }
+.map-panel-icon-button[aria-expanded="true"] { border-color: var(--focus); color: var(--focus); }
+.map-controls .map-panel-collapse.map-panel-icon-button { flex: 0 0 2.35rem; width: 2.35rem; min-height: 2.35rem; padding: 0; display: grid; place-items: center; }
+.map-legend .map-panel-collapse.map-panel-icon-button { display: grid; width: 2.35rem; height: 2.35rem; min-height: 0; margin: 0 0 0.75rem auto; padding: 0; place-items: center; }
 .pointer-coarse-hint { display: none; }
 .map-canvas { min-height: 0; }
 .admin-table { display: block; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
@@ -3796,12 +3873,15 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .map.legend-open { grid-template-columns: minmax(0, 1fr); }
   .map-legend { display: none; position: absolute; z-index: 9; inset: 3.75rem 0.75rem auto auto; width: min(20rem, calc(100% - 1.5rem)); max-height: min(65dvh, 34rem); border: 1px solid var(--rule-bright); box-shadow: 0 8px 32px rgb(0 0 0 / 45%); }
   .map-legend.is-open { display: block; }
-  .map-legend-toggle, .map.legend-open .map-legend-toggle { right: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; }
+  .map-legend-toggle, .map.legend-open .map-legend-toggle { right: 0.75rem; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; }
 }
 
 @media (max-width: 560px) {
   .topbar { height: 56px; justify-content: space-between; }
-  .mobile-menu-toggle { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: 1.35rem; }
+  .mobile-menu-toggle { display: inline-grid; order: 3; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: 1.35rem; }
+  .header-search { order: 2; margin-left: auto; }
+  .header-search-toggle { width: 2.75rem; height: 2.75rem; border-color: var(--rule-bright); background: var(--panel); }
+  .header-search-panel { position: fixed; top: 56px; right: 0.5rem; left: 0.5rem; width: auto; }
   .topbar-content { display: none; position: absolute; z-index: 30; top: 100%; left: 0; right: 0; max-height: calc(100dvh - 56px); overflow-y: auto; padding: 0.75rem; flex-direction: column; align-items: stretch; gap: 0.6rem; background: rgba(8, 11, 15, 0.98); border-bottom: 1px solid var(--rule-bright); box-shadow: 0 12px 32px rgb(0 0 0 / 45%); }
   .topbar-content.is-open { display: flex; }
   .topbar-nav { flex-direction: column; }
@@ -3812,19 +3892,25 @@ button, a, input, select, textarea { touch-action: manipulation; }
 }
 
 @media (max-width: 760px), (hover: none), (pointer: coarse) {
-  .map-controls-toggle { z-index: 8; min-height: 2.75rem; padding: 0.5rem 0.75rem; background: var(--ground); }
-  .map-controls { display: none; top: 3.75rem; right: 0.75rem; left: 0.75rem; max-width: none; max-height: min(52dvh, 28rem); overflow: auto; overscroll-behavior: contain; }
-  .map-controls.is-open { display: flex; }
-  .map-control-group { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
-  .map-focus-control input { width: min(100%, 18rem); }
+  .map-controls-toggle { z-index: 8; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; background: var(--ground); }
   .map-controls button, .map-controls select, .map-controls input:not([type="range"]) { min-height: 2.75rem; }
   .map-controls .map-icon-button { width: 2.75rem; }
   .map-context-panel { right: 0.75rem; width: auto; }
-  .map-tooltip { display: none; }
   .pointer-fine-hint { display: none; }
   .pointer-coarse-hint { display: inline; }
   .map-hint { right: 0.75rem; bottom: 0.75rem; margin: 0; text-align: center; }
   button, .button, .filter, .connection-action, .legend-item { min-height: 2.75rem; }
+}
+
+/* El panel solo ocupa el ancho disponible cuando la pantalla es realmente
+   estrecha. Un portatil tactil sigue teniendo espacio de escritorio y no debe
+   heredar una franja vacia de lado a lado por usar `pointer: coarse`. */
+@media (max-width: 760px) {
+  .map-controls { top: 3.75rem; right: 0.75rem; left: 0.75rem; transform: none; width: auto; max-width: none; max-height: min(52dvh, 28rem); overflow: auto; overscroll-behavior: contain; }
+  .map-controls.is-open { display: flex; }
+  .map-controls-row { width: 100%; }
+  .map-control-group { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
+  .map-focus-control input { width: min(100%, 18rem); }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -4426,16 +4512,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
 }
 
 .mini-graph-open:hover { color: var(--ink); }
-
-/* --- Perspectivas del mapa ------------------------------------------------ */
-
-.map-perspective-control .map-control-buttons { flex-wrap: wrap; }
-
-.map-perspective-control button.is-active {
-  border-color: var(--ink-dim);
-  background: var(--panel-raised);
-  color: var(--ink);
-}
 
 /* --- Analisis de una ruta ------------------------------------------------- */
 

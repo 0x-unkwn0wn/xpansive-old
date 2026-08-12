@@ -67,6 +67,8 @@ describe("AppHeader: selector de rutas", () => {
     );
 
     expect(screen.getByText("Rutas de")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Buscar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Buscar conocimiento" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Espacio de conocimiento" })).toHaveValue("computer-science");
     const selector = screen.getByRole("combobox", { name: "Rutas de" });
     expect(selector).toHaveValue("sec");

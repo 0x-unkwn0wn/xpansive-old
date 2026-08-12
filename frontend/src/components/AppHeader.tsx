@@ -4,6 +4,7 @@ import { hrefFor, navigate, type Route } from "../router.js";
 import { OPEN_LOGIN_EVENT, SessionPanel } from "./SessionPanel.js";
 import { useI18n } from "../i18n.js";
 import { localizeDomain } from "../domainLocalization.js";
+import { HeaderSearch } from "./HeaderSearch.js";
 
 interface Props {
   route: Route;
@@ -70,7 +71,6 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
         <NavLink href={hrefFor({ view: "index" })} active={route.view === "index"}>{t("home")}</NavLink>
         <NavLink href={hrefFor({ view: "map" })} active={route.view === "map"}>{t("map")}</NavLink>
         <NavLink href={hrefFor({ view: "routes", domain: routesDomain })} active={inRoutes}>{t("routes")}</NavLink>
-        <NavLink href={hrefFor({ view: "search", q: "" })} active={route.view === "search"}>{locale === "en" ? "Search" : "Buscar"}</NavLink>
         <NavLink href={hrefFor({ view: "learning-progress" })} active={route.view === "learning-progress"}>{locale === "en" ? "My learning" : "Mi aprendizaje"}</NavLink>
         {user != null && (
           <NavLink
@@ -99,6 +99,7 @@ export function AppHeader({ route, routesDomain, domains, knowledgeSpaces, knowl
       <label className="language-switch"><span className="sr-only">{t("language")}</span><select aria-label={t("language")} value={locale} onChange={(event) => setLocale(event.target.value as "es" | "en")}><option value="es">ES</option><option value="en">EN</option></select></label>
       <SessionPanel user={user ?? null} onSignedIn={onSignedIn} onSignedOut={onSignedOut} />
       </div>
+      <HeaderSearch knowledgeSpace={knowledgeSpace} />
     </header>
   );
 }

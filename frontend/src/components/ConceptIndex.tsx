@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, describeError } from "../api/client.js";
 import type { ConceptSummary, Domain } from "../api/types.js";
+import { localizeDomainName } from "../domainLocalization.js";
 import { hrefFor } from "../router.js";
 import { useI18n } from "../i18n.js";
 
@@ -140,7 +141,7 @@ export function ConceptIndex({ activeSlug, canEdit, collapsed, onToggle, domains
           <select value={area} onChange={(event) => setArea(event.target.value)}>
             <option value="">{copy.allAreas}</option>
             {domains.map((domain) => (
-              <option key={domain.id} value={domain.code}>{domain.name}</option>
+              <option key={domain.id} value={domain.code}>{localizeDomainName(domain, locale)}</option>
             ))}
           </select>
         </label>
