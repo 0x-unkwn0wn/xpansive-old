@@ -11,3 +11,14 @@ frontend/dist/
 *.tsbuildinfo
 var/content/
 var/transfer/
+
+# Artefactos locales de inspección visual y navegador automatizado.
+var/*.png
+var/*.jpg
+var/*.jpeg
+var/*.webp
+var/chrome-*-profile/
+
+# Informes internos con fecha; la documentación pública estable sí se versiona.
+docs/*audit*.md
+docs/*review*.md
