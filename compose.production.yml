@@ -118,7 +118,16 @@ services:
     image: ollama/ollama:latest
     environment:
       OLLAMA_HOST: http://ollama:11434
-    command: ["pull", "${OLLAMA_MODEL:-qwen3:4b-instruct}"]
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b-instruct}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |-
+        if ollama show "$$OLLAMA_MODEL" >/dev/null 2>&1; then
+          echo "El modelo $$OLLAMA_MODEL ya existe en el destino; se omite la descarga."
+        else
+          echo "El modelo $$OLLAMA_MODEL no existe en el destino; se descarga."
+          ollama pull "$$OLLAMA_MODEL"
+        fi
     depends_on:
       ollama:
         condition: service_healthy
