@@ -156,16 +156,6 @@ jobs:
             -f compose.production.yml \
             config --quiet
 
-      - name: Descargar imagen de Ollama
-        working-directory: /home/kali/phoenix-knowledge
-        run: |
-          set -euo pipefail
-
-          docker compose \
-            --env-file .env.production \
-            -f compose.production.yml \
-            pull ollama ollama-pull
-
       - name: Construir y desplegar producción
         working-directory: /home/kali/phoenix-knowledge
         run: |

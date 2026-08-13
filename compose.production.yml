@@ -101,6 +101,7 @@ services:
 
   ollama:
     image: ollama/ollama:latest
+    pull_policy: missing
     restart: unless-stopped
     environment:
       OLLAMA_KEEP_ALIVE: "10m"
@@ -116,6 +117,7 @@ services:
 
   ollama-pull:
     image: ollama/ollama:latest
+    pull_policy: missing
     environment:
       OLLAMA_HOST: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b-instruct}
