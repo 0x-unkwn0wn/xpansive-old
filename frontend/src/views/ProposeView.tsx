@@ -578,14 +578,10 @@ export function ProposeView({ kind, slug, triple, actingUser }: Props) {
       {failure !== null && (
         // No es un ErrorNotice: cuando el fallo es de validacion, el informe
         // vale mas que el mensaje y se rinde entero debajo.
-        <div className="notice is-error" role="alert">
+        <div className="notice is-error is-inline" role="alert">
           <h2>{en ? "The proposal could not be created" : "La propuesta no se creó"}</h2>
           <p>{failure.message}</p>
-          {failure.report !== null && (
-            <div style={{ marginTop: "1rem" }}>
-              <ValidationReportPanel report={failure.report} />
-            </div>
-          )}
+          {failure.report !== null && <ValidationReportPanel report={failure.report} />}
         </div>
       )}
 

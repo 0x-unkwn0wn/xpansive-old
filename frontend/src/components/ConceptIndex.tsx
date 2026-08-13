@@ -155,13 +155,13 @@ export function ConceptIndex({ activeSlug, canEdit, collapsed, onToggle, domains
         </div>
 
         {error !== null && (
-        <p className="empty" style={{ padding: "0 1rem" }} role="alert">
+        <p className="empty" role="alert">
           {copy.loadError} {error}
         </p>
         )}
 
         {error === null && groups.length === 0 && (
-        <p className="empty" style={{ padding: "0 1rem" }}>
+        <p className="empty">
           {copy.empty}
         </p>
         )}

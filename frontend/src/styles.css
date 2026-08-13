@@ -39,12 +39,23 @@
   /* Tinta */
   --ink: #d7e0e3;
   --ink-dim: #91a0a5;
-  --ink-faint: #627178;
+  /*
+   * Era #627178. Contra --panel-raised (el fondo mas exigente donde pinta:
+   * fichas y paneles elevados) daba 3.4:1, y contra --ground y --panel no
+   * llegaba a 4:1 — por debajo del 4.5:1 que exige el propio texto de cuerpo
+   * en la escala 0.62–0.8rem en la que se usa (eyebrows, metadatos, fechas,
+   * estados vacios). No es un tono decorativo: en 93 sitios es la unica tinta
+   * de lo que se lee. Se sube lo minimo para pasar 4.5:1 en las tres
+   * superficies del sistema sin acercarse a --ink-dim.
+   */
+  --ink-faint: #7c8b91;
 
   /* Estados de una version. Se usan igual en articulo, historia y mapa. */
   --state-published: #68b99c;
   --state-deprecated: #c96f68;
-  --state-superseded: #627178;
+  /* Mismo tono e igual razon que --ink-faint: es el color de texto de la
+     etiqueta de estado "superseded", no solo un filete. */
+  --state-superseded: #7c8b91;
   --warning: #b49a62;
 
   /*
@@ -566,6 +577,7 @@ button {
    estandar; Chromium y Safari, los pseudo-elementos inferiores. */
 .content,
 .sidebar,
+.map-controls-rail,
 .map-legend,
 .payload {
   scrollbar-width: thin;
@@ -574,6 +586,7 @@ button {
 
 .content::-webkit-scrollbar,
 .sidebar::-webkit-scrollbar,
+.map-controls-rail::-webkit-scrollbar,
 .map-legend::-webkit-scrollbar,
 .payload::-webkit-scrollbar {
   width: 9px;
@@ -582,6 +595,7 @@ button {
 
 .content::-webkit-scrollbar-track,
 .sidebar::-webkit-scrollbar-track,
+.map-controls-rail::-webkit-scrollbar-track,
 .map-legend::-webkit-scrollbar-track,
 .payload::-webkit-scrollbar-track {
   background: var(--ground);
@@ -590,6 +604,7 @@ button {
 
 .content::-webkit-scrollbar-thumb,
 .sidebar::-webkit-scrollbar-thumb,
+.map-controls-rail::-webkit-scrollbar-thumb,
 .map-legend::-webkit-scrollbar-thumb,
 .payload::-webkit-scrollbar-thumb {
   background: var(--rule-bright);
@@ -599,6 +614,7 @@ button {
 
 .content::-webkit-scrollbar-thumb:hover,
 .sidebar::-webkit-scrollbar-thumb:hover,
+.map-controls-rail::-webkit-scrollbar-thumb:hover,
 .map-legend::-webkit-scrollbar-thumb:hover,
 .payload::-webkit-scrollbar-thumb:hover {
   background: var(--focus);
@@ -924,7 +940,14 @@ button {
   position: relative;
 }
 
+/* Dos rieles simetricos flanquean el lienzo, cada uno su propia columna real
+   del grid cuando esta abierto: controles a la izquierda, leyenda a la
+   derecha. Ninguno se mide por su propio contenido -los dos tienen el mismo
+   ancho fijo-, asi que no hay fila ni caja que pueda quedar mas ancha que la
+   otra y flotar descentrada dentro del panel. */
+.map.controls-open { grid-template-columns: 264px minmax(0, 1fr); }
 .map.legend-open { grid-template-columns: minmax(0, 1fr) 264px; }
+.map.controls-open.legend-open { grid-template-columns: 264px minmax(0, 1fr) 264px; }
 
 .map-canvas {
   min-width: 0;
@@ -932,186 +955,122 @@ button {
 }
 
 /*
- * Grid con `grid-template-areas` fijas se probo primero y se retiro: con
- * cinco botones de perspectiva una columna `auto` no cabia en una linea, y
- * `align-items: stretch` estiraba toda la fila a la altura del que envolvia.
- * Un `flex-wrap` libre sobre los seis grupos, con `width: max-content`, fue
- * el segundo intento -y tampoco vale, por una razon mas de fondo-:
+ * El panel de controles era una tarjeta flotante centrada sobre el lienzo,
+ * con grupos empaquetados en dos filas para que su ancho no dependiera de
+ * como envolviera el contenido. Centrar cada fila segun el ancho real de la
+ * mas ancha de las dos -la correccion previa de este mismo problema- dejaba
+ * la fila corta, boton de colapsar incluido, flotando en un hueco en blanco
+ * cuando Foco+Filtros (cuatro desplegables) pesaba mucho mas que
+ * Colapsar+Vista+Distribucion: cajas dentro de cajas descentradas.
  *
- * El ancho de contenido de una caja que envuelve (`max-content`) se define
- * como el que tendria SIN envolver nunca, todo en una sola linea. Es asi para
- * cualquier caja que pueda envolver, sea `flex-wrap` o texto normal - no es
- * un detalle de flexbox. Con seis grupos, ese ancho "sin envolver" es enorme,
- * mucho mayor que `max-width`; el navegador lo recorta a `max-width` y el
- * panel se queda siempre así de ancho, ENVUELVA LO QUE ENVUELVA de verdad.
- * Por eso `justify-content: center` no arreglaba nada: centraba una linea
- * corta dentro de una caja calculada para una anchura que nunca se llega a
- * usar, y el hueco sobrante seguia ahi, solo que repartido a los dos lados.
- *
- * La unica caja cuyo ancho de contenido SI es fiable es una que no necesita
- * envolver dentro de si misma. De ahi la estructura: dos filas EXPLICITAS en
- * el marcado (`.map-controls-row`), cada una sin ambiguedad sobre su propio
- * ancho, y el panel exterior en columna, centrando cada fila segun el ancho
- * real de la mas ancha de las dos - no segun uno inflado.
+ * El riel resuelve la causa, no el sintoma: es una columna de ancho FIJO,
+ * igual que la leyenda al otro lado del lienzo, asi que ninguna fila puede
+ * quedar mas ancha que otra porque ya no hay filas compitiendo por ancho.
+ * Cada grupo es una seccion vertical de principio a fin con la misma clase
+ * que ya separa los grupos de la leyenda (`.legend-group`) — una caja
+ * exterior para todo el riel, no una por grupo.
  */
-.map-controls {
-  position: absolute;
-  z-index: 4;
-  top: 0.75rem;
-  left: 50%;
-  transform: translateX(-50%);
+.map-controls-rail {
   display: none;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.45rem;
-  width: max-content;
-  max-width: calc(100% - 7rem);
-  padding: 0.45rem;
-  background: color-mix(in srgb, var(--ground) 92%, transparent);
-  border: 1px solid var(--rule-bright);
-  border-radius: var(--radius);
-  box-shadow: 0 5px 24px rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(6px);
-  font-family: var(--utility);
-  font-size: 0.7rem;
+  border-right: 1px solid var(--rule-bright);
+  background: rgba(14, 19, 25, 0.72);
+  overflow-y: auto;
+  padding: 1.25rem 1rem 3rem;
 }
 
-.map-controls.is-open { display: flex; }
+.map-controls-rail.is-open { display: block; }
 
-/* Cada fila es su propio contenedor flex: el `flex-wrap` que queda aqui es
-   una red de seguridad para un panel realmente estrecho, no el mecanismo
-   principal de colocacion (ese lo da la fila explicita del marcado). */
-.map-controls-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0.45rem;
-}
-
-.map-controls .map-panel-collapse {
-  border-color: var(--focus);
-  color: var(--focus);
-  font-weight: 700;
-}
-
-.map-control-group {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-height: 2.35rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--rule-bright) 65%, transparent);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--panel) 75%, transparent);
-}
-
-.map-control-title {
-  color: var(--ink-faint);
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.map-control-buttons {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.map-controls button {
-  min-height: 1.9rem;
-  padding: 0.25rem 0.55rem;
-  border: 1px solid var(--rule-bright);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-.map-controls .map-icon-button {
-  width: 1.9rem;
-  padding-inline: 0;
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.map-controls button:hover,
-.map-controls button:focus-visible {
-  border-color: var(--focus);
-  color: var(--focus);
-}
-
-.map-separation,
-.map-perspective-filter,
-.map-label-mode,
-.map-area-filter,
-.map-minimum-degree,
-.map-focus-control,
-.map-focus-control label {
+/*
+ * La leyenda colapsa con un cuadrado de solo icono: le basta, porque tiene
+ * dos grupos. El riel de controles tiene cuatro y es la primera cosa que se
+ * toca al abrirlo — tambien la que mas gana en descubribilidad con una
+ * etiqueta visible en vez de depender del tooltip del `title`. Mismo color y
+ * material que el cuadrado de la leyenda (foco, `--panel`, `--utility`),
+ * distinta forma para lo que hace falta distinto.
+ */
+.map-controls-rail .map-panel-collapse {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  color: var(--ink-dim);
+  width: 100%;
+  margin: 0 0 1.25rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--focus);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--focus);
+  font: 700 0.72rem var(--utility);
+  cursor: pointer;
 }
 
-.map-filter-controls {
-  flex-wrap: wrap;
+.map-rail-zoom {
+  display: flex;
+  gap: 0.4rem;
 }
 
-.map-separation input {
-  width: clamp(7rem, 12vw, 10rem);
+.map-rail-zoom-button {
+  width: 2.35rem;
+  padding-inline: 0;
+  font-size: 1rem;
+  line-height: 1;
+  text-align: center;
+}
+
+/* Un solo margen superior para toda accion del riel -el boton "Encajar" tras
+   el par de zoom, "Redistribuir" tras "Encajar", "Quitar foco" tras los
+   campos de Foco-, en vez de reglas de adyacencia distintas segun lo que
+   venga antes. */
+.map-rail-action {
+  margin-top: 0.5rem;
+}
+
+/* Mismo patron que `.search`/`.sidebar-filter` en el indice de conceptos:
+   rotulo diminuto en versalitas encima de un control de ancho completo. Un
+   riel de ancho fijo tiene sitio de sobra para apilar en vez de encajar
+   pares rotulo-control en una fila que puede envolver. */
+.map-rail-field {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+.map-rail-field:first-child { margin-top: 0; }
+
+.map-rail-field > span {
+  display: block;
+  margin-bottom: 0.3rem;
+  color: var(--ink-faint);
+  font-family: var(--utility);
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.map-rail-field select,
+.map-rail-field input {
+  width: 100%;
+  font-family: var(--utility);
+  font-size: 0.82rem;
+  background: var(--ground);
+  color: var(--ink);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  padding: 0.45rem 0.6rem;
+}
+
+.map-rail-field input[type="range"] {
+  padding: 0;
+  border: 0;
+  background: none;
   accent-color: var(--focus);
   cursor: ew-resize;
 }
 
-.map-separation output {
-  min-width: 7.4rem;
+.map-rail-field output {
+  display: block;
+  margin-top: 0.35rem;
   color: var(--focus);
-  text-align: right;
-}
-
-.map-perspective-filter select,
-.map-label-mode select,
-.map-area-filter select,
-.map-minimum-degree select,
-.map-focus-control select,
-.map-focus-control input {
-  min-height: 1.9rem;
-  border: 1px solid var(--rule-bright);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--ink);
-  font: inherit;
-}
-
-.map-focus-control input { width: 10rem; padding: 0.25rem 0.45rem; }
-
-@media (max-width: 1100px) {
-  .map-control-title { display: none; }
-  .map-control-group { padding: 0.3rem; }
-}
-
-@media (max-width: 760px) {
-  .map-controls {
-    right: 0.5rem;
-    left: 0.5rem;
-    transform: none;
-    width: auto;
-    max-width: none;
-    max-height: 42%;
-    overflow: auto;
-  }
-  /* En movil `.map-controls` se estira entre `left`/`right` en vez de medir su
-     contenido; cada fila necesita heredar ese ancho real para que sus grupos
-     tengan algo que repartirse con `flex: 1 1 auto`. */
-  .map-controls-row { width: 100%; }
-  .map-control-group { flex: 1 1 auto; }
-  .map-focus-control { order: 3; }
-  .map-filter-controls { order: 4; }
-  .map-spacing-controls { order: 2; }
-  .map-focus-control input { width: min(10rem, 36vw); }
+  font-family: var(--utility);
+  font-size: 0.78rem;
 }
 
 .route-metadata-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
@@ -1392,7 +1351,10 @@ button {
 
 .home-action:hover { border-color: var(--ink-faint); background: var(--panel-raised); }
 .home-action.is-primary { border-color: var(--ink); color: var(--ground); background: var(--ink); }
-.home-action.is-primary:hover { border-color: #ffffff; background: #ffffff; }
+.home-action.is-primary:hover {
+  border-color: color-mix(in srgb, var(--ink) 85%, white);
+  background: color-mix(in srgb, var(--ink) 85%, white);
+}
 
 /* ------------------------------------------------------------
    GraphHero — la figura viva
@@ -1706,6 +1668,21 @@ button {
   border-left-color: var(--state-deprecated);
 }
 
+/*
+ * `.notice` nace pensado para sustituir la pagina entera (arranque roto,
+ * vista sin datos): de ahi el margen de 4rem y el centrado propio. Dentro de
+ * un formulario o un panel de revision ya vive en un contenedor que centra y
+ * acota por si mismo, y ese margen de pagina se sumaba al suyo. Esta variante
+ * quita ambas cosas y dejar solo la separacion vertical que el flujo pide.
+ */
+.notice.is-inline {
+  margin: 1.25rem 0;
+}
+
+.notice .report {
+  margin-top: 1rem;
+}
+
 .notice h2 {
   font-family: var(--utility);
   font-size: 0.9rem;
@@ -1739,6 +1716,13 @@ button {
   font-size: 0.78rem;
   color: var(--ink-faint);
   padding: 0.5rem 0;
+}
+
+/* El indice de conceptos vive sin el padding lateral que la pagina le da al
+   resto de `.empty`: se alinea con `.search`, su vecino inmediato, en vez de
+   pegarse al borde de la barra lateral. */
+.sidebar .empty {
+  padding: 0 1rem;
 }
 
 /* ============================================================
@@ -3854,12 +3838,13 @@ button {
 .map-context-panel button { justify-self: start; min-height: 2.75rem; padding: 0.5rem 0.85rem; border: 1px solid var(--focus); border-radius: var(--radius); background: var(--panel); color: var(--focus); }
 .map-controls-toggle, .map-legend-toggle { display: grid; position: absolute; z-index: 10; top: 0.75rem; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; place-items: center; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: color-mix(in srgb, var(--ground) 94%, transparent); color: var(--ink-dim); cursor: pointer; box-shadow: 0 4px 16px rgb(0 0 0 / 28%); }
 .map-controls-toggle { left: 0.75rem; }
+/* `.map-legend-toggle` solo esta en el DOM cuando la leyenda esta cerrada
+   (JSX condicional, no visibilidad por CSS): `.map.legend-open` nunca puede
+   coexistir con este boton, asi que no hace falta una posicion para ese cruce. */
 .map-legend-toggle { right: 0.75rem; }
-.map.legend-open .map-legend-toggle { right: calc(264px + 0.75rem); }
 .map-panel-icon-button svg { width: 1.25rem; height: 1.25rem; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .map-panel-icon-button:hover { border-color: var(--focus); background: var(--panel-raised); color: var(--focus); }
 .map-panel-icon-button[aria-expanded="true"] { border-color: var(--focus); color: var(--focus); }
-.map-controls .map-panel-collapse.map-panel-icon-button { flex: 0 0 2.35rem; width: 2.35rem; min-height: 2.35rem; padding: 0; display: grid; place-items: center; }
 .map-legend .map-panel-collapse.map-panel-icon-button { display: grid; width: 2.35rem; height: 2.35rem; min-height: 0; margin: 0 0 0.75rem auto; padding: 0; place-items: center; }
 .pointer-coarse-hint { display: none; }
 .map-canvas { min-height: 0; }
@@ -3870,10 +3855,16 @@ button, a, input, select, textarea { touch-action: manipulation; }
 @media (max-width: 900px) {
   .pedagogy-list li, .suggestion-card { grid-template-columns: minmax(0, 1fr); }
   .map { position: relative; }
+  .map.controls-open { grid-template-columns: minmax(0, 1fr); }
   .map.legend-open { grid-template-columns: minmax(0, 1fr); }
+  /* Los dos rieles se comportan igual en movil: dejan de ser columna del
+     grid y pasan a tarjeta flotante anclada a su esquina, cada uno en la
+     misma que ocupaba su boton de reapertura. */
+  .map-controls-rail { display: none; position: absolute; z-index: 9; inset: 3.75rem auto auto 0.75rem; width: min(20rem, calc(100% - 1.5rem)); max-height: min(65dvh, 34rem); border: 1px solid var(--rule-bright); box-shadow: 0 8px 32px rgb(0 0 0 / 45%); }
+  .map-controls-rail.is-open { display: block; }
   .map-legend { display: none; position: absolute; z-index: 9; inset: 3.75rem 0.75rem auto auto; width: min(20rem, calc(100% - 1.5rem)); max-height: min(65dvh, 34rem); border: 1px solid var(--rule-bright); box-shadow: 0 8px 32px rgb(0 0 0 / 45%); }
   .map-legend.is-open { display: block; }
-  .map-legend-toggle, .map.legend-open .map-legend-toggle { right: 0.75rem; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; }
+  .map-legend-toggle { right: 0.75rem; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; }
 }
 
 @media (max-width: 560px) {
@@ -3893,24 +3884,13 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 @media (max-width: 760px), (hover: none), (pointer: coarse) {
   .map-controls-toggle { z-index: 8; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; background: var(--ground); }
-  .map-controls button, .map-controls select, .map-controls input:not([type="range"]) { min-height: 2.75rem; }
-  .map-controls .map-icon-button { width: 2.75rem; }
+  .map-rail-field select, .map-rail-field input:not([type="range"]) { min-height: 2.75rem; }
+  .map-rail-zoom-button { width: 2.75rem; }
   .map-context-panel { right: 0.75rem; width: auto; }
   .pointer-fine-hint { display: none; }
   .pointer-coarse-hint { display: inline; }
   .map-hint { right: 0.75rem; bottom: 0.75rem; margin: 0; text-align: center; }
   button, .button, .filter, .connection-action, .legend-item { min-height: 2.75rem; }
-}
-
-/* El panel solo ocupa el ancho disponible cuando la pantalla es realmente
-   estrecha. Un portatil tactil sigue teniendo espacio de escritorio y no debe
-   heredar una franja vacia de lado a lado por usar `pointer: coarse`. */
-@media (max-width: 760px) {
-  .map-controls { top: 3.75rem; right: 0.75rem; left: 0.75rem; transform: none; width: auto; max-width: none; max-height: min(52dvh, 28rem); overflow: auto; overscroll-behavior: contain; }
-  .map-controls.is-open { display: flex; }
-  .map-controls-row { width: 100%; }
-  .map-control-group { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
-  .map-focus-control input { width: min(100%, 18rem); }
 }
 
 @media (hover: hover) and (pointer: fine) {

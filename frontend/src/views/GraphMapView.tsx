@@ -772,121 +772,123 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
   }
 
   return (
-    <div className={`map${legendOpen ? " legend-open" : ""}`}>
+    <div className={`map${controlsOpen ? " controls-open" : ""}${legendOpen ? " legend-open" : ""}`}>
+      {graph !== null && !controlsOpen && <button type="button" className="map-controls-toggle map-panel-icon-button" aria-label={copy.showControls} title={copy.showControls} aria-expanded="false" aria-controls="map-controls" onClick={() => setControlsOpen(true)}><MapPanelIcon kind="controls" /></button>}
+      {/*
+        Riel de ancho fijo, simetrico al de la leyenda al otro lado del
+        lienzo: cada grupo es una seccion vertical (`.legend-group`, la misma
+        clase que ya separa los grupos de la leyenda), no una caja propia
+        compitiendo en ancho con las demas. Foco abre el riel porque es lo
+        primero que se busca al abrirlo, igual que la busqueda encabeza el
+        indice de conceptos.
+      */}
+      {graph !== null && (
+        <aside className={`map-controls-rail${controlsOpen ? " is-open" : ""}`} id="map-controls" aria-label={copy.controls}>
+          <button type="button" className="map-panel-collapse map-panel-icon-button" aria-label={copy.hideControls} title={copy.hideControls} aria-expanded="true" aria-controls="map-controls" onClick={() => setControlsOpen(false)}>
+            <MapPanelIcon kind="collapse-left" />
+            <span>{copy.hideControls}</span>
+          </button>
+
+          <div className="legend-group">
+            <h2 className="legend-title">{copy.focus}</h2>
+            <label className="map-rail-field">
+              <span className="sr-only">{copy.search}</span>
+              <input list="map-concepts" value={search} onChange={(event) => chooseFocus(event.target.value)} placeholder={copy.searchPlaceholder} />
+            </label>
+            <datalist id="map-concepts">{graph.nodes.map((node) => <option key={node.slug} value={node.name}>{node.slug}</option>)}</datalist>
+            <label className="map-rail-field">
+              <span>{copy.hops}</span>
+              <select value={focusDepth} onChange={(event) => setFocusDepth(Number(event.target.value))}>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+              </select>
+            </label>
+            {focusSlug !== null && (
+              <button type="button" className="button is-quiet is-block map-rail-action" onClick={clearFocus}>{copy.clearFocus}</button>
+            )}
+          </div>
+
+          <div className="legend-group">
+            <h2 className="legend-title">{copy.view}</h2>
+            <div className="map-rail-zoom">
+              <button type="button" className="button map-rail-zoom-button" onClick={() => zoomBy(0.8)} title={copy.zoomOut} aria-label={copy.zoomOut}>−</button>
+              <button type="button" className="button map-rail-zoom-button" onClick={() => zoomBy(1.25)} title={copy.zoomIn} aria-label={copy.zoomIn}>+</button>
+            </div>
+            <button type="button" className="button is-block map-rail-action" onClick={showAll} title={copy.fitTitle}>{copy.fit}</button>
+            <button type="button" className="button is-block map-rail-action" onClick={() => redistribute(separation)} title={copy.redistributeTitle}>{copy.redistribute}</button>
+          </div>
+
+          <div className="legend-group">
+            <h2 className="legend-title">{copy.filters}</h2>
+            {/*
+              La perspectiva va primero porque es el filtro mas grueso: elige
+              QUE PREGUNTA se le hace al mapa, y las demas opciones acotan la
+              respuesta.
+            */}
+            <label className="map-rail-field">
+              <span>{copy.perspective}</span>
+              <select value={perspective} onChange={(event) => choosePerspective(event.target.value as GraphPerspective)}>
+                {GRAPH_PERSPECTIVES.map((option) => (
+                  <option key={option} value={option}>{perspectiveLabel(option, locale)}</option>
+                ))}
+              </select>
+            </label>
+            <label className="map-rail-field">
+              <span>{copy.area}</span>
+              <select value={area} onChange={(event) => setArea(event.target.value)}>
+                <option value="">{copy.allCatalog}</option>
+                {domains.map((domain) => <option key={domain.id} value={domain.code}>{domain.name}</option>)}
+              </select>
+            </label>
+            <label className="map-rail-field">
+              <span>{copy.labels}</span>
+              <select value={labelMode} onChange={(event) => setLabelMode(event.target.value as LabelMode)}>
+                <option value="smart">{copy.smart}</option>
+                <option value="all">{copy.all}</option>
+                <option value="none">{copy.none}</option>
+              </select>
+            </label>
+            <label className="map-rail-field">
+              <span>{copy.minimumConnections}</span>
+              <select value={minimumDegree} onChange={(event) => setMinimumDegree(Number(event.target.value))}>
+                <option value="0">{copy.all}</option>
+                <option value="1">1+</option>
+                <option value="2">2+</option>
+                <option value="3">3+</option>
+                <option value="4">4+</option>
+                <option value="5">5+</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="legend-group">
+            <h2 className="legend-title">{copy.distribution}</h2>
+            <label className="map-rail-field">
+              <span>{copy.separation}</span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={separation}
+                aria-valuetext={`${separationName(separation, locale)}, ${separation}`}
+                onChange={(event) => setSeparation(Number(event.target.value))}
+                onPointerUp={(event) => redistribute(Number(event.currentTarget.value))}
+                onKeyUp={(event) => {
+                  if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") {
+                    redistribute(Number(event.currentTarget.value));
+                  }
+                }}
+              />
+              <output>{separationName(separation, locale)} · {separation}</output>
+            </label>
+          </div>
+        </aside>
+      )}
+
       <div className="map-canvas">
         <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
-        {graph !== null && !controlsOpen && <button type="button" className="map-controls-toggle map-panel-icon-button" aria-label={copy.showControls} title={copy.showControls} aria-expanded="false" aria-controls="map-controls" onClick={() => setControlsOpen(true)}><MapPanelIcon kind="controls" /></button>}
-        {graph !== null && (
-          <div className={`map-controls${controlsOpen ? " is-open" : ""}`} id="map-controls" aria-label={copy.controls}>
-            {/*
-              Dos filas EXPLICITAS y no un `flex-wrap` libre en todo el panel:
-              con seis grupos envolviendo donde el ancho disponible los pillara,
-              el ancho de la caja exterior -calculado por contenido- se media
-              como si nada envolviera nunca, y se quedaba fijo en `max-width`
-              aunque el contenido real ocupara mucho menos. Una fila que no
-              envuelve DENTRO de si misma no tiene esa ambiguedad: mide lo que
-              de verdad ocupa, y la fila mas ancha de las dos es la que fija el
-              ancho del panel. La corta se centra dentro de ese ancho real, no
-              de uno inflado.
-            */}
-            {/*
-              El reparto entre filas no es solo cuestion de espacio: separa "como
-              se mira el lienzo" (vista, distribucion) de "que entra en el
-              lienzo" (foco, filtros). De paso, es tambien el reparto que mas
-              equilibra el ancho de las dos filas -colapsar+vista+distribucion
-              ronda las mismas letras que foco+filtros-, asi que centrarlas dentro
-              del panel no deja huecos grandes a los lados de la fila corta.
-            */}
-            <div className="map-controls-row">
-              <button type="button" className="map-panel-collapse map-panel-icon-button" aria-label={copy.hideControls} title={copy.hideControls} aria-expanded="true" aria-controls="map-controls" onClick={() => setControlsOpen(false)}><MapPanelIcon kind="collapse-up" /></button>
-              <div className="map-control-group map-view-controls" role="group" aria-label={copy.view}>
-                <span className="map-control-title">{copy.view}</span>
-                <div className="map-control-buttons">
-                  <button type="button" className="map-icon-button" onClick={() => zoomBy(0.8)} title={copy.zoomOut} aria-label={copy.zoomOut}>−</button>
-                  <button type="button" className="map-icon-button" onClick={() => zoomBy(1.25)} title={copy.zoomIn} aria-label={copy.zoomIn}>+</button>
-                  <button type="button" onClick={showAll} title={copy.fitTitle}>{copy.fit}</button>
-                  <button type="button" onClick={() => redistribute(separation)} title={copy.redistributeTitle}>{copy.redistribute}</button>
-                </div>
-              </div>
-              <div className="map-control-group map-spacing-controls" role="group" aria-label={copy.distribution}>
-                <span className="map-control-title">{copy.distribution}</span>
-                <label className="map-separation">
-                  <span>{copy.separation}</span>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="5"
-                    value={separation}
-                    aria-valuetext={`${separationName(separation, locale)}, ${separation}`}
-                    onChange={(event) => setSeparation(Number(event.target.value))}
-                    onPointerUp={(event) => redistribute(Number(event.currentTarget.value))}
-                    onKeyUp={(event) => {
-                      if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") {
-                        redistribute(Number(event.currentTarget.value));
-                      }
-                    }}
-                  />
-                  <output>{separationName(separation, locale)} · {separation}</output>
-                </label>
-              </div>
-            </div>
-            <div className="map-controls-row">
-              <div className="map-control-group map-focus-control" role="group" aria-label={copy.focus}>
-                <span className="map-control-title">{copy.focus}</span>
-                <label><span className="sr-only">{copy.search}</span><input list="map-concepts" value={search} onChange={(event) => chooseFocus(event.target.value)} placeholder={copy.searchPlaceholder} /></label>
-                <datalist id="map-concepts">{graph.nodes.map((node) => <option key={node.slug} value={node.name}>{node.slug}</option>)}</datalist>
-                <label><span>{copy.hops}</span><select value={focusDepth} onChange={(event) => setFocusDepth(Number(event.target.value))}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
-                {focusSlug !== null && <button type="button" onClick={clearFocus}>{copy.clearFocus}</button>}
-              </div>
-              <div className="map-control-group map-filter-controls" role="group" aria-label={copy.filters}>
-                <span className="map-control-title">{copy.filters}</span>
-                {/*
-                  La perspectiva va primero porque es el filtro mas grueso: elige
-                  QUE PREGUNTA se le hace al mapa, y las demas opciones acotan la
-                  respuesta. Iba en botones propios, pero un boton por opcion crece
-                  con el catalogo -"Comparaciones" fue la quinta- y un grupo que
-                  puede seguir creciendo no tiene ancho estable; un desplegable,
-                  como el resto de filtros de al lado, si lo tiene.
-                */}
-                <label className="map-perspective-filter">
-                  <span>{copy.perspective}</span>
-                  <select value={perspective} onChange={(event) => choosePerspective(event.target.value as GraphPerspective)}>
-                    {GRAPH_PERSPECTIVES.map((option) => (
-                      <option key={option} value={option}>{perspectiveLabel(option, locale)}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="map-area-filter">
-                  <span>{copy.area}</span>
-                  <select value={area} onChange={(event) => setArea(event.target.value)}>
-                    <option value="">{copy.allCatalog}</option>
-                    {domains.map((domain) => <option key={domain.id} value={domain.code}>{domain.name}</option>)}
-                  </select>
-                </label>
-                <label className="map-label-mode">
-                  <span>{copy.labels}</span>
-                  <select value={labelMode} onChange={(event) => setLabelMode(event.target.value as LabelMode)}>
-                    <option value="smart">{copy.smart}</option>
-                    <option value="all">{copy.all}</option>
-                    <option value="none">{copy.none}</option>
-                  </select>
-                </label>
-                <label className="map-minimum-degree">
-                  <span>{copy.minimumConnections}</span>
-                  <select value={minimumDegree} onChange={(event) => setMinimumDegree(Number(event.target.value))}>
-                    <option value="0">{copy.all}</option>
-                    <option value="1">1+</option>
-                    <option value="2">2+</option>
-                    <option value="3">3+</option>
-                    <option value="4">4+</option>
-                    <option value="5">5+</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-          </div>
-        )}
         {selection !== null && <section className="map-context-panel" aria-labelledby="map-selection-title" style={{ borderTopColor: selection.color }}><span className="map-context-eyebrow">{copy.selected}</span><strong id="map-selection-title">{selection.title}</strong><p>{selection.detail}</p>{selection.slug !== undefined && <button type="button" onClick={() => navigate({ view: "article", slug: selection.slug! })}>{copy.openConcept}</button>}</section>}
         {graph === null ? (
           <p className="loading">{copy.loading}</p>
@@ -965,9 +967,9 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
   );
 }
 
-function MapPanelIcon({ kind }: { kind: "controls" | "legend" | "collapse-up" | "collapse-right" }) {
+function MapPanelIcon({ kind }: { kind: "controls" | "legend" | "collapse-left" | "collapse-right" }) {
   if (kind === "controls") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4m4 0h8M4 17h8m4 0h4M8 4v6m8 4v6" /></svg>;
   if (kind === "legend") return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="1.5" /><circle cx="6" cy="12" r="1.5" /><circle cx="6" cy="18" r="1.5" /><path d="M10 6h10M10 12h10M10 18h10" /></svg>;
-  if (kind === "collapse-up") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>;
+  if (kind === "collapse-left") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>;
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>;
 }

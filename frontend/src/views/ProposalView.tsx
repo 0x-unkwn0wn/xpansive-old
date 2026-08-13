@@ -224,14 +224,10 @@ export function ProposalView({ id, actingUser, styles }: Props) {
           // No es un ErrorNotice por lo mismo que en ProposeView: si lo que
           // fallo fue la revalidacion del merge, el informe dice mas que el
           // mensaje y se rinde entero debajo.
-          <div className="notice is-error" role="alert" style={{ margin: "1.25rem 0" }}>
+          <div className="notice is-error is-inline" role="alert">
             <h2>{en ? "Could not complete the action" : "No se pudo completar"}</h2>
             <p>{actionError.message}</p>
-            {actionError.report !== null && (
-              <div style={{ marginTop: "1rem" }}>
-                <ValidationReportPanel report={actionError.report} />
-              </div>
-            )}
+            {actionError.report !== null && <ValidationReportPanel report={actionError.report} />}
           </div>
         )}
 
