@@ -61,9 +61,16 @@ export function createApp(): express.Express {
   app.use("/mcp", mcpRouter);
 
   const api = express.Router();
-  api.get("/openapi.json", (_req, res) => {
-    res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
-    res.json(buildOpenApiDocument());
+  api.get("/openapi.json", (req, res) => {
+    // El documento admin (`/users`, `/admin/*`, altas de catalogo) solo se
+    // sirve con sesion de admin. No es control de acceso -cada ruta lo exige
+    // por su cuenta con `assertIsAdmin`, sesion o no- sino evitar publicar sin
+    // necesidad la forma exacta de esa superficie a quien no puede usarla. Por
+    // eso la respuesta depende del llamante y no se cachea en un proxy publico
+    // compartido entre sesiones distintas.
+    const includeAdmin = req.currentUser?.role === "admin";
+    res.setHeader("Cache-Control", includeAdmin ? "private, no-store" : "public, max-age=300, s-maxage=3600");
+    res.json(buildOpenApiDocument({ includeAdmin }));
   });
   api.use(authRouter);
   api.use(apiTokensRouter);

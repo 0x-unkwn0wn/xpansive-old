@@ -252,7 +252,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Salud operativa y métricas no sensibles. Solo admin. */
+        /** Salud operativa y metricas de build, incluido commit y version de Node. Solo admin. */
         get: {
             parameters: {
                 query?: never;

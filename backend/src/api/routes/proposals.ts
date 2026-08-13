@@ -1,6 +1,7 @@
 /**
  * Flujo de propuestas: crear, listar, consultar, actualizar, revalidar, revisar
- * y fusionar. Todo lo que escribe exige la cabecera X-User-Id.
+ * y fusionar. Todo lo que escribe exige sesion (`requireUser`): cookie de
+ * sesion o token personal `Authorization: Bearer xp_pat_...`.
  */
 import { Router } from "express";
 import type { ProposalKind, ProposalStatus, ReviewDecision } from "../../db/schema.js";

@@ -705,8 +705,57 @@ const idParam = {
   schema: { type: "string", format: "uuid" },
 } as const;
 
-export function buildOpenApiDocument(): Record<string, unknown> {
-  return {
+/**
+ * Marca una operacion como visible solo para quien tiene sesion de admin. Vive
+ * en el propio documento -es una extension `x-*`, valida en OpenAPI- para que
+ * filtrar no dependa de mantener aparte una segunda lista de rutas admin: si
+ * una operacion la lleva, `finalizePaths` la ve sin que nadie tenga que
+ * acordarse de anadirla en dos sitios a la vez.
+ */
+const ADMIN_ONLY = { "x-admin-only": true } as const;
+
+function stripAdminFlag(operation: unknown): unknown {
+  if (typeof operation !== "object" || operation === null) return operation;
+  const { "x-admin-only": _flag, ...rest } = operation as Record<string, unknown>;
+  return rest;
+}
+
+/**
+ * Quita del documento las operaciones marcadas `x-admin-only` cuando
+ * `includeAdmin` es falso, y limpia la marca de las que quedan en cualquier
+ * caso: es un detalle interno de este fichero, no algo que un cliente deba ver.
+ *
+ * Esto NO es control de acceso -eso lo hace cada ruta en el servidor con
+ * `assertIsAdmin`, y sigue valiendo exista o no esta operacion en el documento-
+ * sino reduccion de superficie de reconocimiento: quien no tiene sesion de
+ * admin no necesita conocer la forma exacta de `/users`, `/admin/*` o los
+ * altas de catalogo para poder usar la API publica.
+ */
+function finalizePaths(
+  paths: Record<string, unknown>,
+  includeAdmin: boolean,
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [path, rawOperations] of Object.entries(paths)) {
+    const operations = rawOperations as Record<string, unknown>;
+    const kept: Record<string, unknown> = {};
+    for (const [method, operation] of Object.entries(operations)) {
+      const isAdminOnly =
+        typeof operation === "object" && operation !== null &&
+        (operation as Record<string, unknown>)["x-admin-only"] === true;
+      if (isAdminOnly && !includeAdmin) continue;
+      kept[method] = isAdminOnly ? stripAdminFlag(operation) : operation;
+    }
+    if (Object.keys(kept).length > 0) result[path] = kept;
+  }
+  return result;
+}
+
+export function buildOpenApiDocument(
+  options: { includeAdmin?: boolean } = {},
+): Record<string, unknown> {
+  const includeAdmin = options.includeAdmin ?? true;
+  const document = {
     openapi: "3.1.0",
     info: {
       title: "Xpansive API",
@@ -1030,8 +1079,9 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       },
       "/admin/system-status": {
         get: {
+          ...ADMIN_ONLY,
           tags: ["sesion"],
-          summary: "Salud operativa y métricas no sensibles. Solo admin.",
+          summary: "Salud operativa y metricas de build, incluido commit y version de Node. Solo admin.",
           security: [{ session: [] }],
           responses: responses({
             "200": jsonResponse("Estado del sistema.", { type: "object" }),
@@ -1042,6 +1092,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       },
       "/admin/audit-log": {
         get: {
+          ...ADMIN_ONLY,
           tags: ["sesion"],
           summary: "Registro paginado de actividad administrativa. Solo admin.",
           security: [{ session: [] }],
@@ -1058,6 +1109,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       },
       "/users": {
         get: {
+          ...ADMIN_ONLY,
           tags: ["sesion"],
           summary: "Cuentas existentes, con su rol. Solo admin.",
           description:
@@ -1072,6 +1124,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           }),
         },
         post: {
+          ...ADMIN_ONLY,
           tags: ["sesion"],
           summary: "Crea una cuenta con su contrasena inicial. Solo admin.",
           description:
@@ -1111,6 +1164,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       },
       "/users/{id}": {
         patch: {
+          ...ADMIN_ONLY,
           tags: ["sesion"],
           summary: "Edita permisos, acceso o credenciales de una cuenta. Solo admin.",
           description:
@@ -1151,6 +1205,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       "/knowledge-spaces": {
         get: { tags: ["catalogo"], summary: "Espacios de conocimiento registrados.", responses: responses({ "200": jsonResponse("Lista de espacios.", { type: "object", required: ["items"], properties: { items: { type: "array", items: { $ref: "#/components/schemas/KnowledgeSpace" } } } }) }) },
         post: {
+          ...ADMIN_ONLY,
           tags: ["catalogo"], summary: "Crea un espacio de conocimiento vacío. Solo admin.",
           requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["code", "name"], properties: { code: { type: "string" }, name: { type: "string" }, description: { type: "string", maxLength: 500 } } } } } },
           responses: responses({ "201": jsonResponse("Espacio creado.", { $ref: "#/components/schemas/KnowledgeSpace" }), "400": errorResponses["400"], "401": errorResponses["401"], "403": errorResponses["403"], "409": errorResponses["409"] }),
@@ -1172,6 +1227,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           }),
         },
         post: {
+          ...ADMIN_ONLY,
           tags: ["catalogo"],
           summary: "Crea un dominio vacio. Solo admin.",
           description:
@@ -1225,6 +1281,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
           }),
         },
         post: {
+          ...ADMIN_ONLY,
           tags: ["catalogo"],
           summary: "Declara una clasificacion. Solo admin.",
           description:
@@ -2096,6 +2153,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       },
       "/domains/{code}": {
         patch: {
+          ...ADMIN_ONLY,
           tags: ["catalogo"],
           summary: "Actualiza la descripción pública de un área. Solo admin.",
           parameters: [domainParam],
@@ -2197,5 +2255,10 @@ export function buildOpenApiDocument(): Record<string, unknown> {
       },
     },
     "x-validation-rules": describeRules(),
+  };
+
+  return {
+    ...document,
+    paths: finalizePaths(document.paths as unknown as Record<string, unknown>, includeAdmin),
   };
 }
