@@ -24,6 +24,7 @@
  * navegacion hasta la ficha de un concepto y marca a que bloque volver.
  */
 import { useEffect, useState } from "react";
+import { prefetchPublicHref } from "./api/client.js";
 
 /**
  * De que bloque de que ruta se venia.
@@ -404,14 +405,31 @@ export function useRoute(): Route {
       read();
     };
 
+    const prefetchInternalLink = (event: Event): void => {
+      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(target instanceof HTMLAnchorElement)) return;
+      const url = new URL(target.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      prefetchPublicHref(`${url.pathname}${url.search}`);
+      if (url.pathname === "/mapa") {
+        // El mapa es el único chunk de vista grande; se descarga durante la
+        // intención de navegación en vez de después del clic.
+        void import("./views/GraphMapView.js");
+      }
+    };
+
     read();
     window.addEventListener("popstate", read);
     window.addEventListener(NAVIGATION_EVENT, read);
     document.addEventListener("click", followInternalLink);
+    document.addEventListener("pointerover", prefetchInternalLink, { passive: true });
+    document.addEventListener("focusin", prefetchInternalLink);
     return () => {
       window.removeEventListener("popstate", read);
       window.removeEventListener(NAVIGATION_EVENT, read);
       document.removeEventListener("click", followInternalLink);
+      document.removeEventListener("pointerover", prefetchInternalLink);
+      document.removeEventListener("focusin", prefetchInternalLink);
     };
   }, []);
 

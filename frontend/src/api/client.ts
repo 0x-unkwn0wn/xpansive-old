@@ -63,6 +63,55 @@ export const SESSION_EXPIRED_EVENT = "phoenix:session-expired";
  */
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 
+const READ_CACHE_FRESH_MS = 60_000;
+const READ_CACHE_STALE_MS = 5 * 60_000;
+const READ_CACHE_MAX_ENTRIES = 240;
+
+interface ReadCacheEntry {
+  value?: unknown;
+  promise?: Promise<unknown>;
+  updatedAt: number;
+}
+
+const readCache = new Map<string, ReadCacheEntry>();
+
+function cacheablePublicRead(path: string): boolean {
+  return path === "/knowledge-spaces"
+    || path.startsWith("/domains")
+    || path === "/concept-kinds"
+    || path === "/relation-types"
+    || path.startsWith("/graph")
+    || path.startsWith("/events")
+    || path.startsWith("/search")
+    || path.startsWith("/relations")
+    || /^\/routes\/[^/]+(?:\/insight)?(?:\?.*)?$/.test(path)
+    || /^\/concepts(?:\?.*|\/[^/?]+(?:\?.*|\/insight(?:\?.*)?)?)$/.test(path);
+}
+
+function readCacheKey(path: string): string {
+  return `${requestedLocale()}:${path}`;
+}
+
+export function clearPublicReadCache(): void {
+  readCache.clear();
+}
+
+function trimReadCache(): void {
+  while (readCache.size > READ_CACHE_MAX_ENTRIES) {
+    const oldest = readCache.keys().next().value as string | undefined;
+    if (oldest === undefined) return;
+    readCache.delete(oldest);
+  }
+}
+
+function invalidatesPublicReads(method: "GET" | "POST" | "PATCH" | "PUT", path: string): boolean {
+  if (method === "GET") return false;
+  if (["/concepts/resolve", "/routes/resolve", "/adaptive-path", "/routes/pedagogy/suggestions"].includes(path)) {
+    return false;
+  }
+  return true;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -181,6 +230,8 @@ async function request<T>(
     throw new ApiError(response.status, code, message, details);
   }
 
+  if (invalidatesPublicReads(method, path)) clearPublicReadCache();
+
   // 204 en las acciones que no tienen nada que contar (salir, cambiar la
   // contrasena). Pedirle `json()` a un cuerpo vacio revienta, y seria un fallo
   // del cliente sobre una peticion que ha ido bien.
@@ -189,7 +240,73 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
-const get = <T,>(path: string): Promise<T> => request<T>("GET", path);
+function fetchAndCache<T>(path: string, key: string, previous?: ReadCacheEntry): Promise<T> {
+  const promise = request<T>("GET", path).then((value) => {
+    readCache.delete(key);
+    readCache.set(key, { value, updatedAt: Date.now() });
+    trimReadCache();
+    return value;
+  }).catch((cause: unknown) => {
+    if (previous?.value !== undefined) {
+      readCache.set(key, previous);
+    } else {
+      readCache.delete(key);
+    }
+    throw cause;
+  });
+  readCache.set(key, { ...previous, promise, updatedAt: previous?.updatedAt ?? 0 });
+  return promise;
+}
+
+const get = <T,>(path: string): Promise<T> => {
+  if (!cacheablePublicRead(path)) return request<T>("GET", path);
+
+  const key = readCacheKey(path);
+  const entry = readCache.get(key);
+  const age = entry === undefined ? Number.POSITIVE_INFINITY : Date.now() - entry.updatedAt;
+  if (entry?.value !== undefined && age <= READ_CACHE_STALE_MS) {
+    // Refresca sin bloquear cuando el dato deja de estar fresco. La vista recibe
+    // inmediatamente el valor conocido y la siguiente navegación verá el nuevo.
+    if (age > READ_CACHE_FRESH_MS && entry.promise === undefined) {
+      void fetchAndCache<T>(path, key, entry).catch(() => undefined);
+    }
+    return Promise.resolve(entry.value as T);
+  }
+  if (entry?.promise !== undefined) return entry.promise as Promise<T>;
+  return fetchAndCache<T>(path, key, entry);
+};
+
+/** Precarga las lecturas principales de un enlace interno sin cambiar de ruta. */
+export function prefetchPublicHref(href: string): void {
+  const url = new URL(href, window.location.origin);
+  const parts = url.pathname.split("/").filter(Boolean);
+  const swallow = (promise: Promise<unknown>): void => { void promise.catch(() => undefined); };
+
+  if (parts[0] === "conceptos" && parts.length === 2) {
+    const slug = decodeURIComponent(parts[1]!);
+    swallow(get(`/concepts/${encodeURIComponent(slug)}`));
+    swallow(get(`/relations?limit=500&concept=${encodeURIComponent(slug)}&status=deprecated`));
+    return;
+  }
+  if (parts[0] === "mapa") {
+    const space = window.localStorage.getItem("xpansive.knowledge-space") ?? "computer-science";
+    swallow(get(`/graph?knowledgeSpace=${encodeURIComponent(space)}`));
+    return;
+  }
+  if (parts[1] === "rutas" && parts[2] !== undefined && parts[2] !== "nueva") {
+    swallow(get(`/routes/${encodeURIComponent(parts[2])}`));
+    return;
+  }
+  if (parts[1] === "rutas" && parts.length === 2) {
+    swallow(get(`/domains/${encodeURIComponent(parts[0]!)}/routes`));
+    return;
+  }
+  if (parts[0] === "areas" && parts[1] !== undefined) {
+    const domain = encodeURIComponent(parts[1]);
+    swallow(get(`/domains/${domain}/routes`));
+    swallow(get(`/concepts?limit=500&status=published&usedByDomain=${domain}`));
+  }
+}
 
 export const api = {
   // ---------- sesion ----------

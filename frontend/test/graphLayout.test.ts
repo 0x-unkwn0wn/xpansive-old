@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getGraphLayoutProfile, relationLayoutInfluence } from "../src/graphLayout.js";
+import { getGraphLayoutProfile, graphLayoutOptions, isStructuralForLayout, relationLayoutInfluence } from "../src/graphLayout.js";
 
 describe("graph layout configuration", () => {
   it("increases global separation and effort as the real graph grows", () => {
@@ -17,6 +17,16 @@ describe("graph layout configuration", () => {
     expect(filtered.scope).toBe("filtered");
     expect(global.nodeRepulsion).toBeGreaterThan(filtered.nodeRepulsion);
     expect(global.gravity).toBeLessThan(filtered.gravity);
+
+    const filteredOptions = graphLayoutOptions(filtered) as unknown as Record<string, unknown>;
+    const globalOptions = graphLayoutOptions(global) as unknown as Record<string, unknown>;
+    expect(filteredOptions["idealEdgeLength"]).toBe(filtered.idealEdgeLength);
+    expect(filteredOptions["edgeElasticity"]).toBe(0.35);
+    expect(globalOptions["name"]).toBe("klay");
+    expect(globalOptions["klay"]).toMatchObject({
+      crossingMinimization: "LAYER_SWEEP",
+      direction: "DOWN",
+    });
   });
 
   it("separates semantic importance from spatial influence", () => {
@@ -28,5 +38,9 @@ describe("graph layout configuration", () => {
       semanticWeight: 0.5,
       layoutWeight: 0.45,
     });
+    expect(isStructuralForLayout("requires")).toBe(true);
+    expect(isStructuralForLayout("part_of")).toBe(true);
+    expect(isStructuralForLayout("uses")).toBe(false);
+    expect(isStructuralForLayout("compares_with")).toBe(false);
   });
 });

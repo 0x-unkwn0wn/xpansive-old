@@ -20,6 +20,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import cytoscape from "cytoscape";
 import fcose from "cytoscape-fcose";
+import klay from "cytoscape-klay";
 import type { Core, EdgeSingular, ElementDefinition, NodeSingular } from "cytoscape";
 import { api, ApiError, asApiError } from "../api/client.js";
 import { GRAPH_PERSPECTIVES, type Domain, type Graph, type GraphPerspective } from "../api/types.js";
@@ -28,7 +29,7 @@ import { useI18n, type Locale } from "../i18n.js";
 import { navigate } from "../router.js";
 import { perspectiveLabel, typesInPerspective } from "../relationSemantics.js";
 import { describePolicy, styleFor, type RelationStyleMap } from "../relationStyle.js";
-import { getGraphLayoutProfile, graphLayoutOptions, type GraphLayoutScope } from "../graphLayout.js";
+import { getGraphLayoutProfile, graphLayoutOptions, isStructuralForLayout, type GraphLayoutScope } from "../graphLayout.js";
 
 interface Props {
   styles: RelationStyleMap;
@@ -49,10 +50,23 @@ const NODE_BORDER_PUBLISHED = "#58b7c4";
 const NODE_BORDER_DEPRECATED = "#c96f68";
 const NODE_TEXT = "#d7e0e3";
 const DEFAULT_SEPARATION = 45;
+const STRUCTURAL_RELATIONS = new Set(["requires", "required_by", "part_of", "implements", "runs_on", "hosts"]);
 cytoscape.use(fcose);
+cytoscape.use(klay);
 
 function forceLayout(nodeCount: number, edgeCount: number, scope: GraphLayoutScope, separation: number) {
   return graphLayoutOptions(getGraphLayoutProfile(nodeCount, edgeCount, scope, separation));
+}
+
+function elementsForLayout(cy: Core, scope: GraphLayoutScope) {
+  const nodes = cy.nodes('[isCluster = "no"]').filter((node) => node.visible());
+  const edges = cy.edges().filter((edge) =>
+    edge.visible()
+      && edge.source().visible()
+      && edge.target().visible()
+      && (scope === "filtered" || isStructuralForLayout(String(edge.data("type")))),
+  );
+  return nodes.union(edges).union(nodes.parents());
 }
 
 /**
@@ -105,6 +119,11 @@ function separateOverlaps(cy: Core, gap: number): void {
 
     if (collisions === 0) break;
   }
+}
+
+/** KLAY ya garantiza separación; esta pasada costosa solo hace falta tras fCoSE. */
+function separateFilteredOverlaps(cy: Core, profile: ReturnType<typeof getGraphLayoutProfile>): void {
+  if (profile.scope === "filtered") separateOverlaps(cy, profile.overlapGap);
 }
 
 /** Muestra todo el grafo real; excluye los padres compuestos del encuadre. */
@@ -285,6 +304,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       ...graph.edges.map((edge) => {
         const style = styleFor(styles, edge.type);
         return {
+          classes: STRUCTURAL_RELATIONS.has(edge.type) ? "catalog-structural" : "catalog-contextual",
           data: {
             id: edge.id,
             source: edge.source,
@@ -366,6 +386,16 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
             "curve-style": "bezier",
             opacity: 0.75,
           },
+        },
+        {
+          // En la vista global todas las relaciones siguen dibujadas, pero las
+          // contextuales no compiten visualmente con la columna vertebral.
+          selector: "edge.catalog-overview.catalog-contextual",
+          style: { opacity: 0.18, width: 1 },
+        },
+        {
+          selector: "edge.catalog-overview.catalog-structural",
+          style: { opacity: 0.88 },
         },
         {
           // Al inspeccionar un nodo, el tipo se escribe sobre cada arista: así
@@ -546,7 +576,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     cy.one("layoutstop", () => {
       laidOut = true;
       const profile = getGraphLayoutProfile(graph.nodes.length, graph.edges.length, "global", DEFAULT_SEPARATION);
-      separateOverlaps(cy, profile.overlapGap);
+      separateFilteredOverlaps(cy, profile);
       if (focus !== undefined) fitFocus(cy, new Set([focus]));
       else fitAll(cy);
     });
@@ -555,7 +585,9 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     observer.observe(container);
 
     cyRef.current = cy;
-    cy.layout(forceLayout(graph.nodes.length, graph.edges.length, "global", DEFAULT_SEPARATION)).run();
+    elementsForLayout(cy, "global")
+      .layout(forceLayout(graph.nodes.length, graph.edges.length, "global", DEFAULT_SEPARATION))
+      .run();
     return () => {
       container.removeEventListener("touchstart", beginTouchRotation);
       container.removeEventListener("touchmove", rotateWithTouches);
@@ -593,7 +625,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       areaSlugs === null ? "global" : "filtered",
       separationRef.current,
     );
-    separateOverlaps(cy, profile.overlapGap);
+    separateFilteredOverlaps(cy, profile);
     fitAll(cy);
   }, [labelMode, graph, areaSlugs]);
 
@@ -603,12 +635,11 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     cy.resize();
     const visibleNodes = cy.nodes('[isCluster = "no"]').filter((node) => node.visible());
     const visibleEdges = cy.edges().filter((edge) => edge.visible() && edge.source().visible() && edge.target().visible());
-    const elements = visibleNodes.union(visibleEdges).union(visibleNodes.parents());
     const scope = areaSlugs === null && focusSlugs === null ? "global" : "filtered";
     const profile = getGraphLayoutProfile(visibleNodes.length, visibleEdges.length, scope, nextSeparation);
-    const layout = elements.layout(graphLayoutOptions(profile));
+    const layout = elementsForLayout(cy, scope).layout(graphLayoutOptions(profile));
     layout.one("layoutstop", () => {
-      separateOverlaps(cy, profile.overlapGap);
+      separateFilteredOverlaps(cy, profile);
       requestAnimationFrame(() => fitAll(cy));
     });
     layout.run();
@@ -686,6 +717,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       cy.edges().forEach((edge) => {
         const type = edge.data("type") as string;
         const inFocus = focusSlugs === null || (focusSlugs.has(edge.source().id()) && focusSlugs.has(edge.target().id()));
+        edge.toggleClass("catalog-overview", areaSlugs === null && focusSlugs === null);
         edge.style("display", hidden.has(type) || !inFocus ? "none" : "element");
       });
     });
@@ -697,9 +729,9 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     const visible = cy.nodes('[isCluster = "no"]').filter((node) => node.visible());
     if (visible.length === 0) return;
     const visibleEdges = cy.edges().filter((edge) => edge.visible() && edge.source().visible() && edge.target().visible());
-    const scope = areaSlugs === null ? "global" : "filtered";
+    const scope = areaSlugs === null && focusSlugs === null ? "global" : "filtered";
     const profile = getGraphLayoutProfile(visible.length, visibleEdges.length, scope, separationRef.current);
-    separateOverlaps(cy, profile.overlapGap);
+    separateFilteredOverlaps(cy, profile);
     if (focusSlugs !== null) fitFocus(cy, focusSlugs);
     // Un área es también un conjunto de resultados: se centra completo con la
     // misma vista global que "Todo", sin imponer el zoom mínimo de legibilidad.
@@ -725,12 +757,11 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
     const edges = cy.edges().filter((edge) =>
       edge.visible() && edge.source().visible() && edge.target().visible(),
     );
-    const elements = nodes.union(edges).union(nodes.parents());
     const scope = areaSlugs === null ? "global" : "filtered";
     const profile = getGraphLayoutProfile(nodes.length, edges.length, scope, separationRef.current);
-    const layout = elements.layout(graphLayoutOptions(profile));
+    const layout = elementsForLayout(cy, scope).layout(graphLayoutOptions(profile));
     layout.one("layoutstop", () => {
-      separateOverlaps(cy, profile.overlapGap);
+      separateFilteredOverlaps(cy, profile);
       fitAll(cy);
     });
     layout.run();

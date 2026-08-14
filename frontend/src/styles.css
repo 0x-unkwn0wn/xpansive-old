@@ -1709,6 +1709,13 @@ button {
   color: var(--ink-faint);
   padding: 3rem 2rem;
   text-align: center;
+  /* Evita el destello de "Cargando" en respuestas de caché o red muy rápidas. */
+  animation: loading-reveal 1ms step-end 180ms both;
+}
+
+@keyframes loading-reveal {
+  from { visibility: hidden; }
+  to { visibility: visible; }
 }
 
 .empty {

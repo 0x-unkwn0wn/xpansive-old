@@ -1,4 +1,4 @@
-import type { EdgeSingular, LayoutOptions } from "cytoscape";
+import type { LayoutOptions } from "cytoscape";
 
 export type GraphLayoutScope = "global" | "filtered";
 
@@ -40,6 +40,10 @@ const DEFAULT_INFLUENCE: RelationLayoutInfluence = { semanticWeight: 0.5, layout
 
 export function relationLayoutInfluence(type: string): RelationLayoutInfluence {
   return RELATION_LAYOUT_INFLUENCE[type] ?? DEFAULT_INFLUENCE;
+}
+
+export function isStructuralForLayout(type: string): boolean {
+  return relationLayoutInfluence(type).layoutWeight >= 0.8;
 }
 
 export interface GraphLayoutProfile {
@@ -93,7 +97,32 @@ export function getGraphLayoutProfile(
 }
 
 export function graphLayoutOptions(profile: GraphLayoutProfile): LayoutOptions {
-  const edgeWeight = (edge: EdgeSingular): number => relationLayoutInfluence(String(edge.data("type"))).layoutWeight;
+  const global = profile.scope === "global";
+  if (global) {
+    return {
+      name: "klay",
+      animate: false,
+      fit: false,
+      padding: 56,
+      nodeDimensionsIncludeLabels: true,
+      klay: {
+        aspectRatio: 1.55,
+        compactComponents: true,
+        crossingMinimization: "LAYER_SWEEP",
+        cycleBreaking: "GREEDY",
+        direction: "DOWN",
+        edgeRouting: "ORTHOGONAL",
+        edgeSpacingFactor: 0.8,
+        inLayerSpacingFactor: 1.25,
+        nodeLayering: "NETWORK_SIMPLEX",
+        nodePlacement: "BRANDES_KOEPF",
+        randomizationSeed: 7,
+        separateConnectedComponents: true,
+        spacing: Math.round(profile.nodeSeparation),
+        thoroughness: 5,
+      },
+    } as LayoutOptions;
+  }
   return {
     name: "fcose",
     quality: "proof",
@@ -105,8 +134,8 @@ export function graphLayoutOptions(profile: GraphLayoutProfile): LayoutOptions {
     // Las relaciones estructurales son cortas y elásticas. Las contextuales se
     // siguen dibujando, pero su mayor longitud y menor elasticidad impiden que
     // cientos de comparaciones o efectos colapsen comunidades distintas.
-    idealEdgeLength: (edge: EdgeSingular) => profile.idealEdgeLength * (1.35 - edgeWeight(edge) * 0.35),
-    edgeElasticity: (edge: EdgeSingular) => 0.08 + edgeWeight(edge) * 0.42,
+    idealEdgeLength: profile.idealEdgeLength,
+    edgeElasticity: 0.35,
     nestingFactor: 0.1,
     gravity: profile.gravity,
     gravityCompound: 0.7,
