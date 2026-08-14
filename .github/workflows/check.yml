@@ -175,3 +175,16 @@ jobs:
             --env-file .env.production \
             -f compose.production.yml \
             ps
+
+      - name: Liberar imagenes y cache de build sin usar
+        working-directory: /home/kali/phoenix-knowledge
+        run: |
+          set -euo pipefail
+
+          # Cada despliegue reconstruye backend/web/migrate/seed/content-migrate
+          # con el mismo tag; la version anterior queda "dangling" y nadie la
+          # recogia. No toca volumenes (postgres_data, content_data,
+          # ollama_models): docker image/builder prune no puede borrarlos, solo
+          # capas de imagen y cache de build.
+          docker image prune -af --filter "until=72h"
+          docker builder prune -f --filter "until=72h"

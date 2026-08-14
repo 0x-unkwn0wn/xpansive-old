@@ -43,6 +43,7 @@ El despliegue usa un runner GitHub Actions `self-hosted`, con timeout de 120 min
 5. descarga las imágenes de `ollama` y `ollama-pull`.
 6. ejecuta `docker compose up -d --build --remove-orphans`.
 7. muestra `docker compose ps`.
+8. libera imágenes y cache de build sin usar con más de 72h (`docker image prune -af` + `docker builder prune -f`, filtrados por antigüedad). Cada despliegue reconstruye `backend`/`web`/`migrate`/`seed`/`content-migrate` con el mismo tag y la versión anterior queda "dangling"; sin este paso se acumulan indefinidamente. No toca volúmenes con nombre — `postgres_data`, `content_data` y `ollama_models` son otro tipo de recurso y ni `image prune` ni `builder prune` pueden alcanzarlos.
 
 El checkout usa internamente el nombre histórico `phoenix-knowledge`; cambiarlo requiere coordinar el host y el workflow.
 
@@ -92,8 +93,9 @@ No guardar `.env.production`, claves, cookies, dumps ni tokens en Git. El runner
 - PostgreSQL: `pg_isready`.
 - Ollama: `ollama list`.
 - Backend: `GET /api/health`, que ejecuta una consulta real a PostgreSQL.
-- `web` no tiene healthcheck propio; Compose solo espera que el backend esté sano antes de arrancarlo.
+- `web`: `curl` local a `/`, definido en `deploy/frontend.Dockerfile` igual que el de `backend` — comprueba que Nginx sirve el shell de la SPA desde disco, no la disponibilidad del backend detrás del proxy (eso ya lo cubre el healthcheck de `backend` y el `depends_on` que ordena el arranque).
 - `GET /api/admin/system-status` ofrece detalles y metadatos a administradores, no es una sonda pública.
+- Ninguno de los healthchecks anteriores es supervisión externa: todos corren dentro del propio host y solo permiten a Compose reiniciar o esperar un contenedor. Si el host entero cae, nada lo notifica desde fuera — sigue pendiente.
 
 ## Rollback
 
@@ -101,11 +103,12 @@ No existe rollback automatizado ni imágenes versionadas en un registry. Como el
 
 ## Backup y restore
 
-No hay automatización, destino, cifrado, retención ni pruebas periódicas de restauración implementadas. La producción no debe considerarse completamente preparada hasta resolverlo. El procedimiento manual verificable y sus límites están en [operations.md](operations.md).
+`deploy/backup.sh`, por cron en el host, respalda `postgres_data` y `content_data` juntos y sube el resultado por `rclone` si `BACKUP_RCLONE_REMOTE` está definido. Retención, destino y detalle completo en [operations.md](operations.md). La restauración sigue siendo manual y sin pruebas periódicas automatizadas — la producción no debe considerarse completamente preparada hasta resolver ese punto.
 
 ## Pendientes reales
 
-- Automatizar backups consistentes de `postgres_data` y `content_data`, con retención, cifrado y pruebas de restore.
+- Definir y configurar el destino remoto (`BACKUP_RCLONE_REMOTE`) del backup; sin él, la copia no sale del host.
+- Automatizar pruebas periódicas de restore aislado, y alertar si el cron de backup falla o deja de correr.
 - Definir rollback compatible con migraciones y, si se adopta, imágenes inmutables/versionadas.
-- Añadir healthcheck del servicio `web` y supervisión externa.
+- Añadir supervisión externa: los healthchecks actuales (incluido el nuevo de `web`) solo actúan dentro del host, no avisan a nadie si el host entero deja de responder.
 - Versionar o documentar operativamente el componente que termina TLS/túnel si el propietario decide incorporarlo al alcance del repositorio.
