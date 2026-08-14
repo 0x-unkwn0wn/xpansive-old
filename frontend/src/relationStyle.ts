@@ -13,26 +13,33 @@
  *   is_symmetric           sin punta        no tiene direccion
  *   one-to-one             trazo grueso     el vinculo es exclusivo
  *
- * El color NO se asigna por codigo: se reparte por el orden alfabetico del tipo
- * dentro del dominio. Asi el motor sigue sin saber que existe "requires", y
- * cualquier dominio nuevo recibe una paleta coherente sin tocar este fichero.
+ * El COLOR identifica el TIPO concreto. El grupo semantico sigue sirviendo para
+ * agrupar y filtrar, pero no puede decidir el color: doce tipos repartidos en
+ * seis grupos producirian seis pares indistinguibles en el propio mapa.
+ *
+ * La asignacion se hace despues de ordenar el catalogo por codigo, por lo que no
+ * depende del orden de llegada del API. La paleta tiene doce tintas deliberadamente
+ * separadas y calibradas para el fondo negro de la interfaz. El trazo, la punta,
+ * el grosor y la etiqueta siguen siendo canales secundarios de lectura.
  */
 import type { RelationType } from "./api/types.js";
 
-/**
- * Ocho tonos contenidos, calibrados sobre el fondo grafito. Se repiten a partir
- * del noveno tipo, que a esa altura ya es un
- * problema de diseno del dominio y no de la paleta.
- */
-const HUES = [
-  "#B49A62", // ambar apagado
-  "#58B7C4", // cian frio
-  "#8D7FA8", // violeta gris
-  "#68B99C", // menta sobria
-  "#A87380", // rosa humo
-  "#91A36E", // oliva electrico
-  "#718EAD", // azul acero
-  "#C96F68", // bermellon apagado
+const NEUTRAL = "#868686"; // == --ink-faint. Sin grupo declarado: no reclama color propio.
+
+/** Doce colores categoricos: uno por cada tipo del catalogo actual. */
+const TYPE_COLORS = [
+  "#4c9eff", // azul de instrumentacion
+  "#f2a23a", // naranja
+  "#62c47a", // verde
+  "#ef6670", // rojo coral
+  "#b38af3", // violeta
+  "#35c2c8", // turquesa
+  "#d6c84b", // amarillo
+  "#e477b5", // rosa
+  "#8fbe45", // lima
+  "#e07b45", // terracota
+  "#7b83e8", // indigo
+  "#b99570", // arena
 ] as const;
 
 export interface RelationStyle {
@@ -73,7 +80,7 @@ export function buildRelationStyles(types: readonly RelationType[]): RelationSty
       code: type.code,
       label: type.label,
       inverseLabel: null,
-      color: HUES[index % HUES.length]!,
+      color: TYPE_COLORS[index % TYPE_COLORS.length]!,
       dashed: type.allowCycles,
       width: type.cardinality === "one-to-one" ? 3 : 1.5,
       directed: !type.isSymmetric,
@@ -103,7 +110,7 @@ export const FALLBACK_STYLE: RelationStyle = {
   code: "?",
   label: "Relacion",
   inverseLabel: null,
-  color: "#718087",
+  color: NEUTRAL,
   dashed: true,
   width: 1.5,
   directed: true,

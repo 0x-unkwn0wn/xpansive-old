@@ -44,11 +44,22 @@ interface Props {
   perspective?: string | undefined;
 }
 
-/** Colores de los estados, en linea con :root de styles.css. */
-const NODE_FILL = "#141b22";
-const NODE_BORDER_PUBLISHED = "#58b7c4";
-const NODE_BORDER_DEPRECATED = "#c96f68";
-const NODE_TEXT = "#d7e0e3";
+/*
+ * Colores de los estados, en linea con :root de styles.css. Cytoscape pinta en
+ * canvas y no puede leer `var(--...)`, asi que hay que mantener estos cuatro a
+ * mano en cada retoque de paleta.
+ *
+ * El borde "publicado" usaba el acento (--focus) en vez de --state-published.
+ * Eso desalineaba el mapa del resto de la interfaz: en todas partes —salud del
+ * sistema, cuenta activa, mensajes de exito— "publicado/vigente" se lee en
+ * menta, y --focus queda reservado para foco de teclado, seleccion y el trazo
+ * de "dependency" en el grafo categorico de relaciones (relationStyle.ts). Un
+ * nodo publicado con borde azul competia visualmente con esas aristas.
+ */
+const NODE_FILL = "#151515"; // == --panel-raised
+const NODE_BORDER_PUBLISHED = "#68b99c"; // == --state-published. Estado: este concepto esta vigente.
+const NODE_BORDER_DEPRECATED = "#c96f68"; // == --state-deprecated
+const NODE_TEXT = "#ffffff"; // == --ink
 const DEFAULT_SEPARATION = 45;
 const STRUCTURAL_RELATIONS = new Set(["requires", "required_by", "part_of", "implements", "runs_on", "hosts"]);
 cytoscape.use(fcose);
@@ -347,7 +358,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
             // Si una etiqueta necesita varias líneas, usa únicamente sus espacios.
             "text-overflow-wrap": "whitespace",
             "text-max-width": "190px",
-            "text-outline-color": "#080b0f",
+            "text-outline-color": "#000000", // == --ground
             "text-outline-width": 4,
           },
         },
@@ -407,7 +418,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
             "font-family": "Inter, Segoe UI, sans-serif",
             "font-size": "data(contextFontSize)",
             "font-weight": 600,
-            "text-background-color": "#080b0f",
+            "text-background-color": "#000000", // == --ground
             "text-background-opacity": 0.92,
             "text-background-padding": "4px",
             "text-background-shape": "roundrectangle",
@@ -426,12 +437,22 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
           style: { "target-arrow-shape": "none" },
         },
         {
+          // Ambar y no azul a proposito: --focus ya esta en uso en el mismo
+          // lienzo como color de las aristas "dependency" (relationStyle.ts),
+          // y una seleccion en ese tono se confundiria con esa arista en vez
+          // de leerse como "esto esta seleccionado". El ambar es una familia
+          // de atencion propia, sin significado previo en el mapa.
           selector: "node:selected",
-          style: { "border-width": 3, "border-color": "#b49a62" },
+          style: { "border-width": 3, "border-color": "#b49a62" }, // == --warning
         },
         {
+          // El nodo enfocado se marca en la misma familia que ":selected"
+          // (jerarquia de atencion, no un segundo acento): mismo ambar, mas
+          // claro por ser el foco explicito y no una seleccion de paso. El
+          // relleno es neutro — el borde ya dice "mira aqui", el relleno no
+          // necesita repetirlo con un color propio.
           selector: ".focus-root",
-          style: { "border-width": 4, "border-color": "#d5b66f", "background-color": "#1d2930" },
+          style: { "border-width": 4, "border-color": "#d5b66f", "background-color": "#151515" },
         },
         {
           // Al pasar por encima de un nodo, sus aristas se destacan.

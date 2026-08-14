@@ -13,8 +13,9 @@
     "test:i18n": "vitest run test/i18nCatalog.test.ts"
   },
   "dependencies": {
-    "@fontsource/barlow-condensed": "^5.3.0",
-    "@fontsource/inter": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
     "cytoscape": "^3.33.1",
     "cytoscape-fcose": "^2.2.0",
     "cytoscape-klay": "^3.1.4",

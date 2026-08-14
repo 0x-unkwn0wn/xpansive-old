@@ -31,7 +31,9 @@ const WIDTH = 640;
 const HEIGHT = 380;
 const CX = WIDTH / 2;
 const CY = HEIGHT / 2;
-const BADGE_HALF_W = 78;
+/* 110 y no 78 — mismo motivo que BADGE_HALF_W en GraphHero.tsx: Space Grotesk
+   es mas ancha que la condensada que llevaba esta placa antes. */
+const BADGE_HALF_W = 110;
 const BADGE_HALF_H = 22;
 const RADIUS_X = 232;
 const RADIUS_Y = 132;
@@ -262,10 +264,10 @@ export function ConceptNeighborhood({
               y={CY - BADGE_HALF_H}
               width={BADGE_HALF_W * 2}
               height={BADGE_HALF_H * 2}
-              rx="3"
+              rx="4"
             />
             <text x={CX} y={CY + 5} textAnchor="middle">
-              {short(centerName, 16)}
+              {short(centerName, 22)}
             </text>
           </a>
         </svg>

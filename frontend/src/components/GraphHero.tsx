@@ -42,7 +42,16 @@ import { useI18n } from "../i18n.js";
  */
 const CX = 300;
 const CY = 200;
-const BADGE_HALF_W = 96;
+/*
+ * 150 y no 96. Space Grotesk (`--display`) es una geometrica sin condensar, no
+ * la condensada que llevaba esta placa antes: a igual presupuesto de
+ * caracteres, el texto es mucho mas ancho. "Aprendizaje automatico" —22
+ * caracteres, nada excepcional en el catalogo— se salia del rectangulo con el
+ * ancho y el tamano de fuente anteriores. El valor sale de medir el ancho
+ * real renderizado de nombres largos reales del catalogo contra
+ * `.graph-hero-center text`, no de un tanteo visual.
+ */
+const BADGE_HALF_W = 150;
 const BADGE_HALF_H = 27;
 const SLOTS = [
   { x: 108, y: 68 },
@@ -295,10 +304,10 @@ export function GraphHero({
             y={CY - BADGE_HALF_H}
             width={BADGE_HALF_W * 2}
             height={BADGE_HALF_H * 2}
-            rx="3"
+            rx="4"
           />
           <text x={CX} y={CY + 6} textAnchor="middle">
-            {short(figure.center.name, 15)}
+            {short(figure.center.name, 24)}
           </text>
         </a>
       </svg>

@@ -10,6 +10,8 @@ coverage/
 .impeccable/
 frontend/dist/
 *.tsbuildinfo
+# Perfiles del navegador, capturas, logs y otros artefactos locales de QA.
+var/
 var/content/
 var/transfer/
 

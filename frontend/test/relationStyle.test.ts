@@ -23,6 +23,10 @@ function type(overrides: Partial<RelationType> & { code: string }): RelationType
     isSymmetric: false,
     isTransitive: false,
     allowCycles: false,
+    group: "other",
+    direction: "neutral",
+    inDependencies: false,
+    inLearning: false,
     ...overrides,
   } as RelationType;
 }
@@ -40,9 +44,15 @@ describe("buildRelationStyles", () => {
     expect(styles.get("succeeds")).toMatchObject({ width: 3 });
   });
 
-  it("reparte el color por orden alfabetico, no por el orden de llegada", () => {
-    // Es lo que permite que el frontend no sepa que existe "requires": el mismo
-    // catalogo en cualquier orden tiene que pintar igual.
+  it("asigna un color distinto a cada uno de los doce tipos", () => {
+    const styles = buildRelationStyles(
+      Array.from({ length: 12 }, (_, index) => type({ code: `type-${String(index).padStart(2, "0")}` })),
+    );
+
+    expect(new Set([...styles.values()].map((style) => style.color)).size).toBe(12);
+  });
+
+  it("asigna los colores por orden alfabetico, no por orden de llegada", () => {
     const uno = buildRelationStyles([type({ code: "beta" }), type({ code: "alfa" })]);
     const otro = buildRelationStyles([type({ code: "alfa" }), type({ code: "beta" })]);
 
@@ -70,11 +80,10 @@ describe("buildRelationStyles", () => {
     expect(styles.get("requires")!.inverseLabel).toBeNull();
   });
 
-  it("repite la paleta a partir del noveno tipo en vez de quedarse sin color", () => {
-    const many = Array.from({ length: 9 }, (_, i) => type({ code: `t${i}` }));
+  it("un catalogo grande no se queda sin color", () => {
+    const many = Array.from({ length: 12 }, (_, i) => type({ code: `t${i}` }));
     const styles = buildRelationStyles(many);
 
-    expect(styles.get("t0")!.color).toBe(styles.get("t8")!.color);
     expect([...styles.values()].every((s) => s.color !== "")).toBe(true);
   });
 });
