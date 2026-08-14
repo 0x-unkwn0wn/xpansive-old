@@ -7,6 +7,7 @@ import * as cloud from "../src/domain/seed/cloudDomain.js";
 import * as security from "../src/domain/seed/secDomain.js";
 import { modernDomains } from "../src/domain/seed/modernDomains.js";
 import { expansionDomains } from "../src/domain/seed/expansionDomains.js";
+import * as ai from "../src/domain/seed/aiDomain.js";
 import { SEED_ROUTE_METADATA, seedRouteMetadata } from "../src/domain/seed/routeMetadata.js";
 
 const routes = [
@@ -18,6 +19,7 @@ const routes = [
   ...security.learningPaths,
   ...modernDomains.flatMap((domain) => domain.learningPaths),
   ...expansionDomains.flatMap((domain) => domain.learningPaths),
+  ...ai.learningPaths,
 ];
 
 describe("clasificación editorial de rutas seed", () => {

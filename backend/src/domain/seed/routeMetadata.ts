@@ -64,6 +64,10 @@ export const SEED_ROUTE_METADATA = {
   "seguridad-web": { type: "practical-architectural", difficulty: "intermediate" },
   "confianza-criptografica": { type: "specialized", difficulty: "intermediate" },
   "aislamiento-de-contenedores": { type: "specialized", difficulty: "advanced" },
+  "fundamentos-del-aprendizaje-profundo": { type: "fundamentals", difficulty: "intermediate" },
+  "vision-por-computador-con-redes-profundas": { type: "specialized", difficulty: "intermediate" },
+  "del-texto-a-los-modelos-de-lenguaje": { type: "main", difficulty: "intermediate" },
+  "construir-y-gobernar-sistemas-de-ia-generativa": { type: "practical-architectural", difficulty: "advanced" },
 } as const satisfies Record<string, SeedRouteMetadata>;
 
 export function seedRouteMetadata(slug: string): SeedRouteMetadata {

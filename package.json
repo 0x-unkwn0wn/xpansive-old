@@ -37,6 +37,7 @@
     "seed:software": "npm run seed:software --workspace backend --",
     "seed:cloud": "npm run seed:cloud --workspace backend --",
     "seed:expansion": "npm run seed:expansion --workspace backend --",
+    "seed:ai": "npm run seed:ai --workspace backend --",
     "set-password": "npm run set-password --workspace backend --",
     "db:check": "npm run db:check --workspace backend --",
     "contract:generate": "npm run contract:generate --workspace backend --",

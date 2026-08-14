@@ -2,6 +2,7 @@ import type { Domain } from "./api/types.js";
 import type { Locale } from "./i18n.js";
 
 const ENGLISH_DOMAINS: Record<string, { name: string; description: string }> = {
+  ai: { name: "Artificial Intelligence", description: "Deep learning, computer vision, language processing, and evaluable, governable generative AI systems." },
   algorithms: { name: "Algorithms and data structures", description: "Efficient information representation and systematic problem solving." },
   backend: { name: "Backend and web platforms", description: "Services, communication, and delivery of scalable web applications." },
   cloud: { name: "Cloud and infrastructure", description: "Computing, availability, and automation of distributed infrastructure." },

@@ -7,6 +7,7 @@ import * as software from "../src/domain/seed/softwareDomain.js";
 import * as cloud from "../src/domain/seed/cloudDomain.js";
 import { modernDomains } from "../src/domain/seed/modernDomains.js";
 import { expansionSeedOrder } from "../src/domain/seed/seedExpansionDomains.js";
+import * as ai from "../src/domain/seed/aiDomain.js";
 import type { SeedConcept, SeedLearningPath, SeedRelation } from "../src/domain/seed/csDomain.js";
 
 interface SeedStage {
@@ -25,6 +26,7 @@ const stages: SeedStage[] = [
   { domainCode: "cloud", concepts: cloud.concepts, relations: cloud.relations, learningPaths: cloud.learningPaths },
   ...modernDomains,
   ...expansionSeedOrder,
+  { domainCode: ai.domainCode, concepts: ai.concepts, relations: ai.relations, learningPaths: ai.learningPaths },
 ];
 
 describe("orden del seed completo", () => {
