@@ -61,11 +61,11 @@ const GROUP_COPY = {
 } as const;
 
 export function groupTitle(group: RelationSemanticGroup, locale: Locale): string {
-  return GROUP_COPY[locale][group].title;
+  return (GROUP_COPY[locale] as Record<string, { title: string; hint: string }>)[group]?.title ?? group;
 }
 
 export function groupHint(group: RelationSemanticGroup, locale: Locale): string {
-  return GROUP_COPY[locale][group].hint;
+  return (GROUP_COPY[locale] as Record<string, { title: string; hint: string }>)[group]?.hint ?? "";
 }
 
 /**
@@ -156,6 +156,10 @@ export function groupConnections(
         );
       }),
     });
+  }
+  for (const [group, items] of buckets) {
+    if (RELATION_GROUP_ORDER.includes(group) || items.length === 0) continue;
+    ordered.push({ group, relations: items.sort((a, b) => styleFor(styles, a.type.code).priority - styleFor(styles, b.type.code).priority) });
   }
   return ordered;
 }

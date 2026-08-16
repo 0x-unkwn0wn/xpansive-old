@@ -1,7 +1,7 @@
 import type { LearningPathDifficulty, LearningPathProficiency, LearningPathStatus, LearningPathType } from "../db/schema.js";
 import { BadRequestError } from "../lib/errors.js";
 import { asObject, rejectUnknownKeys, requireEnum, requireSlug, requireString, requireUuid } from "../lib/parse.js";
-import { LEARNING_PATH_CONCEPT_ROLES, LEARNING_PATH_STATUSES, LEARNING_PATH_TYPES, type ReplacementBlock } from "./learningPaths.js";
+import { LEARNING_PATH_CONCEPT_ROLES, LEARNING_PATH_STATUSES, LEARNING_PATH_TYPES, type ReplacementBlock, type ReplacementPathEdge } from "./learningPaths.js";
 
 export interface PathPayload {
   domain: string;
@@ -20,7 +20,10 @@ export interface PathPayload {
   alternatives: Array<{ pathId: string; relationship: "substitutable" | "complementary"; goalCodes: string[]; rationale: string }>;
   status: LearningPathStatus;
   blocks: ReplacementBlock[];
+  edges: PathEdgeInput[];
 }
+
+export type PathEdgeInput = ReplacementPathEdge;
 
 function text(obj: Record<string, unknown>, key: string, max: number): string {
   const value = obj[key];
@@ -31,7 +34,7 @@ function text(obj: Record<string, unknown>, key: string, max: number): string {
 
 export function parsePathPayload(raw: unknown): PathPayload {
   const body = asObject(raw, "payload");
-  rejectUnknownKeys(body, ["domain", "slug", "title", "description", "difficulty", "type", "estimatedMinutes", "prerequisites", "learningOutcome", "prerequisiteConcepts", "objectives", "outcomes", "selection", "alternatives", "status", "blocks"], "payload");
+  rejectUnknownKeys(body, ["domain", "slug", "title", "description", "difficulty", "type", "estimatedMinutes", "prerequisites", "learningOutcome", "prerequisiteConcepts", "objectives", "outcomes", "selection", "alternatives", "status", "blocks", "edges"], "payload");
   if (!Array.isArray(body["blocks"])) throw new BadRequestError('"blocks" debe ser una lista.');
   const blocks = body["blocks"].map((rawBlock, index) => {
     const block = asObject(rawBlock, `blocks[${index}]`);
@@ -105,6 +108,24 @@ export function parsePathPayload(raw: unknown): PathPayload {
   if (!Array.isArray(rawAlternatives) || rawAlternatives.length > 50) throw new BadRequestError('"alternatives" debe ser una lista de hasta 50 elementos.');
   const relationships = ["substitutable", "complementary"] as const;
   const alternatives = rawAlternatives.map((raw, index) => { const item = asObject(raw, `alternatives[${index}]`); rejectUnknownKeys(item, ["pathId", "relationship", "goalCodes", "rationale"], `alternatives[${index}]`); return { pathId: requireUuid(item["pathId"], "pathId"), relationship: requireEnum(item, "relationship", relationships), goalCodes: parseGoalCodes(item["goalCodes"], `alternatives[${index}].goalCodes`), rationale: item["rationale"] === undefined ? "" : text(item, "rationale", 1000) }; });
+  const rawEdges = body["edges"] ?? [];
+  if (!Array.isArray(rawEdges) || rawEdges.length > 500) throw new BadRequestError('"edges" debe ser una lista de hasta 500 elementos.');
+  const edgeKinds = ["sequence", "prerequisite", "alternative"] as const;
+  const endpoint = (raw: unknown, path: string) => {
+    const value = asObject(raw, path); rejectUnknownKeys(value, ["block", "item"], path);
+    const block = value["block"]; const item = value["item"];
+    if (!Number.isInteger(block) || !Number.isInteger(item) || Number(block) < 1 || Number(item) < 1 || blocks[Number(block) - 1]?.concepts[Number(item) - 1] === undefined) {
+      throw new BadRequestError(`"${path}" no identifica un elemento de la ruta.`);
+    }
+    return { block: Number(block), item: Number(item) };
+  };
+  const edges = rawEdges.map((raw, index) => {
+    const item = asObject(raw, `edges[${index}]`); rejectUnknownKeys(item, ["source", "target", "kind", "required", "label"], `edges[${index}]`);
+    const source = endpoint(item["source"], `edges[${index}].source`); const target = endpoint(item["target"], `edges[${index}].target`);
+    if (source.block === target.block && source.item === target.item) throw new BadRequestError("Una arista pedagógica no puede apuntar al mismo elemento.");
+    if (item["required"] !== undefined && typeof item["required"] !== "boolean") throw new BadRequestError('"required" debe ser booleano.');
+    return { source, target, kind: requireEnum(item, "kind", edgeKinds), required: item["required"] !== false, label: item["label"] === undefined ? "" : text(item, "label", 240) };
+  });
   return {
     domain: requireString(body, "domain", { max: 40 }),
     slug: requireSlug(body, "slug"),
@@ -115,7 +136,7 @@ export function parsePathPayload(raw: unknown): PathPayload {
     estimatedMinutes: Number(estimatedMinutes),
     prerequisites: prerequisites.map((item) => String(item).trim()),
     learningOutcome: body["learningOutcome"] === undefined ? "" : text(body, "learningOutcome", 800),
-    prerequisiteConcepts, objectives, outcomes, selection, alternatives,
+    prerequisiteConcepts, objectives, outcomes, selection, alternatives, edges,
     status: requireEnum(body, "status", LEARNING_PATH_STATUSES),
     blocks,
   };

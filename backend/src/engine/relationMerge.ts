@@ -110,10 +110,9 @@ async function mergeCreateRelation(
 ): Promise<MergedRelation> {
   const payload = parseCreateRelationPayload(proposal.payload);
 
-  const [source, target, type] = await Promise.all([
+  const [source, target] = await Promise.all([
     findConceptBySlug(trx, payload.sourceSlug),
     findConceptBySlug(trx, payload.targetSlug),
-    findRelationTypeByCode(trx, payload.relationType),
   ]);
 
   if (source === undefined) {
@@ -122,7 +121,8 @@ async function mergeCreateRelation(
   if (target === undefined) {
     throw new ConflictError(`El concepto destino "${payload.targetSlug}" no existe.`);
   }
-  if (type === undefined) {
+  const scopedType = source === undefined ? undefined : await findRelationTypeByCode(trx, payload.relationType, source.knowledgeSpace);
+  if (scopedType === undefined) {
     throw new ConflictError(
       `El tipo de relacion "${payload.relationType}" no existe.`,
     );
@@ -131,7 +131,7 @@ async function mergeCreateRelation(
   await assertTripleAvailable(trx, {
     sourceId: source.id,
     targetId: target.id,
-    typeId: type.id,
+    typeId: scopedType.id,
   });
 
   const relation = await trx
@@ -147,7 +147,7 @@ async function mergeCreateRelation(
       version_num: 1,
       source_concept_id: source.id,
       target_concept_id: target.id,
-      relation_type_id: type.id,
+      relation_type_id: scopedType.id,
       status: "published",
       // El credito es del contribuidor que la propuso, no de quien fusiona.
       created_by: proposal.author_id,

@@ -18,7 +18,7 @@ import { db } from "../../db/client.js";
 import { createConceptKind, listConceptKinds } from "../../engine/concepts.js";
 import { createDomain, updateDomainDescription } from "../../engine/domains.js";
 import { createKnowledgeSpace, listKnowledgeSpaces } from "../../engine/knowledgeSpaces.js";
-import { listRelationTypes } from "../../engine/relations.js";
+import { createRelationType, listRelationTypes, updateRelationType, type RelationTypeInput } from "../../engine/relations.js";
 import { assertIsAdmin } from "../../engine/users.js";
 import {
   asObject,
@@ -31,6 +31,7 @@ import {
 import { describeRules } from "../../validation/registry.js";
 import { handler, requireUser } from "../middleware.js";
 import { auditAdminAction } from "../../engine/adminAudit.js";
+import { BadRequestError } from "../../lib/errors.js";
 
 export const catalogRouter = Router();
 
@@ -49,6 +50,56 @@ catalogRouter.get(
     res.json({ items: await listKnowledgeSpaces(db) });
   }),
 );
+
+function relationTypeBody(raw: unknown, creating: boolean): RelationTypeInput {
+  const body = asObject(raw, "body");
+  const keys = ["code", "label", "description", "inverseCode", "isSymmetric", "isTransitive", "allowCycles", "cardinality", "group", "direction", "weight", "inDependencies", "inLearning", "inSimilarity", "displayPriority", "active"];
+  rejectUnknownKeys(body, creating ? keys : keys.filter((key) => key !== "code"), "body");
+  const boolean = (key: string, fallback: boolean) => {
+    const value = body[key] ?? fallback;
+    if (typeof value !== "boolean") throw new BadRequestError(`"${key}" debe ser booleano.`);
+    return value;
+  };
+  const inverse = body["inverseCode"];
+  if (inverse !== undefined && inverse !== null && typeof inverse !== "string") throw new BadRequestError('"inverseCode" debe ser texto o null.');
+  const cardinality = body["cardinality"] ?? "many-to-many";
+  if (!["one-to-one", "one-to-many", "many-to-many"].includes(String(cardinality))) throw new BadRequestError('"cardinality" no es válida.');
+  const direction = body["direction"] ?? "neutral";
+  if (!["forward", "backward", "peer", "neutral"].includes(String(direction))) throw new BadRequestError('"direction" no es válida.');
+  const weight = body["weight"] ?? 0.5;
+  const displayPriority = body["displayPriority"] ?? 50;
+  if (typeof weight !== "number" || weight <= 0 || weight > 1) throw new BadRequestError('"weight" debe estar entre 0 y 1.');
+  if (!Number.isInteger(displayPriority) || Number(displayPriority) < 1) throw new BadRequestError('"displayPriority" debe ser un entero positivo.');
+  const symmetric = boolean("isSymmetric", false);
+  if (symmetric && !["peer", "neutral"].includes(String(direction))) throw new BadRequestError("Un tipo simétrico debe tener dirección peer o neutral.");
+  if (symmetric && inverse != null && inverse !== "") throw new BadRequestError("Un tipo simétrico no necesita un tipo inverso distinto.");
+  return {
+    code: creating ? requireCode(body, "code") : "",
+    label: requireString(body, "label", { max: 120 }), description: body["description"] === undefined ? "" : requireString(body, "description", { min: 0, max: 1000 }),
+    inverseCode: inverse == null || inverse === "" ? null : inverse,
+    isSymmetric: symmetric, isTransitive: boolean("isTransitive", false), allowCycles: boolean("allowCycles", true),
+    cardinality: cardinality as RelationTypeInput["cardinality"], group: body["group"] === undefined ? "other" : requireCode(body, "group"),
+    direction: direction as RelationTypeInput["direction"], weight, inDependencies: boolean("inDependencies", false),
+    inLearning: boolean("inLearning", false), inSimilarity: boolean("inSimilarity", true), displayPriority: Number(displayPriority), active: boolean("active", true),
+  };
+}
+
+catalogRouter.post("/knowledge-spaces/:space/relation-types", handler(async (req, res) => {
+  const actor = requireUser(req); assertIsAdmin(actor);
+  const space = requireSlug(req.params, "space");
+  const item = await createRelationType(db, space, relationTypeBody(req.body, true));
+  await auditAdminAction(db, req, actor, "create_relation_type", "success", { type: "relation_type", id: item.id });
+  res.status(201).json(item);
+}));
+
+catalogRouter.put("/knowledge-spaces/:space/relation-types/:code", handler(async (req, res) => {
+  const actor = requireUser(req); assertIsAdmin(actor);
+  const space = requireSlug(req.params, "space"); const code = requireCode(req.params, "code");
+  const { code: _ignored, ...input } = relationTypeBody(req.body, false);
+  const item = await updateRelationType(db, space, code, input);
+  await auditAdminAction(db, req, actor, "update_relation_type", "success", { type: "relation_type", id: item.id });
+  res.json(item);
+}));
 
 catalogRouter.post(
   "/knowledge-spaces",
@@ -195,8 +246,10 @@ catalogRouter.post(
 
 catalogRouter.get(
   "/relation-types",
-  handler(async (_req, res) => {
-    res.json({ items: await listRelationTypes(db) });
+  handler(async (req, res) => {
+    const space = typeof req.query["knowledgeSpace"] === "string" ? req.query["knowledgeSpace"] : undefined;
+    const includeInactive = req.query["includeInactive"] === "true";
+    res.json({ items: await listRelationTypes(db, space, includeInactive) });
   }),
 );
 

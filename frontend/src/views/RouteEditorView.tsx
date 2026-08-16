@@ -44,6 +44,7 @@ interface FormState {
 }
 
 interface DraftBlockConcept {
+  uid: string;
   conceptId: string;
   role: LearningPathConceptRole;
   /** Encuadre de ESTE uso. Lo unico del enlace que no pertenece al concepto. */
@@ -61,6 +62,7 @@ interface DraftBlock {
 type Proficiency = "awareness" | "understanding" | "application" | "mastery";
 interface DraftObjective { uid: string; code: string; title: string; description: string; conceptIds: string[] }
 interface DraftAlternative { pathId: string; relationship: "substitutable" | "complementary"; goalCodes: string[]; rationale: string }
+interface DraftEdge { uid: string; sourceUid: string; targetUid: string; kind: "sequence" | "prerequisite" | "alternative"; required: boolean; label: string }
 
 const MAX_INTRO_WORDS = 120;
 
@@ -120,6 +122,8 @@ export function RouteEditorView({ domain, slug }: Props) {
   const [objectives, setObjectives] = useState<DraftObjective[]>([]);
   const [selection, setSelection] = useState({ priority: 100, goalCodes: [] as string[] });
   const [alternatives, setAlternatives] = useState<DraftAlternative[]>([]);
+  const [edges, setEdges] = useState<DraftEdge[]>([]);
+  const [advancedStructure, setAdvancedStructure] = useState(false);
   const [goals, setGoals] = useState<Array<{ code: string; labelEs: string; labelEn: string }>>([]);
   const [suggestions, setSuggestions] = useState<Awaited<ReturnType<typeof api.pedagogySuggestions>> | null>(null);
   const [suggesting, setSuggesting] = useState(false);
@@ -164,6 +168,7 @@ export function RouteEditorView({ domain, slug }: Props) {
               title: block.title,
               intro: block.intro,
               concepts: block.concepts.map((item) => ({
+                uid: item.id,
                 conceptId: item.concept.id,
                 role: item.role,
                 context: item.context,
@@ -177,6 +182,9 @@ export function RouteEditorView({ domain, slug }: Props) {
           setObjectives(loadedRoute.objectives.map((item) => ({ uid: item.id, code: item.code, title: item.title, description: item.description, conceptIds: item.concepts.map((concept) => concept.id) })));
           setSelection(loadedRoute.selection);
           setAlternatives(loadedRoute.alternatives.map((item) => ({ pathId: item.pathId, relationship: item.relationship, goalCodes: item.goalCodes, rationale: item.rationale })));
+          const loadedEdges = loadedRoute.edges ?? [];
+          setEdges(loadedEdges.map((edge) => ({ uid: edge.id, sourceUid: edge.sourceItemId, targetUid: edge.targetItemId, kind: edge.kind, required: edge.required, label: edge.label })));
+          setAdvancedStructure(loadedEdges.length > 0);
         } else {
           setBlocks([newBlock(1)]);
         }
@@ -211,13 +219,15 @@ export function RouteEditorView({ domain, slug }: Props) {
     updateBlock(block.uid, {
       concepts: [
         ...block.concepts,
-        { conceptId: block.conceptToAdd, role: "primary", context: "", required: true },
+        { uid: crypto.randomUUID(), conceptId: block.conceptToAdd, role: "primary", context: "", required: true },
       ],
       conceptToAdd: "",
     });
   }
 
   function removeConcept(block: DraftBlock, conceptIndex: number): void {
+    const removed = block.concepts[conceptIndex];
+    if (removed !== undefined) setEdges((current) => current.filter((edge) => edge.sourceUid !== removed.uid && edge.targetUid !== removed.uid));
     updateBlock(block.uid, {
       concepts: block.concepts.filter((_, index) => index !== conceptIndex),
     });
@@ -278,8 +288,16 @@ export function RouteEditorView({ domain, slug }: Props) {
           position: index + 1,
           title: block.title,
           intro: block.intro,
-          concepts: block.concepts,
+          concepts: block.concepts.map(({ uid: _uid, ...concept }) => concept),
           })),
+          edges: edges.map((edge) => {
+            const locate = (uid: string) => {
+              const blockIndex = blocks.findIndex((block) => block.concepts.some((item) => item.uid === uid));
+              const itemIndex = blocks[blockIndex]?.concepts.findIndex((item) => item.uid === uid) ?? -1;
+              return { block: blockIndex + 1, item: itemIndex + 1 };
+            };
+            return { source: locate(edge.sourceUid), target: locate(edge.targetUid), kind: edge.kind, required: edge.required, label: edge.label };
+          }),
         },
       });
       navigate({ view: "proposal", id: proposal.id });
@@ -594,6 +612,27 @@ export function RouteEditorView({ domain, slug }: Props) {
             })}
           </ol>
         )}
+      </section>
+
+      <section className="route-editor-section" aria-labelledby="route-edges-title">
+        <h2 id="route-edges-title">{en ? "Advanced path structure" : "Estructura avanzada de la ruta"}</h2>
+        <p className="section-note">{en ? "Keep this disabled for a simple linear path. Enable it only for prerequisites, branches, convergence or alternatives." : "Déjalo desactivado para una ruta lineal sencilla. Actívalo solo para prerrequisitos, bifurcaciones, convergencias o alternativas."}</p>
+        <label className="field is-inline"><input type="checkbox" checked={advancedStructure} onChange={(event) => { setAdvancedStructure(event.target.checked); if (!event.target.checked) setEdges([]); }} /><span className="field-label">{en ? "Define explicit connections" : "Definir conexiones explícitas"}</span></label>
+        {advancedStructure && (() => {
+          const occurrences = blocks.flatMap((block, blockIndex) => block.concepts.map((item, itemIndex) => ({ uid: item.uid, label: `${blockIndex + 1}.${itemIndex + 1} ${byId.get(item.conceptId)?.name ?? item.conceptId}` })));
+          return <div className="route-edge-editor">
+            {edges.length === 0 && <p className="empty-state">{en ? "No explicit connections. The visible order remains the recommendation." : "No hay conexiones explícitas. El orden visible sigue siendo la recomendación."}</p>}
+            {edges.map((edge) => <div className="admin-form" key={edge.uid}>
+              <label className="field"><span className="field-label">{en ? "From" : "Desde"}</span><select value={edge.sourceUid} onChange={(e) => setEdges((current) => current.map((item) => item.uid === edge.uid ? { ...item, sourceUid: e.target.value } : item))}>{occurrences.map((item) => <option key={item.uid} value={item.uid}>{item.label}</option>)}</select></label>
+              <label className="field"><span className="field-label">{en ? "Connection" : "Conexión"}</span><select value={edge.kind} onChange={(e) => setEdges((current) => current.map((item) => item.uid === edge.uid ? { ...item, kind: e.target.value as DraftEdge["kind"] } : item))}><option value="sequence">{en ? "Recommended sequence" : "Secuencia recomendada"}</option><option value="prerequisite">{en ? "Prerequisite" : "Prerrequisito"}</option><option value="alternative">{en ? "Alternative path" : "Camino alternativo"}</option></select></label>
+              <label className="field"><span className="field-label">{en ? "To" : "Hasta"}</span><select value={edge.targetUid} onChange={(e) => setEdges((current) => current.map((item) => item.uid === edge.uid ? { ...item, targetUid: e.target.value } : item))}>{occurrences.map((item) => <option key={item.uid} value={item.uid}>{item.label}</option>)}</select></label>
+              <label className="field"><span className="field-label">{en ? "Label (optional)" : "Etiqueta (opcional)"}</span><input maxLength={240} value={edge.label} onChange={(e) => setEdges((current) => current.map((item) => item.uid === edge.uid ? { ...item, label: e.target.value } : item))} /></label>
+              <label className="field is-inline"><input type="checkbox" checked={edge.required} onChange={(e) => setEdges((current) => current.map((item) => item.uid === edge.uid ? { ...item, required: e.target.checked } : item))} /><span className="field-label">{en ? "Required" : "Obligatoria"}</span></label>
+              <button type="button" className="button is-danger" onClick={() => setEdges((current) => current.filter((item) => item.uid !== edge.uid))}>{en ? "Remove connection" : "Quitar conexión"}</button>
+            </div>)}
+            <button type="button" className="button" disabled={occurrences.length < 2} onClick={() => setEdges((current) => [...current, { uid: crypto.randomUUID(), sourceUid: occurrences[0]!.uid, targetUid: occurrences[1]!.uid, kind: "sequence", required: true, label: "" }])}>{en ? "Add connection" : "Añadir conexión"}</button>
+          </div>;
+        })()}
       </section>
 
       <div className="action-row">

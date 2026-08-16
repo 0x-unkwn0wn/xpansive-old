@@ -45,6 +45,15 @@ import type {
   ResolvedConcept,
   TrackedLearningRoute,
 } from "./types.js";
+
+export interface RelationTypeMutation {
+  label: string; description: string; inverseCode: string | null;
+  isSymmetric: boolean; isTransitive: boolean; allowCycles: boolean;
+  cardinality: "one-to-one" | "one-to-many" | "many-to-many";
+  group: string; direction: "forward" | "backward" | "peer" | "neutral";
+  weight: number; inDependencies: boolean; inLearning: boolean; inSimilarity: boolean;
+  displayPriority: number; active: boolean;
+}
 import { requestedLocale } from "../i18n.js";
 
 /**
@@ -387,8 +396,19 @@ export const api = {
   createConceptKind: (body: { code: string; label: string }) =>
     request<ConceptKind>("POST", "/concept-kinds", body),
 
-  relationTypes: () =>
-    get<{ items: RelationType[] }>("/relation-types").then((r) => r.items),
+  relationTypes: (knowledgeSpace?: string, includeInactive = false) => {
+    const params = new URLSearchParams();
+    if (knowledgeSpace !== undefined) params.set("knowledgeSpace", knowledgeSpace);
+    if (includeInactive) params.set("includeInactive", "true");
+    const query = params.size === 0 ? "" : `?${params}`;
+    return get<{ items: RelationType[] }>(`/relation-types${query}`).then((r) => r.items);
+  },
+
+  createRelationType: (knowledgeSpace: string, body: RelationTypeMutation & { code: string }) =>
+    request<RelationType>("POST", `/knowledge-spaces/${encodeURIComponent(knowledgeSpace)}/relation-types`, body),
+
+  updateRelationType: (knowledgeSpace: string, code: string, body: RelationTypeMutation) =>
+    request<RelationType>("PUT", `/knowledge-spaces/${encodeURIComponent(knowledgeSpace)}/relation-types/${encodeURIComponent(code)}`, body),
 
   concepts: (
     options: { q?: string; kind?: string; status?: string; usedByDomain?: string; knowledgeSpace?: string } = {},

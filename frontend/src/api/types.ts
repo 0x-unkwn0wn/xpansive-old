@@ -189,14 +189,7 @@ export interface ConceptVersionEntry {
 }
 
 /** Como se agrupa un tipo de relacion en la interfaz. Lo declara el backend (0028). */
-export type RelationSemanticGroup =
-  | "architecture"
-  | "dependency"
-  | "effect"
-  | "comparison"
-  | "sequence"
-  | "equivalence"
-  | "other";
+export type RelationSemanticGroup = string;
 
 export type RelationSemanticDirection = "forward" | "backward" | "peer" | "neutral";
 
@@ -204,6 +197,9 @@ export interface RelationType {
   id: string;
   code: string;
   label: string;
+  knowledgeSpace?: string;
+  description?: string;
+  active?: boolean;
   inverseCode: string | null;
   isSymmetric: boolean;
   isTransitive: boolean;

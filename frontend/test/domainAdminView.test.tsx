@@ -9,7 +9,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/client.js";
-import type { ConceptKind, Domain, KnowledgeSpace } from "../src/api/types.js";
+import type { ConceptKind, Domain, KnowledgeSpace, RelationType } from "../src/api/types.js";
 import { DomainAdminView } from "../src/views/DomainAdminView.js";
 
 const space: KnowledgeSpace = { id: "sp-1", code: "computer-science", name: "Informática", description: "" };
@@ -30,6 +30,7 @@ function mockLoaded(domains: Domain[] = [area], spaces: KnowledgeSpace[] = [spac
   vi.spyOn(api, "domains").mockResolvedValue(domains);
   vi.spyOn(api, "knowledgeSpaces").mockResolvedValue(spaces);
   vi.spyOn(api, "conceptKinds").mockResolvedValue(kinds);
+  vi.spyOn(api, "relationTypes").mockResolvedValue([]);
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -121,5 +122,25 @@ describe("DomainAdminView", () => {
     await interaction.click(saveButton);
 
     expect(api.updateDomain).toHaveBeenCalledWith("sec", { description: "Nueva descripcion" });
+  });
+
+  it("crea y desactiva tipos dentro del espacio seleccionado", async () => {
+    mockLoaded();
+    const relation = { id: "rt-1", code: "influences", label: "Influye en", group: "causal", direction: "forward", weight: 0.6, displayPriority: 20, active: true, inverseCode: null, description: "", isSymmetric: false, isTransitive: false, allowCycles: true, cardinality: "many-to-many", inDependencies: false, inLearning: false, inSimilarity: true } as RelationType;
+    vi.mocked(api.relationTypes).mockResolvedValue([]);
+    vi.spyOn(api, "createRelationType").mockResolvedValue(relation);
+    vi.spyOn(api, "updateRelationType").mockResolvedValue({ ...relation, active: false });
+    const interaction = userEvent.setup();
+    render(<DomainAdminView onDomainsChanged={vi.fn()} />);
+
+    const section = (await screen.findByRole("heading", { name: "Ontología de relaciones" })).closest("section")!;
+    const fields = within(section).getAllByRole("textbox");
+    await interaction.type(fields[0]!, "influences");
+    await interaction.type(fields[1]!, "Influye en");
+    await interaction.click(within(section).getByRole("button", { name: "Guardar tipo" }));
+    expect(api.createRelationType).toHaveBeenCalledWith("computer-science", expect.objectContaining({ code: "influences", label: "Influye en" }));
+
+    await interaction.click(await within(section).findByRole("button", { name: "Desactivar" }));
+    expect(api.updateRelationType).toHaveBeenCalledWith("computer-science", "influences", expect.objectContaining({ active: false }));
   });
 });

@@ -6,6 +6,7 @@ import { getConceptDetail } from "./concepts.js";
 import { getKnowledgeSpaceByCode, listKnowledgeSpaces } from "./knowledgeSpaces.js";
 import { getLearningPathBySlug, listPublishedLearningPaths } from "./learningPaths.js";
 import { loadGraphSnapshot } from "../graph/snapshot.js";
+import { listRelationTypes } from "./relations.js";
 
 export const AGENT_GRAPH_MAX_DEPTH = 4;
 export const AGENT_GRAPH_MAX_NODES = 250;
@@ -13,9 +14,12 @@ export const AGENT_GRAPH_MAX_EDGES = 500;
 
 export async function getAgentSpace(db: Kysely<Database>, code: string) {
   const space = await getKnowledgeSpaceByCode(db, code);
-  const areas = await db.selectFrom("domain").select(["id", "code", "name", "description"])
-    .where("knowledge_space_id", "=", space.id).orderBy("name").execute();
-  return { ...space, areas };
+  const [areas, relationTypes] = await Promise.all([
+    db.selectFrom("domain").select(["id", "code", "name", "description"])
+      .where("knowledge_space_id", "=", space.id).orderBy("name").execute(),
+    listRelationTypes(db, code),
+  ]);
+  return { ...space, areas, relationTypes };
 }
 
 export async function listAgentSpaces(db: Kysely<Database>) { return { items: await listKnowledgeSpaces(db) }; }

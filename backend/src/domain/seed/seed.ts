@@ -202,6 +202,7 @@ export async function seed(): Promise<SeedResult> {
         cs.relationTypes.map((t) => ({
           code: t.code,
           label: t.label,
+          knowledge_space_id: space.id,
           inverse_type_id: null,
           is_symmetric: t.isSymmetric ?? false,
           is_transitive: t.isTransitive ?? false,
@@ -217,7 +218,7 @@ export async function seed(): Promise<SeedResult> {
         })),
       )
       .onConflict((oc) =>
-        oc.column("code").doUpdateSet((eb) => ({
+        oc.columns(["knowledge_space_id", "code"]).doUpdateSet((eb) => ({
           label: eb.ref("excluded.label"),
           is_symmetric: eb.ref("excluded.is_symmetric"),
           is_transitive: eb.ref("excluded.is_transitive"),

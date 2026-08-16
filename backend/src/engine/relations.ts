@@ -12,7 +12,7 @@
  * no se relajan, se quedan sin objeto.
  */
 import type { Kysely } from "kysely";
-import { NotFoundError } from "../lib/errors.js";
+import { ConflictError, NotFoundError } from "../lib/errors.js";
 import type {
   Cardinality,
   Database,
@@ -27,6 +27,9 @@ export interface RelationTypeRef {
   id: string;
   code: string;
   label: string;
+  knowledgeSpace: string;
+  description: string;
+  active: boolean;
   inverseCode: string | null;
   isSymmetric: boolean;
   isTransitive: boolean;
@@ -89,6 +92,9 @@ const TYPE_COLUMNS = [
   "rt.id as id",
   "rt.code as code",
   "rt.label as label",
+  "ks.code as knowledgeSpace",
+  "rt.description as description",
+  "rt.active as active",
   "inv.code as inverseCode",
   "rt.is_symmetric as isSymmetric",
   "rt.is_transitive as isTransitive",
@@ -106,6 +112,7 @@ const TYPE_COLUMNS = [
 function relationTypes(db: Kysely<Database>) {
   return db
     .selectFrom("relation_type as rt")
+    .innerJoin("knowledge_space as ks", "ks.id", "rt.knowledge_space_id")
     .leftJoin("relation_type as inv", "inv.id", "rt.inverse_type_id");
 }
 
@@ -113,8 +120,10 @@ function relationTypes(db: Kysely<Database>) {
 export async function findRelationTypeByCode(
   db: Kysely<Database>,
   code: string,
+  knowledgeSpace?: string,
 ): Promise<RelationTypeRef | undefined> {
-  return relationTypes(db).select(TYPE_COLUMNS).where("rt.code", "=", code).executeTakeFirst();
+  return relationTypes(db).select(TYPE_COLUMNS).where("rt.code", "=", code)
+    .$if(knowledgeSpace !== undefined, (qb) => qb.where("ks.code", "=", knowledgeSpace!)).executeTakeFirst();
 }
 
 /** Metadatos de un tipo por id, para las reglas que miran su politica. */
@@ -127,8 +136,69 @@ export async function getRelationTypeById(
 
 export async function listRelationTypes(
   db: Kysely<Database>,
+  knowledgeSpace?: string,
+  includeInactive = false,
 ): Promise<RelationTypeRef[]> {
-  return relationTypes(db).select(TYPE_COLUMNS).orderBy("rt.code", "asc").execute();
+  return relationTypes(db).select(TYPE_COLUMNS)
+    .$if(knowledgeSpace !== undefined, (qb) => qb.where("ks.code", "=", knowledgeSpace!))
+    .$if(!includeInactive, (qb) => qb.where("rt.active", "=", true))
+    .orderBy("rt.display_priority", "asc").orderBy("rt.code", "asc").execute();
+}
+
+export interface RelationTypeInput {
+  code: string;
+  label: string;
+  description: string;
+  inverseCode: string | null;
+  isSymmetric: boolean;
+  isTransitive: boolean;
+  allowCycles: boolean;
+  cardinality: Cardinality;
+  group: string;
+  direction: RelationSemanticDirection;
+  weight: number;
+  inDependencies: boolean;
+  inLearning: boolean;
+  inSimilarity: boolean;
+  displayPriority: number;
+  active: boolean;
+}
+
+export async function createRelationType(
+  db: Kysely<Database>, knowledgeSpace: string, input: RelationTypeInput,
+): Promise<RelationTypeRef> {
+  const space = await db.selectFrom("knowledge_space").select("id").where("code", "=", knowledgeSpace).executeTakeFirst();
+  if (space === undefined) throw new NotFoundError(`No existe el espacio de conocimiento "${knowledgeSpace}".`);
+  const existing = await findRelationTypeByCode(db, input.code, knowledgeSpace);
+  if (existing !== undefined) throw new ConflictError(`Ya existe el tipo "${input.code}" en ${knowledgeSpace}.`);
+  const inverse = input.inverseCode === null ? undefined : await findRelationTypeByCode(db, input.inverseCode, knowledgeSpace);
+  if (input.inverseCode !== null && inverse === undefined) throw new NotFoundError(`No existe el tipo inverso "${input.inverseCode}" en ${knowledgeSpace}.`);
+  const inserted = await db.insertInto("relation_type").values({
+    knowledge_space_id: space.id, code: input.code, label: input.label, description: input.description,
+    inverse_type_id: inverse?.id ?? null, is_symmetric: input.isSymmetric, is_transitive: input.isTransitive,
+    allow_cycles: input.allowCycles, cardinality: input.cardinality, semantic_group: input.group,
+    semantic_direction: input.direction, traversal_weight: input.weight, in_dependencies: input.inDependencies,
+    in_learning: input.inLearning, in_similarity: input.inSimilarity, display_priority: input.displayPriority,
+    active: input.active,
+  }).returning("id").executeTakeFirstOrThrow();
+  return (await getRelationTypeById(db, inserted.id))!;
+}
+
+export async function updateRelationType(
+  db: Kysely<Database>, knowledgeSpace: string, code: string, input: Omit<RelationTypeInput, "code">,
+): Promise<RelationTypeRef> {
+  const current = await findRelationTypeByCode(db, code, knowledgeSpace);
+  if (current === undefined) throw new NotFoundError(`No existe el tipo "${code}" en ${knowledgeSpace}.`);
+  const inverse = input.inverseCode === null ? undefined : await findRelationTypeByCode(db, input.inverseCode, knowledgeSpace);
+  if (input.inverseCode !== null && inverse === undefined) throw new NotFoundError(`No existe el tipo inverso "${input.inverseCode}" en ${knowledgeSpace}.`);
+  await db.updateTable("relation_type").set({
+    label: input.label, description: input.description, inverse_type_id: inverse?.id ?? null,
+    is_symmetric: input.isSymmetric, is_transitive: input.isTransitive, allow_cycles: input.allowCycles,
+    cardinality: input.cardinality, semantic_group: input.group, semantic_direction: input.direction,
+    traversal_weight: input.weight, in_dependencies: input.inDependencies, in_learning: input.inLearning,
+    in_similarity: input.inSimilarity, display_priority: input.displayPriority, active: input.active,
+  }).where("id", "=", current.id).execute();
+  return (await getRelationTypeById(db, current.id))!;
 }
 
 export interface CurrentRelationVersion {

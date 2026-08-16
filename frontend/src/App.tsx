@@ -70,13 +70,13 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    api.relationTypes()
+    api.relationTypes(knowledgeSpace)
       .then((types) => {
         setRelationTypes(types);
         setBootError(null);
       })
       .catch((cause: unknown) => setBootError(asApiError(cause)));
-  }, []);
+  }, [knowledgeSpace]);
 
   const styles = useMemo(() => buildRelationStyles(relationTypes), [relationTypes]);
 

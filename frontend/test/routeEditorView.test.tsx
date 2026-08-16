@@ -26,6 +26,7 @@ const tcp: ConceptSummary = {
   id: "concept-tcp", name: "TCP", slug: "tcp", kind: { code: "protocol", label: "Protocolo" },
   aliases: [], status: "published", summary: null, versionNum: 1,
 } as unknown as ConceptSummary;
+const udp = { ...tcp, id: "concept-udp", name: "UDP", slug: "udp" } as ConceptSummary;
 
 function mockCatalog(concepts: ConceptSummary[] = [tcp]): void {
   vi.spyOn(api, "domains").mockResolvedValue([secDomain]);
@@ -185,5 +186,23 @@ describe("RouteEditorView — crear y editar", () => {
 
     const [body] = vi.mocked(api.createProposal).mock.calls[0]!;
     expect(body).toMatchObject({ kind: "edit_path", targetPathSlug: "fundamentos-red" });
+  });
+
+  it("expone conexiones avanzadas y las serializa por aparición", async () => {
+    mockCatalog([tcp, udp]);
+    vi.spyOn(api, "createProposal").mockResolvedValue({ id: "prop-edge" } as unknown as Proposal);
+    const interaction = userEvent.setup();
+    render(<RouteEditorView domain="sec" slug={null} />);
+    await fillTitle(interaction, "Ruta ramificada");
+    await addConceptToFirstBlock(interaction);
+    const udpSelect = screen.getByText("UDP (udp)").closest("select")!;
+    await interaction.selectOptions(udpSelect, "concept-udp");
+    await interaction.click(screen.getByRole("button", { name: "Añadir concepto" }));
+    await interaction.click(screen.getByLabelText("Definir conexiones explícitas"));
+    await interaction.click(screen.getByRole("button", { name: "Añadir conexión" }));
+    await interaction.selectOptions(screen.getByLabelText("Conexión"), "prerequisite");
+    await interaction.click(screen.getByRole("button", { name: "Crear propuesta" }));
+
+    expect(vi.mocked(api.createProposal).mock.calls[0]![0]).toMatchObject({ payload: { edges: [{ source: { block: 1, item: 1 }, target: { block: 1, item: 2 }, kind: "prerequisite", required: true }] } });
   });
 });

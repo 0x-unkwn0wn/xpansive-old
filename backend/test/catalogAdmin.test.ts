@@ -55,7 +55,7 @@ function errorMessage(response: Response): string {
 }
 
 async function call(
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "PUT",
   path: string,
   options: { user?: CurrentUser; body?: unknown } = {},
 ): Promise<Response> {
@@ -181,6 +181,34 @@ describe("crear un dominio", () => {
       body: { code: "sec", name: "Ciberseguridad" },
     });
     expect(reviewer.status).toBe(403);
+  });
+});
+
+describe("administrar la ontología de un espacio", () => {
+  const typeBody = {
+    label: "Influye en", description: "Influencia explícita.", inverseCode: null,
+    isSymmetric: false, isTransitive: false, allowCycles: true, cardinality: "many-to-many",
+    group: "causal", direction: "forward", weight: 0.6, inDependencies: false,
+    inLearning: false, inSimilarity: true, displayPriority: 20, active: true,
+  };
+
+  it("crea, reordena y desactiva sin borrar el tipo", async () => {
+    const created = await call("POST", "/api/knowledge-spaces/computer-science/relation-types", {
+      user: fx.users.admin, body: { code: "influences", ...typeBody },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ code: "influences", knowledgeSpace: "computer-science", active: true });
+
+    const updated = await call("PUT", "/api/knowledge-spaces/computer-science/relation-types/influences", {
+      user: fx.users.admin, body: { ...typeBody, displayPriority: 3, active: false },
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toMatchObject({ code: "influences", displayPriority: 3, active: false });
+
+    const active = await call("GET", "/api/relation-types?knowledgeSpace=computer-science");
+    expect((active.body as { items: Array<{ code: string }> }).items.map((item) => item.code)).not.toContain("influences");
+    const all = await call("GET", "/api/relation-types?knowledgeSpace=computer-science&includeInactive=true");
+    expect((all.body as { items: Array<{ code: string }> }).items.map((item) => item.code)).toContain("influences");
   });
 });
 

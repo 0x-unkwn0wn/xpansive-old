@@ -302,11 +302,12 @@ function toConceptSummary(row: ConceptSummaryRow): ConceptSummary {
 export async function findConceptBySlug(
   db: Kysely<Database>,
   slug: string,
-): Promise<{ id: string; slug: string } | undefined> {
+): Promise<{ id: string; slug: string; knowledgeSpace: string } | undefined> {
   return db
-    .selectFrom("concept")
-    .select(["id", "slug"])
-    .where("slug", "=", slug)
+    .selectFrom("concept as c")
+    .innerJoin("knowledge_space as ks", "ks.id", "c.knowledge_space_id")
+    .select(["c.id as id", "c.slug as slug", "ks.code as knowledgeSpace"])
+    .where("c.slug", "=", slug)
     .executeTakeFirst();
 }
 

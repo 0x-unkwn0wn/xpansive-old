@@ -72,4 +72,25 @@ describe("rutas versionadas", () => {
     expect(proposed.body.validationReport).toMatchObject({ ok: false, errorCount: 1 });
     expect((await call("POST", "/api/routes", fx.users.admin, invalid)).status).toBe(409);
   });
+
+  it("persiste conexiones pedagógicas entre apariciones concretas", async () => {
+    const firstConcept = await publishConcept(fx, { slug: "edge-source", name: "Origen" });
+    const secondConcept = await publishConcept(fx, { slug: "edge-target", name: "Destino" });
+    const advanced = {
+      domain: fx.domainCode, slug: "ruta-con-bifurcacion", title: "Ruta con bifurcación", description: "Orden parcial.", status: "published",
+      blocks: [{ position: 1, title: "Inicio", intro: "", concepts: [
+        { conceptId: firstConcept.conceptId, role: "primary", context: "", required: true },
+        { conceptId: secondConcept.conceptId, role: "primary", context: "", required: false },
+      ] }],
+      edges: [{ source: { block: 1, item: 1 }, target: { block: 1, item: 2 }, kind: "alternative", required: false, label: "Desvío opcional" }],
+    };
+    const proposal = await call("POST", "/api/proposals", fx.users.author, { kind: "create_path", payload: advanced });
+    expect(proposal.body.validationReport).toMatchObject({ ok: true });
+    await call("POST", `/api/proposals/${proposal.body.id}/reviews`, fx.users.reviewer, { decision: "approve" });
+    await call("POST", `/api/proposals/${proposal.body.id}/merge`, fx.users.reviewer);
+    const route = await call("GET", "/api/routes/ruta-con-bifurcacion");
+    expect(route.body.edges).toEqual([expect.objectContaining({ kind: "alternative", required: false, label: "Desvío opcional" })]);
+    expect(route.body.edges[0].sourceItemId).toBe(route.body.blocks[0].concepts[0].id);
+    expect(route.body.edges[0].targetItemId).toBe(route.body.blocks[0].concepts[1].id);
+  });
 });

@@ -35,14 +35,22 @@ export async function mergePath(trx: Transaction<Database>, proposal: PathPropos
     learning_outcome: payload.learningOutcome, selection_priority: payload.selection.priority, goal_codes: payload.selection.goalCodes, status: payload.status, created_by: proposal.author_id })
     .returning("id").executeTakeFirstOrThrow();
   await savePathPedagogy(trx, version.id, payload);
+  const itemIds: string[][] = [];
   for (const block of payload.blocks) {
     const savedBlock = await trx.insertInto("learning_path_block").values({ path_version_id: version.id,
       position: block.position, title: block.title, intro: block.intro }).returning("id").executeTakeFirstOrThrow();
-    await trx.insertInto("learning_path_block_concept").values(block.concepts.map((item, index) => ({
+    const savedItems = await trx.insertInto("learning_path_block_concept").values(block.concepts.map((item, index) => ({
       learning_path_block_id: savedBlock.id, concept_id: item.conceptId, role: item.role,
       position: index + 1, context: item.context, required: item.required,
-    }))).execute();
+    }))).returning("id").execute();
+    itemIds.push(savedItems.map((item) => item.id));
   }
+  if (payload.edges.length > 0) await trx.insertInto("learning_path_edge").values(payload.edges.map((edge) => ({
+    path_version_id: version.id,
+    source_item_id: itemIds[edge.source.block - 1]![edge.source.item - 1]!,
+    target_item_id: itemIds[edge.target.block - 1]![edge.target.item - 1]!,
+    kind: edge.kind, required: edge.required, label: edge.label,
+  }))).execute();
   await trx.insertInto("learning_path_head").values({ path_id: pathId!, current_version_id: version.id })
     .onConflict((oc) => oc.column("path_id").doUpdateSet({ current_version_id: version.id })).execute();
   await enqueueTranslation(trx, "learning_path", version.id);

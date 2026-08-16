@@ -160,7 +160,7 @@ const learningPathDetail = {
     { $ref: "#/components/schemas/LearningPathSummary" },
     {
       type: "object",
-      required: ["totalBlocks", "totalConcepts", "blocks", "prerequisiteConcepts", "objectives", "outcomes", "coverage", "selection", "alternatives"],
+      required: ["totalBlocks", "totalConcepts", "blocks", "prerequisiteConcepts", "objectives", "outcomes", "coverage", "selection", "alternatives", "edges"],
       properties: {
         totalBlocks: { type: "integer" },
         totalConcepts: { type: "integer" },
@@ -170,6 +170,7 @@ const learningPathDetail = {
         coverage: { type: "object", required: ["routeConceptCount", "outcomeConceptCount", "complete"], properties: { routeConceptCount: { type: "integer" }, outcomeConceptCount: { type: "integer" }, complete: { type: "boolean" } } },
         selection: { type: "object", required: ["priority", "goalCodes"], properties: { priority: { type: "integer", minimum: 0, maximum: 1000 }, goalCodes: { type: "array", items: { type: "string" } } } },
         alternatives: { type: "array", items: { type: "object", required: ["pathId", "slug", "title", "relationship", "goalCodes", "rationale"], properties: { pathId: { type: "string", format: "uuid" }, slug: { type: "string" }, title: { type: "string" }, relationship: { type: "string", enum: ["substitutable", "complementary"] }, goalCodes: { type: "array", items: { type: "string" } }, rationale: { type: "string" } } } },
+        edges: { type: "array", items: { type: "object", required: ["id", "sourceItemId", "targetItemId", "kind", "required", "label"], properties: { id: { type: "string", format: "uuid" }, sourceItemId: { type: "string", format: "uuid" }, targetItemId: { type: "string", format: "uuid" }, kind: { type: "string", enum: ["sequence", "prerequisite", "alternative"] }, required: { type: "boolean" }, label: { type: "string" } } } },
         blocks: {
           type: "array",
           items: {
@@ -350,6 +351,9 @@ const relationType = {
     id: { type: "string", format: "uuid" },
     code: { type: "string" },
     label: { type: "string" },
+    knowledgeSpace: { type: "string", description: "Espacio que define este vocabulario." },
+    description: { type: "string" },
+    active: { type: "boolean" },
     inverseCode: { type: ["string", "null"] },
     isSymmetric: { type: "boolean" },
     isTransitive: { type: "boolean" },
@@ -357,11 +361,8 @@ const relationType = {
     cardinality: { type: "string", enum: ["one-to-one", "one-to-many", "many-to-many"] },
     group: {
       type: "string",
-      enum: [
-        "architecture", "dependency", "effect",
-        "comparison", "sequence", "equivalence", "other",
-      ],
-      description: "Como se agrupa en la interfaz.",
+      pattern: "^[a-z0-9]+(?:[-_][a-z0-9]+)*$",
+      description: "Categoria semantica extensible usada para agrupar y visualizar.",
     },
     direction: {
       type: "string",
@@ -1335,6 +1336,10 @@ export function buildOpenApiDocument(
             "agrupe las conexiones y ofrezca perspectivas del mapa sin tener su " +
             "propia tabla de codigos: pregunta de que grupo es un tipo, no si es " +
             "`requires`.",
+          parameters: [
+            { name: "knowledgeSpace", in: "query", schema: { type: "string" }, description: "Acota el vocabulario al espacio." },
+            { name: "includeInactive", in: "query", schema: { type: "boolean", default: false } },
+          ],
           responses: responses({
             "200": jsonResponse("Tipos de relacion.", {
               type: "object",
@@ -1344,6 +1349,23 @@ export function buildOpenApiDocument(
               },
             }),
           }),
+        },
+      },
+      "/knowledge-spaces/{space}/relation-types": {
+        post: {
+          tags: ["catalogo"], security: [{ session: [] }], summary: "Crea un tipo en la ontología de un espacio.",
+          parameters: [{ name: "space", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object" } } } },
+          responses: responses({ "201": jsonResponse("Tipo creado.", { $ref: "#/components/schemas/RelationType" }), "400": errorResponses["400"], "401": errorResponses["401"], "403": errorResponses["403"], "409": errorResponses["409"] }),
+        },
+      },
+      "/knowledge-spaces/{space}/relation-types/{code}": {
+        put: {
+          tags: ["catalogo"], security: [{ session: [] }], summary: "Reemplaza la configuración editable de un tipo.",
+          description: "El código estable no cambia. Permite reordenar, documentar, activar o desactivar el tipo sin borrar relaciones históricas.",
+          parameters: [{ name: "space", in: "path", required: true, schema: { type: "string" } }, { name: "code", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object" } } } },
+          responses: responses({ "200": jsonResponse("Tipo actualizado.", { $ref: "#/components/schemas/RelationType" }), "400": errorResponses["400"], "401": errorResponses["401"], "403": errorResponses["403"], "404": errorResponses["404"] }),
         },
       },
       "/validation-rules": {

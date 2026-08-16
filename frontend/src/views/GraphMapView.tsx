@@ -29,7 +29,7 @@ import { useI18n, type Locale } from "../i18n.js";
 import { navigate } from "../router.js";
 import { perspectiveLabel, typesInPerspective } from "../relationSemantics.js";
 import { describePolicy, styleFor, type RelationStyleMap } from "../relationStyle.js";
-import { getGraphLayoutProfile, graphLayoutOptions, isStructuralForLayout, type GraphLayoutScope } from "../graphLayout.js";
+import { getGraphLayoutProfile, graphLayoutOptions, type GraphLayoutScope } from "../graphLayout.js";
 
 interface Props {
   styles: RelationStyleMap;
@@ -61,7 +61,6 @@ const NODE_BORDER_PUBLISHED = "#68b99c"; // == --state-published. Estado: este c
 const NODE_BORDER_DEPRECATED = "#c96f68"; // == --state-deprecated
 const NODE_TEXT = "#ffffff"; // == --ink
 const DEFAULT_SEPARATION = 45;
-const STRUCTURAL_RELATIONS = new Set(["requires", "required_by", "part_of", "implements", "runs_on", "hosts"]);
 cytoscape.use(fcose);
 cytoscape.use(klay);
 
@@ -75,7 +74,7 @@ function elementsForLayout(cy: Core, scope: GraphLayoutScope) {
     edge.visible()
       && edge.source().visible()
       && edge.target().visible()
-      && (scope === "filtered" || isStructuralForLayout(String(edge.data("type")))),
+      && (scope === "filtered" || edge.hasClass("catalog-structural")),
   );
   return nodes.union(edges).union(nodes.parents());
 }
@@ -168,13 +167,6 @@ const MAP_COPY = {
   en: { perspective: "Perspective", controls: "Map controls", showControls: "Show controls", hideControls: "Hide controls", showLegend: "Show legend", hideLegend: "Hide legend", openConcept: "Open concept", selected: "Selected item", view: "View", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", fitTitle: "Show and fit the entire map", redistribute: "Rearrange", redistributeTitle: "Recalculate node positions", focus: "Focus", search: "Search concept", searchPlaceholder: "Search concept…", hops: "Hops", clearFocus: "Clear focus", filters: "Filters", area: "Area", allCatalog: "Entire catalog", labels: "Labels", smart: "Smart", all: "All", none: "None", minimumConnections: "Min. connections", distribution: "Layout", separation: "Spacing", compact: "Compact", balanced: "Balanced", wide: "Wide", loading: "Calculating layout…", hint: "Drag to pan · scroll to zoom · hover for details · click to open", touchHint: "Drag to pan · pinch to zoom · twist with two fingers to rotate 360° · tap to inspect", relationTypes: "Relationship types", nodes: "Nodes", nodeLegend: "Size represents degree: the number of active relationships touching the concept. Dashed red border = deprecated concept.", concepts: "concepts", edges: "relationships", concept: "Concept", noRelations: "no visible relationships", relationType: "relationship type", relationTypesCount: "relationship types", identified: "identified on each line", error: "The map could not be drawn" },
 } as const;
 
-const EN_RELATION_LABELS: Record<string, string> = {
-  requires: "Requires", required_by: "Is required by", uses: "Uses", implements: "Implements", part_of: "Is part of",
-  runs_on: "Runs on", hosts: "Hosts", produces: "Produces", produced_by: "Is produced by", encapsulates: "Encapsulates",
-  encapsulated_by: "Is encapsulated by", secures: "Secures", secured_by: "Is secured by", exposes: "Exposes",
-  exposed_by: "Is exposed by", alternative_to: "Is an alternative to", compares_with: "Compares with", succeeds: "Succeeds",
-  preceded_by: "Is preceded by",
-};
 const EN_KIND_LABELS: Record<string, string> = {
   abstract_concept: "Abstract concept", "Concepto abstracto": "Abstract concept", protocol: "Protocol", Protocolo: "Protocol",
   tool: "Tool", Herramienta: "Tool", algorithm: "Algorithm", Algoritmo: "Algorithm", operating_system: "Operating system",
@@ -182,7 +174,7 @@ const EN_KIND_LABELS: Record<string, string> = {
   "Lenguaje de programación": "Programming language",
 };
 
-function relationLabel(code: string, fallback: string, locale: Locale): string { return locale === "en" ? EN_RELATION_LABELS[code] ?? fallback : fallback; }
+function relationLabel(_code: string, fallback: string, _locale: Locale): string { return fallback; }
 function kindLabel(value: unknown, locale: Locale, fallback: string): string {
   const label = typeof value === "string" && value !== "" ? value : fallback;
   return locale === "en" ? EN_KIND_LABELS[label] ?? label : label;
@@ -315,7 +307,7 @@ export function GraphMapView({ styles, domains, knowledgeSpace, focus, perspecti
       ...graph.edges.map((edge) => {
         const style = styleFor(styles, edge.type);
         return {
-          classes: STRUCTURAL_RELATIONS.has(edge.type) ? "catalog-structural" : "catalog-contextual",
+          classes: style.structural ? "catalog-structural" : "catalog-contextual",
           data: {
             id: edge.id,
             source: edge.source,

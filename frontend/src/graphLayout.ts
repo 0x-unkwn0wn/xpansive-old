@@ -14,36 +14,16 @@ export interface RelationLayoutInfluence {
  * dos conceptos es información valiosa pero no prueba que pertenezcan al mismo
  * núcleo topológico.
  */
-export const RELATION_LAYOUT_INFLUENCE: Readonly<Record<string, RelationLayoutInfluence>> = {
-  requires: { semanticWeight: 1, layoutWeight: 1 },
-  required_by: { semanticWeight: 1, layoutWeight: 1 },
-  part_of: { semanticWeight: 0.9, layoutWeight: 0.95 },
-  implements: { semanticWeight: 0.8, layoutWeight: 0.82 },
-  runs_on: { semanticWeight: 0.9, layoutWeight: 0.8 },
-  hosts: { semanticWeight: 0.9, layoutWeight: 0.8 },
-  encapsulates: { semanticWeight: 0.6, layoutWeight: 0.68 },
-  encapsulated_by: { semanticWeight: 0.6, layoutWeight: 0.68 },
-  succeeds: { semanticWeight: 0.5, layoutWeight: 0.58 },
-  preceded_by: { semanticWeight: 0.5, layoutWeight: 0.58 },
-  uses: { semanticWeight: 0.8, layoutWeight: 0.5 },
-  exposes: { semanticWeight: 0.5, layoutWeight: 0.4 },
-  exposed_by: { semanticWeight: 0.5, layoutWeight: 0.4 },
-  produces: { semanticWeight: 0.4, layoutWeight: 0.36 },
-  produced_by: { semanticWeight: 0.4, layoutWeight: 0.36 },
-  secures: { semanticWeight: 0.4, layoutWeight: 0.34 },
-  secured_by: { semanticWeight: 0.4, layoutWeight: 0.34 },
-  alternative_to: { semanticWeight: 0.3, layoutWeight: 0.2 },
-  compares_with: { semanticWeight: 0.3, layoutWeight: 0.12 },
-};
-
 const DEFAULT_INFLUENCE: RelationLayoutInfluence = { semanticWeight: 0.5, layoutWeight: 0.45 };
 
-export function relationLayoutInfluence(type: string): RelationLayoutInfluence {
-  return RELATION_LAYOUT_INFLUENCE[type] ?? DEFAULT_INFLUENCE;
+export function relationLayoutInfluence(weight?: number, structural = false): RelationLayoutInfluence {
+  if (weight === undefined) return DEFAULT_INFLUENCE;
+  const semanticWeight = Math.max(0.05, Math.min(1, weight));
+  return { semanticWeight, layoutWeight: structural ? Math.max(0.8, semanticWeight) : semanticWeight * 0.75 };
 }
 
-export function isStructuralForLayout(type: string): boolean {
-  return relationLayoutInfluence(type).layoutWeight >= 0.8;
+export function isStructuralForLayout(weight?: number, structural = false): boolean {
+  return relationLayoutInfluence(weight, structural).layoutWeight >= 0.8;
 }
 
 export interface GraphLayoutProfile {

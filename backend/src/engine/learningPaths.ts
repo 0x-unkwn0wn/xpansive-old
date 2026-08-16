@@ -92,6 +92,7 @@ export interface LearningPathDetail extends LearningPathSummary {
   coverage: { routeConceptCount: number; outcomeConceptCount: number; complete: boolean };
   selection: { priority: number; goalCodes: string[] };
   alternatives: Array<{ pathId: string; slug: string; title: string; relationship: "substitutable" | "complementary"; goalCodes: string[]; rationale: string }>;
+  edges: Array<{ id: string; sourceItemId: string; targetItemId: string; kind: "sequence" | "prerequisite" | "alternative"; required: boolean; label: string }>;
 }
 
 export interface NewLearningPath extends Partial<StructuredPathPedagogy> {
@@ -212,6 +213,14 @@ export interface ReplacementBlock {
   title: string;
   intro: string;
   concepts: ReplacementBlockConcept[];
+}
+
+export interface ReplacementPathEdge {
+  source: { block: number; item: number };
+  target: { block: number; item: number };
+  kind: "sequence" | "prerequisite" | "alternative";
+  required: boolean;
+  label: string;
 }
 
 function toIso(value: unknown): string {
@@ -432,6 +441,9 @@ export async function getLearningPathBySlug(
     concepts: conceptsByBlock.get(block.id) ?? [],
   }));
   const pedagogy = await loadPathPedagogy(db, row.versionId);
+  const edges = await db.selectFrom("learning_path_edge").select([
+    "id", "source_item_id as sourceItemId", "target_item_id as targetItemId", "kind", "required", "label",
+  ]).where("path_version_id", "=", row.versionId).orderBy("kind").execute();
 
   return {
     id: row.id,
@@ -453,6 +465,7 @@ export async function getLearningPathBySlug(
     updatedAt: toIso(row.updatedAt),
     blocks,
     ...pedagogy,
+    edges,
     coverage: { routeConceptCount: new Set(conceptRows.map((item) => item.conceptId)).size, outcomeConceptCount: pedagogy.outcomes.length, complete: conceptRows.length > 0 && new Set(conceptRows.map((item) => item.conceptId)).size === pedagogy.outcomes.length },
     contentLocale: pathTranslation ? locale : "es",
     translationFallback: locale !== "es" && !pathTranslation,
@@ -640,6 +653,7 @@ export interface LearningPathVersionInput extends Partial<StructuredPathPedagogy
   learningOutcome: string;
   status: LearningPathStatus;
   blocks: ReplacementBlock[];
+  edges?: ReplacementPathEdge[];
 }
 
 /** Escribe una version completa y mueve el head; se usa por seed y por el merge. */
@@ -667,15 +681,22 @@ export async function createLearningPathVersion(
     await savePathPedagogy(trx, version.id, {
       prerequisiteConcepts: input.prerequisiteConcepts ?? [], objectives: input.objectives ?? [], outcomes: input.outcomes ?? [], selection: input.selection ?? { priority: 100, goalCodes: [] }, alternatives: input.alternatives ?? [],
     });
+    const itemIds: string[][] = [];
     for (const block of input.blocks) {
       const inserted = await trx.insertInto("learning_path_block").values({
         path_version_id: version.id, position: block.position, title: block.title, intro: block.intro,
       }).returning("id").executeTakeFirstOrThrow();
-      await trx.insertInto("learning_path_block_concept").values(block.concepts.map((concept, index) => ({
+      const savedItems = await trx.insertInto("learning_path_block_concept").values(block.concepts.map((concept, index) => ({
         learning_path_block_id: inserted.id, concept_id: concept.conceptId, role: concept.role,
         position: index + 1, context: concept.context, required: concept.required,
-      }))).execute();
+      }))).returning("id").execute();
+      itemIds.push(savedItems.map((item) => item.id));
     }
+    if ((input.edges?.length ?? 0) > 0) await trx.insertInto("learning_path_edge").values(input.edges!.map((edge) => ({
+      path_version_id: version.id, source_item_id: itemIds[edge.source.block - 1]![edge.source.item - 1]!,
+      target_item_id: itemIds[edge.target.block - 1]![edge.target.item - 1]!, kind: edge.kind,
+      required: edge.required, label: edge.label,
+    }))).execute();
     await trx.insertInto("learning_path_head").values({ path_id: pathId, current_version_id: version.id })
       .onConflict((oc) => oc.column("path_id").doUpdateSet({ current_version_id: version.id })).execute();
     return { versionId: version.id, versionNum, fromVersionId: head?.id ?? null };

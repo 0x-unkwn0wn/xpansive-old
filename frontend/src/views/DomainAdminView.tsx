@@ -20,6 +20,7 @@ import type { ConceptKind, Domain, KnowledgeSpace } from "../api/types.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import { hrefFor } from "../router.js";
 import { useI18n } from "../i18n.js";
+import { RelationTypeAdmin } from "../components/RelationTypeAdmin.js";
 
 interface Props {
   /**
@@ -243,6 +244,8 @@ export function DomainAdminView({ onDomainsChanged }: Props) {
           ))}
         </tbody>
       </table>
+
+      <RelationTypeAdmin spaces={spaces} en={en} />
 
       <h2 className="admin-section-title">{heading.classifications}</h2>
       <p className="section-note">

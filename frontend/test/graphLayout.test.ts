@@ -30,17 +30,17 @@ describe("graph layout configuration", () => {
   });
 
   it("separates semantic importance from spatial influence", () => {
-    expect(relationLayoutInfluence("requires").layoutWeight)
-      .toBeGreaterThan(relationLayoutInfluence("uses").layoutWeight);
-    expect(relationLayoutInfluence("compares_with").layoutWeight)
-      .toBeLessThan(relationLayoutInfluence("compares_with").semanticWeight);
-    expect(relationLayoutInfluence("unknown_future_type")).toEqual({
+    expect(relationLayoutInfluence(1, true).layoutWeight)
+      .toBeGreaterThan(relationLayoutInfluence(0.5).layoutWeight);
+    expect(relationLayoutInfluence(0.3).layoutWeight)
+      .toBeLessThan(relationLayoutInfluence(0.3).semanticWeight);
+    expect(relationLayoutInfluence()).toEqual({
       semanticWeight: 0.5,
       layoutWeight: 0.45,
     });
-    expect(isStructuralForLayout("requires")).toBe(true);
-    expect(isStructuralForLayout("part_of")).toBe(true);
-    expect(isStructuralForLayout("uses")).toBe(false);
-    expect(isStructuralForLayout("compares_with")).toBe(false);
+    expect(isStructuralForLayout(1, true)).toBe(true);
+    expect(isStructuralForLayout(0.4, true)).toBe(true);
+    expect(isStructuralForLayout(0.8, false)).toBe(false);
+    expect(isStructuralForLayout(0.3, false)).toBe(false);
   });
 });

@@ -2916,6 +2916,274 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/knowledge-spaces/{space}/relation-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Crea un tipo en la ontología de un espacio. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description Tipo creado. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RelationType"];
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Choca con el estado actual del grafo. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge-spaces/{space}/relation-types/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reemplaza la configuración editable de un tipo.
+         * @description El código estable no cambia. Permite reordenar, documentar, activar o desactivar el tipo sin borrar relaciones históricas.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    code: string;
+                    space: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description Tipo actualizado. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RelationType"];
+                    };
+                };
+                /** @description La peticion no tiene la forma esperada. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Hace falta sesion, o las credenciales no valen. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El rol del usuario no permite la accion. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description El recurso no existe. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Error interno. El sobre es el mismo, sin detalles. */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @example conflict */
+                                code: string;
+                                details?: {
+                                    [key: string]: unknown;
+                                };
+                                message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/proposals": {
         parameters: {
             query?: never;
@@ -4531,7 +4799,11 @@ export interface paths {
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    includeInactive?: boolean;
+                    /** @description Acota el vocabulario al espacio. */
+                    knowledgeSpace?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -5449,6 +5721,18 @@ export interface paths {
                                 outcomeConceptCount: number;
                                 routeConceptCount: number;
                             };
+                            edges: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "sequence" | "prerequisite" | "alternative";
+                                label: string;
+                                required: boolean;
+                                /** Format: uuid */
+                                sourceItemId: string;
+                                /** Format: uuid */
+                                targetItemId: string;
+                            }[];
                             objectives: {
                                 code: string;
                                 concepts: {
@@ -8232,6 +8516,18 @@ export interface components {
                 outcomeConceptCount: number;
                 routeConceptCount: number;
             };
+            edges: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                kind: "sequence" | "prerequisite" | "alternative";
+                label: string;
+                required: boolean;
+                /** Format: uuid */
+                sourceItemId: string;
+                /** Format: uuid */
+                targetItemId: string;
+            }[];
             objectives: {
                 code: string;
                 concepts: {
@@ -8418,10 +8714,12 @@ export interface components {
         };
         /** @description Un tipo de relacion con su politica y su SEMANTICA (0028). La semantica vive en la fila y no en el codigo del cliente: es lo que permite agrupar las conexiones de una ficha y filtrar el mapa por perspectiva sin que ningun componente tenga su propia tabla de codigos. */
         RelationType: {
+            active: boolean;
             allowCycles: boolean;
             /** @enum {string} */
             cardinality: "one-to-one" | "one-to-many" | "many-to-many";
             code: string;
+            description: string;
             /**
              * @description Hacia donde apunta la PROFUNDIDAD, no la arista. forward = el origen se apoya en el destino; backward lo dice al reves (es lo que hacen las inversas); peer = ninguno es mas fundamental. Solo se materializa una direccion de cada par, asi que recorrer dependencias exige seguir las forward hacia adelante y las backward hacia atras.
              * @enum {string}
@@ -8429,11 +8727,8 @@ export interface components {
             direction: "forward" | "backward" | "peer" | "neutral";
             /** @description Menor va antes. */
             displayPriority: number;
-            /**
-             * @description Como se agrupa en la interfaz.
-             * @enum {string}
-             */
-            group: "architecture" | "dependency" | "effect" | "comparison" | "sequence" | "equivalence" | "other";
+            /** @description Categoria semantica extensible usada para agrupar y visualizar. */
+            group: string;
             /** Format: uuid */
             id: string;
             inDependencies: boolean;
@@ -8442,6 +8737,8 @@ export interface components {
             inverseCode: string | null;
             isSymmetric: boolean;
             isTransitive: boolean;
+            /** @description Espacio que define este vocabulario. */
+            knowledgeSpace: string;
             label: string;
             /** @description Peso en distancias y afinidad, en (0, 1]. */
             weight: number;

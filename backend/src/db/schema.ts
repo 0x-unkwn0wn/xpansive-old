@@ -144,14 +144,8 @@ export interface PersonalApiTokenTable {
  * lo que permite que una ficha muestre "Arquitectura" y "Dependencias" en vez de
  * dieciocho verbos en fila.
  */
-export type RelationSemanticGroup =
-  | "architecture"
-  | "dependency"
-  | "effect"
-  | "comparison"
-  | "sequence"
-  | "equivalence"
-  | "other";
+/** Extensible semantic category declared by an ontology, never a core enum. */
+export type RelationSemanticGroup = string;
 
 /**
  * Hacia donde apunta la PROFUNDIDAD de la afirmacion, no la arista.
@@ -179,6 +173,9 @@ export interface RelationTypeTable {
   id: Generated<string>;
   code: string;
   label: string;
+  knowledge_space_id: Generated<string>;
+  description: Generated<string>;
+  active: Generated<boolean>;
   inverse_type_id: string | null;
   is_symmetric: Generated<boolean>;
   is_transitive: Generated<boolean>;
@@ -343,6 +340,7 @@ export interface LearningPathObjectiveTable { id: Generated<string>; path_versio
 export interface LearningPathObjectiveConceptTable { objective_id: string; concept_id: string; }
 export interface LearningPathOutcomeTable { path_version_id: string; concept_id: string; proficiency: LearningPathProficiency; }
 export interface LearningPathAlternativeTable { path_version_id: string; alternative_path_id: string; relationship: LearningPathAlternativeRelationship; goal_codes: Generated<string[]>; rationale: Generated<string>; }
+export interface LearningPathEdgeTable { id: Generated<string>; path_version_id: string; source_item_id: string; target_item_id: string; kind: "sequence" | "prerequisite" | "alternative"; required: Generated<boolean>; label: Generated<string>; }
 
 export interface LearningPathBlockTable {
   id: Generated<string>;
@@ -516,6 +514,7 @@ export interface Database {
   learning_path_objective_concept: LearningPathObjectiveConceptTable;
   learning_path_outcome: LearningPathOutcomeTable;
   learning_path_alternative: LearningPathAlternativeTable;
+  learning_path_edge: LearningPathEdgeTable;
   learning_path_block: LearningPathBlockTable;
   learning_path_block_concept: LearningPathBlockConceptTable;
   learning_path_version_translation: LearningPathVersionTranslationTable;
