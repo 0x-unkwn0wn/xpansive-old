@@ -168,6 +168,137 @@
   box-sizing: border-box;
 }
 
+/* Página temporal: en construcción. */
+.construction-page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100%;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
+  padding: clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 7vw, 7rem);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.construction-page::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, var(--ground) 0%, transparent 28%, transparent 72%, var(--ground) 100%);
+}
+
+.construction-glow {
+  position: absolute;
+  z-index: -2;
+  top: 8%;
+  left: 50%;
+  width: min(56rem, 100vw);
+  height: min(34rem, 62vh);
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse, rgba(76, 158, 255, 0.14), transparent 68%);
+  filter: blur(20px);
+}
+
+.construction-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: fit-content;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-nav);
+}
+
+.construction-brand img {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+
+.construction-content {
+  align-self: center;
+  width: min(100%, 49rem);
+  margin: clamp(3rem, 8vh, 7rem) auto;
+}
+
+.construction-status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+  color: #b8cbe0;
+  font-family: var(--utility);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.construction-status span {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--focus);
+  box-shadow: 0 0 0 5px rgba(76, 158, 255, 0.12), 0 0 18px rgba(76, 158, 255, 0.8);
+  animation: construction-pulse 2.4s ease-in-out infinite;
+}
+
+.construction-content h1 {
+  max-width: 15ch;
+  margin: 0 0 clamp(2rem, 5vw, 3.5rem);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: clamp(2.6rem, 8vw, 5.8rem);
+  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: 0;
+}
+
+.construction-dedication {
+  max-width: 43rem;
+  padding-left: clamp(1.25rem, 3vw, 2.25rem);
+  border-left: 1px solid var(--rule-bright);
+  color: #c4c4c4;
+  font-size: clamp(1rem, 1.8vw, 1.15rem);
+  line-height: 1.75;
+}
+
+.construction-dedication p { margin: 0 0 1.15rem; }
+.construction-dedication strong { color: var(--ink); font-weight: 600; }
+
+.construction-dedication .construction-closing {
+  margin: 2rem 0 0;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 1.1em;
+  font-weight: 600;
+}
+
+.construction-footer {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-faint);
+  font-family: var(--utility);
+  font-size: 0.67rem;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+@keyframes construction-pulse { 50% { opacity: 0.55; } }
+
+@media (max-width: 600px) {
+  .construction-page { background-size: 32px 32px; }
+  .construction-content { margin-block: 3.5rem; }
+  .construction-dedication { line-height: 1.65; }
+}
+
 /*
  * Refuerzo de `color-scheme` para las opciones de un desplegable.
  *
@@ -315,7 +446,16 @@ button {
 .topbar-nav {
   display: flex;
   gap: 0.25rem;
-  min-width: 0;
+  /*
+   * Sin minimo automatico, `.topbar-content` podia encoger este nav por
+   * debajo del ancho que sus propios enlaces necesitan: los `<a>` no
+   * se parten (`white-space: nowrap`) asi que el texto sobrante no
+   * desaparecia, se derramaba fuera de la caja y se superponia al
+   * selector de espacio o de dominio que vive justo a su lado. El nav
+   * ahora protege su propio ancho minimo; si aun asi no cabe, es
+   * `.topbar-content` quien absorbe el desbordamiento con scroll (mas
+   * abajo), nunca superposicion.
+   */
 }
 
 .topbar-spacer {
@@ -518,6 +658,21 @@ button {
      un slug largo o una palabra sin cortes ensancha la columna y desborda el
      viewport en pantallas estrechas. */
   grid-template-columns: 280px minmax(0, 1fr);
+  /*
+   * La misma razon que la columna, aplicada a la fila: sin declararla es
+   * `auto`, y una fila `auto` mide lo que pida su contenido mas alto. El
+   * indice de conceptos (izquierda) y el contenido de la pagina (derecha)
+   * son paneles con su propio scroll (`overflow-y: auto` cada uno), pero
+   * eso no evita que la fila `auto` intente crecer al alto natural sin
+   * recortar del catalogo entero -cientos de conceptos, muchisimo mas que
+   * el viewport- en vez de a la altura realmente disponible. El resultado:
+   * el panel de contenido hereda esa misma altura de fila aunque su propio
+   * contenido sea corto, y su scroll se alarga muy por debajo de donde
+   * termina lo que realmente hay que leer. `minmax(0, 1fr)` fija la fila a
+   * la altura disponible (la de `.app`, ya acotada al viewport) y dentro de
+   * ella cada panel scrollea lo suyo, ni mas ni menos.
+   */
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -534,6 +689,7 @@ button {
   overflow-y: auto;
   padding: 0.65rem 0 3rem;
   min-width: 0;
+  min-height: 0;
 }
 
 .sidebar-toggle {
@@ -649,6 +805,7 @@ button {
 .content {
   overflow-y: auto;
   min-width: 0;
+  min-height: 0;
   /* La prosa del seed lleva URLs y terminos largos sin puntos de corte. */
   overflow-wrap: anywhere;
 }
@@ -1010,10 +1167,21 @@ button {
    Mapa
    ============================================================ */
 
+/*
+ * La ruta "map" es la unica que no pasa por `.content` (`AppContent.tsx` la
+ * monta directo bajo la fila `1fr` de `.app`, que es `overflow: hidden` a
+ * proposito): el lienzo de Cytoscape hace su propio pan/zoom, nunca scroll de
+ * pagina, y el grafo global se muestra siempre — no hay ningun indice previo
+ * que necesite su propio scroll.
+ */
 .map {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  height: 100%;
+  /* `flex: 1` y no `height: 100%`: `.map-view` (arriba) reparte el alto real
+     entre su cabecera de foco -cuando la hay- y este lienzo. Con `height:
+     100%` el lienzo volveria a pedir el alto ENTERO del contenedor, empujando
+     la cabecera fuera de vista o superponiendose con ella. */
+  flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
   position: relative;
@@ -1160,6 +1328,79 @@ button {
 .route-card-meta span { border-left: 2px solid var(--rule-bright); padding-left: 0.45rem; color: var(--ink-dim); font-size: 0.78rem; }
 .route-brief { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0 2rem; padding: 1.25rem; border-block: 1px solid var(--rule-bright); }
 .route-brief p, .route-brief ul { margin: 0.4rem 0 0; color: var(--ink-dim); }
+
+/* Antes -> estas aqui -> despues: posicion EDITORIAL de la ruta (RouteProgressionPanel).
+   Reutiliza el vocabulario de lista de .derived-related/.derived-link/.derived-factors
+   (mismo aspecto que "rutas que comparten conceptos" en RouteDerived) pero con su
+   propio envoltorio: esto lo declaro alguien, no lo calculo el grafo. */
+.route-progression { margin: 1.5rem 0 2rem; padding: 1.25rem; border-block: 1px solid var(--rule-bright); }
+.route-progression-axis { display: grid; grid-template-columns: 1fr auto 1fr; gap: 1.5rem; align-items: start; }
+.route-progression-column h3 {
+  margin: 0 0 0.5rem;
+  font-family: var(--display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ink-dim);
+}
+.route-progression-column.is-current {
+  text-align: center;
+  align-self: center;
+  padding: 0 0.5rem;
+  border-inline: 1px dashed var(--rule-bright);
+}
+.route-progression-current { margin: 0; font-family: var(--display); font-weight: 600; color: var(--ink); }
+.route-progression-list + .route-progression-list { margin-top: 0.9rem; }
+.route-progression-list .derived-title { display: block; margin-bottom: 0.25rem; }
+.route-progression-lateral {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule-bright);
+}
+
+@media (max-width: 720px) {
+  .route-progression-axis { grid-template-columns: 1fr; }
+  .route-progression-column.is-current { border-inline: none; border-block: 1px dashed var(--rule-bright); padding: 0.75rem 0; }
+  .route-progression-lateral { grid-template-columns: 1fr; }
+}
+
+.route-view-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0.5rem 0 1rem; }
+
+/* Mapa pedagogico: tarjetas por capa, deliberadamente sin canvas ni fuerzas.
+   Ver PedagogicalMapView.tsx. */
+.pedagogical-map-layer { margin: 1.75rem 0; }
+.pedagogical-map-layer h2 {
+  margin: 0 0 0.35rem;
+  font-family: var(--display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink-dim);
+}
+.pedagogical-map-layer.is-unplaced { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--rule-bright); }
+.pedagogical-map-row { display: flex; flex-wrap: wrap; gap: 0.9rem; }
+.pedagogical-map-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 15rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--rule-bright);
+  border-radius: 4px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.pedagogical-map-card:hover { border-color: var(--focus); }
+.pedagogical-map-card strong { font-family: var(--display); }
+.pedagogical-map-domain { font-size: 0.72rem; color: var(--ink-faint); }
+.pedagogical-map-links { font-size: 0.74rem; color: var(--ink-dim); }
+/* Lo lateral (alternativa/complementaria) pesa menos que la progresion: nunca
+   compite en color ni en peso con "Requiere"/"Recomendada antes". */
+.pedagogical-map-links.is-lateral { color: var(--ink-faint); font-style: italic; }
+
 .area-hero { display: flex; justify-content: space-between; align-items: end; gap: 2rem; padding: 2rem 0 1rem; }
 .area-hero h1 { margin: 0.35rem 0; }
 .area-stats { max-width: 36rem; }
@@ -1687,6 +1928,21 @@ button {
   color: var(--ink);
   text-decoration: none;
   background: var(--ground);
+}
+
+/*
+ * `.area-card` se diseño para el `<a>` de la portada. El índice del mapa abre
+ * el grafo del área sin cambiar de URL -es un cambio de estado del propio
+ * componente, no una pagina nueva-, asi que ahi la misma tarjeta es un
+ * `<button>`: mismo aspecto, solo se resetea el cromo nativo que un boton
+ * trae y un enlace no (borde, tipografia heredada, alineado de texto).
+ */
+button.area-card {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .area-card:hover,
@@ -2458,6 +2714,41 @@ button {
   padding-top: 1.75rem;
 }
 
+/*
+ * Segundo nivel de pestanas, para las tres secciones de "Espacios y areas"
+ * (ver el comentario en DomainAdminView.tsx). Mismo lenguaje que
+ * `.admin-tabs` -enlaces reales, subrayado en foco al seleccionar- pero mas
+ * pequeno y con su propio filete inferior, para que se lea como subordinado
+ * a las pestanas de arriba y no como una segunda barra de nivel superior.
+ */
+.domain-admin-tabs {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0 0 2rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--rule-bright);
+}
+
+.domain-admin-tab {
+  font-family: var(--utility);
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  color: var(--ink-faint);
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid transparent;
+}
+
+.domain-admin-tab:hover,
+.domain-admin-tab:focus-visible {
+  color: var(--ink);
+}
+
+.domain-admin-tab[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--focus);
+}
+
 .admin-section-title {
   margin: 2.75rem 0 0.75rem;
   font-family: var(--utility);
@@ -2497,6 +2788,20 @@ button {
   margin: 0;
 }
 
+/*
+ * Sin columna explicita, un formulario con un numero impar de campos deja
+ * uno suelto, y uno con un textarea alto (aqui, Descripcion) lo empareja
+ * por posicion de llegada, no por sentido: la banda de fila que comparten
+ * dos campos mide lo que pida el mas alto de los dos, asi que un campo
+ * corto cae con una fila mas alta de lo que su propio contenido necesita.
+ * Un campo `is-wide` sale de ese emparejamiento automatico: ocupa su propia
+ * fila entera, y los campos que quedan a los lados vuelven a emparejarse
+ * dos a dos sin arrastrar su altura.
+ */
+.admin-form .field.is-wide {
+  grid-column: 1 / -1;
+}
+
 .admin-form .field-label,
 .admin-form .field-hint {
   margin: 0;
@@ -2507,15 +2812,115 @@ button {
   align-self: start;
 }
 
-/* El boton y los avisos ocupan la fila entera, debajo de los campos. */
+/* El boton, los avisos, los grupos de casillas y el bloque de acciones
+   ocupan la fila entera, debajo de los campos: son configuracion
+   transversal, no un campo mas que deba emparejarse con el siguiente en la
+   rejilla de dos columnas. */
 .admin-form > .button,
-.admin-form > .form-message {
+.admin-form > .form-message,
+.admin-form > .checkbox-grid,
+.admin-form > .form-actions {
   grid-column: 1 / -1;
   margin-top: 0.9rem;
 }
 
 .admin-form > .button {
   justify-self: start;
+}
+
+/*
+ * `.form-actions` no tenia una sola regla propia en todo el fichero: sin la
+ * columna completa de arriba caia en una celda a media anchura por
+ * auto-placement (el mismo problema que ya tenian el boton suelto y el
+ * grupo de casillas), y sin `display: flex` los dos botones -Guardar y
+ * Cancelar, cuando hay edicion en curso- no tenian separacion entre si.
+ */
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/*
+ * Nunca tuvo una regla propia: los `<label>` de las casillas son elementos
+ * en linea, asi que sin `display: flex` se limitaban a fluir como texto,
+ * pegados unos a otros sin ningun hueco entre checkbox y checkbox.
+ */
+.checkbox-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+
+.checkbox-grid label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--utility);
+  font-size: 0.85rem;
+}
+
+/* Mismo tono y caja alta que `.field-label`: es la misma clase de
+   rotulo -dice para que sirve el grupo de debajo-, no un titular nuevo. */
+.checkbox-grid-legend {
+  flex-basis: 100%;
+  font-family: var(--utility);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0.6rem 0 0.1rem;
+}
+
+.checkbox-grid-legend:first-child {
+  margin-top: 0;
+}
+
+/*
+ * "Editar" cambia el titular y bloquea Codigo, pero eso no bastaba para que
+ * quedara claro que el formulario de abajo es ahora *este* tipo y no uno
+ * nuevo: el filete superior -ya presente para separarlo de la tabla- pasa a
+ * acento cuando hay edicion en curso, en vez de sumar un borde o un relleno
+ * que desplazaria los campos.
+ */
+.admin-form.is-editing {
+  border-top-color: var(--focus);
+}
+
+/*
+ * `RelationWire` mas una linea de texto, en un marco quieto -mismo par
+ * borde/radio/fondo que `.system-health`- para que se lea como una nota al
+ * margen del formulario, no como una tarjeta que compite con el. Vive fuera
+ * de `.admin-form` a proposito: cualquier cosa dentro de esa rejilla hereda
+ * su auto-placement de dos columnas, y una vista previa no es un campo.
+ */
+.relation-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 0.75rem 0 0;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.relation-preview-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.relation-preview-caption strong {
+  font: 600 0.92rem/1.2 var(--sans);
+}
+
+.relation-preview-caption span {
+  font-family: var(--utility);
+  font-size: 0.76rem;
+  color: var(--ink-faint);
 }
 
 .admin-table {
@@ -2541,6 +2946,22 @@ button {
   padding: 0.7rem 0.75rem 0.7rem 0;
   border-bottom: 1px solid var(--rule);
   vertical-align: middle;
+}
+
+/*
+ * Mismo acento que `.user-row.is-current`: la fila que "Editar" puso en el
+ * formulario de abajo se queda marcada aqui arriba, asi que las dos partes
+ * de la misma accion -la fila de origen y el formulario- se leen como una
+ * sola cosa y no hay que recordar cual se pulso. `box-shadow: inset` en la
+ * propia `<tr>` no es fiable con `border-collapse: collapse`; el filete va
+ * en la primera celda, que si lo soporta siempre.
+ */
+.admin-table tbody tr.is-editing {
+  background: color-mix(in srgb, var(--focus) 7%, transparent);
+}
+
+.admin-table tbody tr.is-editing td:first-child {
+  box-shadow: inset 2px 0 var(--focus);
 }
 
 /*
@@ -2633,8 +3054,18 @@ button {
   align-items: baseline;
 }
 
-/* Reutiliza el aspecto de .connection-action, que ya es el enlace de accion. */
-.admin-row-actions button.connection-action {
+/*
+ * `.connection-action` se diseño para `<a>`: un enlace no trae relleno,
+ * borde ni fondo propios, asi que el aspecto de "texto de accion" sale
+ * gratis. Un `<button>` si los trae -recuadro y fondo grises de fabrica-, y
+ * como `.connection-action` nunca los reseteaba, cualquier boton que la
+ * usara (la ontologia de relaciones, entre otros) se veia como un boton de
+ * formulario sin estilizar, no como el enlace plano del resto de la
+ * interfaz. Se resetea aqui, sin depender de un contenedor concreto, para
+ * que cualquier `<button class="connection-action">` quede igual de plano
+ * se use donde se use.
+ */
+button.connection-action {
   background: none;
   border: 0;
   border-bottom: 1px solid transparent;
@@ -2643,7 +3074,7 @@ button {
   font-family: var(--utility);
 }
 
-.admin-row-actions button.connection-action:disabled {
+button.connection-action:disabled {
   color: var(--ink-faint);
   cursor: default;
   opacity: 0.5;
@@ -2735,6 +3166,7 @@ button {
 @media (max-width: 720px) {
   .admin-form { grid-template-columns: 1fr; }
   .admin-tabs { padding-left: 1rem; padding-right: 1rem; }
+  .domain-admin-tabs { flex-wrap: wrap; gap: 0.4rem 1.1rem; }
   .admin-row-actions { justify-content: flex-start; }
 }
 
@@ -3376,6 +3808,19 @@ button {
   color: var(--ink-faint);
 }
 
+/*
+ * `:read-only` no alcanza a un campo `disabled` -son estados distintos en
+ * la especificacion-, asi que Codigo, bloqueado mientras se edita un tipo
+ * de relacion existente, se quedaba con el aspecto que le diera el
+ * navegador por defecto en vez del tono apagado que ya usa el resto de la
+ * interfaz para "esto no se puede tocar ahora mismo".
+ */
+.field input:disabled {
+  color: var(--ink-faint);
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
 .evidence-editor {
   display: flex;
   flex-direction: column;
@@ -3947,7 +4392,18 @@ button {
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* Responsive interaction layer: navigation, graph inspection and wide data. */
-.topbar-content { display: flex; align-items: center; gap: clamp(0.35rem, 0.8vw, var(--gap)); flex: 1; min-width: 0; }
+/*
+ * `min-width: 0` deja que esta fila se encoja por debajo del ancho que pide
+ * su contenido -es lo que permite que quepa en el `.topbar` en primer
+ * lugar-, pero eso mismo abre la puerta a que un hijo se comprima mas de lo
+ * que su propio texto tolera. `.topbar-nav` ya se protege con su propio
+ * minimo (arriba); esto es la segunda capa: si aun asi el conjunto no cabe,
+ * el barrido se vuelve scroll horizontal en vez de desbordar visualmente
+ * sobre el selector de espacio de conocimiento o el de dominio.
+ */
+.topbar-content { display: flex; align-items: center; gap: clamp(0.35rem, 0.8vw, var(--gap)); flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--rule-bright) var(--ground); }
+.topbar-content::-webkit-scrollbar { height: 6px; }
+.topbar-content::-webkit-scrollbar-thumb { background: var(--rule-bright); border-radius: var(--radius); }
 .topbar-nav { flex: 0 1 auto; }
 .navlink { white-space: nowrap; padding-inline: clamp(0.4rem, 0.55vw, 0.7rem); }
 .topbar .domain-switch { flex: 0 1 18rem; min-width: 8rem; }
@@ -3992,6 +4448,91 @@ button {
 .map-context-eyebrow { color: var(--ink-faint); font: 0.62rem var(--utility); letter-spacing: 0.12em; text-transform: uppercase; }
 .map-context-panel p { margin: 0; color: var(--ink-dim); font-size: 0.82rem; }
 .map-context-panel button { justify-self: start; min-height: 2.75rem; padding: 0.5rem 0.85rem; border: 1px solid var(--focus); border-radius: var(--radius); background: var(--panel); color: var(--focus); }
+/*
+ * Envoltorio del mapa cuando hay grafo que mostrar: cabecera de área (real,
+ * en el flujo) arriba, lienzo de Cytoscape abajo ocupando el resto. Nunca al
+ * reves -la cabecera flotando ENCIMA del lienzo con `position:absolute`-
+ * porque eso es exactamente lo que le tapa el grafo a un control fijo cuando
+ * el usuario hace zoom o desplaza hasta ahi debajo. `.map` conserva su propio
+ * `position:relative` para los botones/paneles que si son flotantes por
+ * diseño (riel, leyenda, panel de seleccion): esos siguen posicionados
+ * relativos AL LIENZO, no a la pantalla entera, asi que la cabecera no les
+ * cambia nada.
+ */
+.map-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/*
+ * Cabecera del foco activo (concepto, área o ruta): nombre + volver al mapa
+ * completo. Fila real, no una pastilla flotando sobre el lienzo -asi ningun
+ * control puede quedar encima del grafo, y "volver" tiene sitio de sobra
+ * para ser un boton legible en vez de un icono adivinado. Se muestra en
+ * cualquiera de los tres modos de foco: es la MISMA cabecera, solo cambia su
+ * contenido (`GraphMapView.tsx` decide el texto segun el modo).
+ */
+.map-focus-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--rule-bright);
+  background: var(--panel);
+}
+
+.map-focus-back {
+  flex: 0 0 auto;
+  padding: 0.5rem 0.9rem;
+  min-height: 2.5rem;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  background: var(--ground);
+  color: var(--ink-dim);
+  font-family: var(--utility);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.map-focus-back:hover,
+.map-focus-back:focus-visible {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+
+.map-focus-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.map-focus-eyebrow {
+  color: var(--ink-faint);
+  font: 0.62rem var(--utility);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.map-focus-heading h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: var(--tracking-display);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.map-focus-note {
+  margin: 0.15rem 0 0;
+  color: var(--ink-dim);
+  font-size: 0.78rem;
+}
+
 .map-controls-toggle, .map-legend-toggle { display: grid; position: absolute; z-index: 10; top: 0.75rem; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; place-items: center; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: color-mix(in srgb, var(--ground) 94%, transparent); color: var(--ink-dim); cursor: pointer; box-shadow: 0 4px 16px rgb(0 0 0 / 28%); }
 .map-controls-toggle { left: 0.75rem; }
 /* `.map-legend-toggle` solo esta en el DOM cuando la leyenda esta cerrada
@@ -4004,7 +4545,17 @@ button {
 .map-legend .map-panel-collapse.map-panel-icon-button { display: grid; width: 2.35rem; height: 2.35rem; min-height: 0; margin: 0 0 0.75rem auto; padding: 0; place-items: center; }
 .pointer-coarse-hint { display: none; }
 .map-canvas { min-height: 0; }
-.admin-table { display: block; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+/*
+ * `overflow-x: auto` sin su pareja vertical no se queda solo en horizontal:
+ * la especificacion de overflow fuerza el eje que se deja en `visible`
+ * (aqui, el vertical, que no se declaraba) a igualar al otro eje en cuanto
+ * uno de los dos no es `visible`. Cada tabla admin se volvia asi su propio
+ * contenedor de scroll vertical, anidado dentro del scroll de `.content`
+ * -dos barras de scroll compitiendo por lo mismo, una encima de otra- en
+ * vez de la unica intencion real: dejar que una tabla ancha se desplace en
+ * horizontal en pantallas estrechas, sin tocar el eje vertical.
+ */
+.admin-table { display: block; max-width: 100%; overflow-x: auto; overflow-y: visible; overscroll-behavior-inline: contain; }
 input, select, textarea { max-width: 100%; }
 button, a, input, select, textarea { touch-action: manipulation; }
 
@@ -4021,20 +4572,34 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .map-legend { display: none; position: absolute; z-index: 9; inset: 3.75rem 0.75rem auto auto; width: min(20rem, calc(100% - 1.5rem)); max-height: min(65dvh, 34rem); border: 1px solid var(--rule-bright); border-radius: var(--radius-lg); box-shadow: 0 8px 32px rgb(0 0 0 / 45%); }
   .map-legend.is-open { display: block; }
   .map-legend-toggle { right: 0.75rem; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; }
-}
 
-@media (max-width: 560px) {
+  /*
+   * El colapso a cajon vivia solo por debajo de 560px, asumiendo que la fila
+   * de navegacion siempre cabia en cualquier portatil normal. Eso dejaba de
+   * ser cierto en cuanto se sumaban el enlace "Admin" (solo admin) y el
+   * selector de dominio de rutas (solo en /rutas): la combinacion no cabia
+   * ni con el respaldo de scroll horizontal de `.topbar-content`, y un admin
+   * en una ventana de portatil normal se quedaba con una fila apretada en
+   * vez del cajon. Se adelanta el punto de quiebre al mismo que ya usa el
+   * resto de la interfaz para "tableta o mas estrecho".
+   */
   .topbar { height: 56px; justify-content: space-between; }
   .mobile-menu-toggle { display: inline-grid; order: 3; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--rule-bright); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: 1.35rem; }
   .header-search { order: 2; margin-left: auto; }
   .header-search-toggle { width: 2.75rem; height: 2.75rem; border-color: var(--rule-bright); background: var(--panel); }
   .header-search-panel { position: fixed; top: 56px; right: 0.5rem; left: 0.5rem; width: auto; }
-  .topbar-content { display: none; position: absolute; z-index: 30; top: 100%; left: 0; right: 0; max-height: calc(100dvh - 56px); overflow-y: auto; padding: 0.75rem; flex-direction: column; align-items: stretch; gap: 0.6rem; background: var(--ground); border-bottom: 1px solid var(--rule-bright); box-shadow: 0 12px 32px rgb(0 0 0 / 45%); }
+  .topbar-content { display: none; position: absolute; z-index: 30; top: 100%; left: 0; right: 0; max-height: calc(100dvh - 56px); overflow-y: auto; overflow-x: hidden; padding: 0.75rem; flex-direction: column; align-items: stretch; gap: 0.6rem; background: var(--ground); border-bottom: 1px solid var(--rule-bright); box-shadow: 0 12px 32px rgb(0 0 0 / 45%); }
   .topbar-content.is-open { display: flex; }
   .topbar-nav { flex-direction: column; }
   .navlink { min-height: 2.75rem; display: flex; align-items: center; padding-inline: 0.75rem; font-size: 0.78rem; }
   .knowledge-space-switch select, .language-switch select { width: 100%; max-width: none; min-height: 2.75rem; }
   .topbar-spacer, .topbar-divider { display: none; }
+  /* En el cajon el eje principal es vertical: la base de 18rem/13rem del
+     selector de dominio es un ancho, no una altura, y aqui se descarta. */
+  .topbar .domain-switch { flex: 0 0 auto; width: 100%; min-width: 0; }
+}
+
+@media (max-width: 560px) {
   .overview, .article, .page, .user-admin, .domain-admin, .route-editor { padding-inline: 1rem; }
 }
 
